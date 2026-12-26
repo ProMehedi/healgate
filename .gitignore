@@ -1,1 +1,5 @@
-/.plan/*
+.agents/skills/*
+node_modules/
+dist/
+.gatekeeper/
+/docs/plan/
