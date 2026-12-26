@@ -1,0 +1,34 @@
+{
+  "id": "epicweb-dev__epic-stack--c6c2b54a",
+  "repo": "epicweb-dev/epic-stack",
+  "license": "MIT",
+  "sha": "c6c2b54abc7fbf77554a94bfcd766592a5f0b123",
+  "url": "https://github.com/epicweb-dev/epic-stack/commit/c6c2b54abc7fbf77554a94bfcd766592a5f0b123",
+  "subject": "rework user dropdown for logout button and fix tests",
+  "split": "tuning",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "role-change",
+  "specPath": "tests/e2e/2fa.test.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "20: \t\t.innerText()\n21: \n22: \tconst otpUri = new URL(otpUriString)\n23: \tconst options = Object.fromEntries(otpUri.searchParams)\n24: \n25: \tawait main.getByRole('textbox', { name: /code/i }).fill(\n26: \t\t(\n27: \t\t\tawait generateTOTP({\n28: \t\t\t\t...options,\n29: \t\t\t\t// the algorithm will be \"SHA1\" but we need to generate the OTP with \"SHA-1\"\n30: \t\t\t\talgorithm: 'SHA-1',\n31: \t\t\t})\n32: \t\t).otp,\n33: \t)\n34: \tawait main.getByRole('button', { name: /submit/i }).click()\n35: \n36: \tawait expect(main).toHaveText(/You have enabled two-factor authentication./i)\n37: \tawait expect(main.getByRole('link', { name: /disable 2fa/i })).toBeVisible()\n38: \n39: \tawait page.getByRole('link', { name: user.name ?? user.username }).click()\n40: \tawait page.getByRole('button', { name: /logout/i }).click()\n41: \tawait expect(page).toHaveURL(`/`)\n42: \n43: \tawait page.goto('/login')\n44: \tawait expect(page).toHaveURL(`/login`)\n45: \tawait page.getByRole('textbox', { name: /username/i }).fill(user.username)\n46: \tawait page.getByLabel(/^password$/i).fill(password)\n47: \tawait page.getByRole('button', { name: /log in/i }).click()\n48: \n49: \tawait page.getByRole('textbox', { name: /code/i }).fill(\n50: \t\t(\n51: \t\t\tawait generateTOTP({\n52: \t\t\t\t...options,\n53: \t\t\t\t// the algorithm will be \"SHA1\" but we need to generate the OTP with \"SHA-1\"\n54: \t\t\t\talgorithm: 'SHA-1',\n55: \t\t\t})\n56: \t\t).otp,\n57: \t)\n58: \n59: \tawait page.getByRole('button', { name: /submit/i }).click()\n60: ",
+  "specChange": {
+    "file": "tests/e2e/2fa.test.ts",
+    "removedLine": "await page.getByRole('button', { name: /logout/i }).click()",
+    "addedLine": "await page.getByRole('menuitem', { name: /logout/i }).click()",
+    "removedLineNo": 40,
+    "addedLineNo": 40,
+    "kind": "locator",
+    "oldLiterals": [
+      "button"
+    ],
+    "newLiterals": [
+      "menuitem"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/epicweb-dev__epic-stack--c6c2b54a.patch",
+  "expectedPatch": null,
+  "notes": "getByRole('button', { name: /logout/i }) -> getByRole('menuitem', { name: /logout/i }) after DropdownMenuItem asChild restructure."
+}

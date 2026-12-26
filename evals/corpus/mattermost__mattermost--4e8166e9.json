@@ -1,0 +1,32 @@
+{
+  "id": "mattermost__mattermost--4e8166e9",
+  "repo": "mattermost/mattermost",
+  "license": "MIT",
+  "sha": "4e8166e9716149fc7793dc7db689024b4ebaa999",
+  "url": "https://github.com/mattermost/mattermost/commit/4e8166e9716149fc7793dc7db689024b4ebaa999",
+  "subject": "Use Compass Combobox for rank attributes in System Console and Bots (#39889)",
+  "split": "tuning",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "component-swap-pom",
+  "specPath": "e2e-tests/playwright/specs/functional/system_console/system_users/user_ranked_value_picker.spec.ts",
+  "specFileCountInCommit": 2,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "79:      *\n80:      * @precondition\n81:      * A ranked attribute (Unclassified/Secret/TopSecret) exists and the target\n82:      * user is assigned \"Secret\".\n83:      */\n84:     test('renders ranked values highest-first and updates the assignment', async ({pw}) => {\n85:         const label = field!.name;\n86: \n87:         // # Log in as admin and open the target user's detail page\n88:         const {systemConsolePage} = await pw.testBrowser.login(adminUser);\n89:         await systemConsolePage.goto();\n90:         await systemConsolePage.toBeVisible();\n91:         await systemConsolePage.page.goto(`/admin_console/user_management/user/${testUser.id}`);\n92:         await systemConsolePage.page.waitForURL(`**/admin_console/user_management/user/${testUser.id}`);\n93: \n94:         const {userDetail} = systemConsolePage.users;\n95:         const {userCard} = userDetail;\n96:         await expect(userCard.getCpaRankPicker(label)).toBeVisible({timeout: 30_000});\n97: \n98:         // * The closed picker shows the assigned value\n99:         await expect(userCard.getCpaRankPicker(label)).toContainText('Secret');\n100: \n101:         // # Open the picker\n102:         await userCard.openCpaRankPicker(label);\n103: \n104:         // * Values are listed highest-rank-first, each with its numbered badge\n105:         const items = userCard.cpaRankMenuItems();\n106:         await expect(items).toHaveCount(3);\n107:         await expect(items.nth(0)).toContainText('TopSecret');\n108:         await expect(items.nth(0)).toContainText('3');\n109:         await expect(items.nth(1)).toContainText('Secret');\n110:         await expect(items.nth(2)).toContainText('Unclassified');\n111:         await expect(items.nth(2)).toContainText('1');\n112: \n113:         // * The assigned value (Secret) carries the selected/checked state\n114:         const secretItem = items.filter({has: systemConsolePage.page.getByText('Secret', {exact: true})});\n115:         await expect(secretItem).toHaveAttribute('aria-checked', 'true');\n116: \n117:         // # Choose TopSecret\n118:         await userCard.cpaRankMenu().getByText('TopSecret', {exact: true}).click();\n119: ",
+  "specChange": {
+    "file": "e2e-tests/playwright/specs/functional/system_console/system_users/user_ranked_value_picker.spec.ts",
+    "removedLine": "await expect(userCard.getCpaRankPicker(label)).toContainText('Secret');",
+    "addedLine": "const listbox = await userCard.openCpaCombobox(label);",
+    "removedLineNo": 99,
+    "addedLineNo": 97,
+    "kind": "value-assertion",
+    "oldLiterals": [
+      "Secret"
+    ],
+    "newLiterals": []
+  },
+  "appDiffPath": "evals/corpus/diffs/mattermost__mattermost--4e8166e9.patch",
+  "expectedPatch": null,
+  "notes": "2 specs migrated from getCpaRankPicker to openCpaCombobox POM method."
+}

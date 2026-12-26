@@ -1,0 +1,369 @@
+diff --git a/locale/defaultMessages.json b/locale/defaultMessages.json
+index 86c25f84..73ca88ef 100644
+--- a/locale/defaultMessages.json
++++ b/locale/defaultMessages.json
+@@ -1912,6 +1912,10 @@
+     "context": "error message when bulk variant creation fails completely",
+     "string": "All variants failed to create"
+   },
++  "4wUbGG": {
++    "context": "What's New modal footer action that opens the feature request survey",
++    "string": "Share feedback"
++  },
+   "4y3Smi": {
+     "string": "Removing permissions may cause extension to break."
+   },
+
+diff --git a/src/components/ProductAnalytics/config.ts b/src/components/ProductAnalytics/config.ts
+index bdb8ec4b..ecb8544b 100644
+--- a/src/components/ProductAnalytics/config.ts
++++ b/src/components/ProductAnalytics/config.ts
+@@ -21,3 +21,7 @@ export const isProductAnalyticsEnabled = (): boolean =>
+ /** The PostHog survey the Dashboard shows in its own feedback dialog. */
+ export const getFeedbackSurveyId = (): string | undefined =>
+   process.env.POSTHOG_FEEDBACK_SURVEY_ID || undefined;
++
++/** The PostHog survey that asks for feature requests, from What's New. */
++export const getFeatureRequestSurveyId = (): string | undefined =>
++  process.env.POSTHOG_FEATURE_REQUEST_SURVEY_ID || undefined;
+
+diff --git a/src/components/Sidebar/user/FeedbackSurveyDialog.tsx b/src/components/Sidebar/user/FeedbackSurveyDialog.tsx
+index b5a9cf60..2b448ffe 100644
+--- a/src/components/Sidebar/user/FeedbackSurveyDialog.tsx
++++ b/src/components/Sidebar/user/FeedbackSurveyDialog.tsx
+@@ -72,24 +72,25 @@ export const FeedbackSurveyDialogView = ({
+   );
+ };
+ 
+-/** The feedback survey from PostHog, drawn as a Dashboard dialog. */
++/** The opened PostHog survey, drawn as a Dashboard dialog. */
+ export const FeedbackSurveyDialog = (): JSX.Element | null => {
+-  const { survey, openedFrom, close } = useFeedbackSurveyDialog();
++  const { dialog, close } = useFeedbackSurveyDialog();
+   const posthog = usePostHog();
+   const notify = useNotifier();
+   const intl = useIntl();
+   const [response, setResponse] = useState("");
+ 
+-  if (!survey) return null;
++  if (!dialog) return null;
+ 
++  const { survey, source, open } = dialog;
+   const [question] = survey.questions;
+ 
+   const handleSend = (): void => {
+     const answer = getFeedbackResponse(response);
+ 
+-    if (!openedFrom || !answer) return;
++    if (!answer) return;
+ 
+-    const { name, properties } = surveySentEvent(survey, openedFrom, answer);
++    const { name, properties } = surveySentEvent(survey, source, answer);
+ 
+     posthog.capture(name, properties);
+     setResponse("");
+@@ -98,9 +99,7 @@ export const FeedbackSurveyDialog = (): JSX.Element | null => {
+   };
+ 
+   const handleDismiss = (): void => {
+-    if (!openedFrom) return;
+-
+-    const { name, properties } = surveyDismissedEvent(survey, openedFrom);
++    const { name, properties } = surveyDismissedEvent(survey, source);
+ 
+     posthog.capture(name, properties);
+     setResponse("");
+@@ -109,7 +108,7 @@ export const FeedbackSurveyDialog = (): JSX.Element | null => {
+ 
+   return (
+     <FeedbackSurveyDialogView
+-      open={openedFrom !== null}
++      open={open}
+       question={question.question}
+       description={question.description ?? undefined}
+       response={response}
+
+diff --git a/src/components/Sidebar/user/feedbackSurvey.fixture.ts b/src/components/Sidebar/user/feedbackSurvey.fixture.ts
+index c31ab98e..fded3abf 100644
+--- a/src/components/Sidebar/user/feedbackSurvey.fixture.ts
++++ b/src/components/Sidebar/user/feedbackSurvey.fixture.ts
+@@ -25,3 +25,18 @@ export const feedbackSurvey: Survey = {
+   current_iteration: null,
+   current_iteration_start_date: null,
+ };
++
++export const featureRequestSurvey: Survey = {
++  ...feedbackSurvey,
++  id: "feature-request-survey",
++  name: "Dashboard feature requests",
++  questions: [
++    {
++      id: "feature-request-question",
++      type: SurveyQuestionType.Open,
++      optional: true,
++      question: "What should we build next?",
++      description: "Suggest a feature, or tell us what you think of these updates.",
++    },
++  ],
++};
+
+diff --git a/src/components/Sidebar/user/feedbackSurveyEvents.ts b/src/components/Sidebar/user/feedbackSurveyEvents.ts
+index 86c38bb7..383979d2 100644
+--- a/src/components/Sidebar/user/feedbackSurveyEvents.ts
++++ b/src/components/Sidebar/user/feedbackSurveyEvents.ts
+@@ -1,7 +1,7 @@
+ import { type Properties, type Survey, SurveyEventName, SurveyEventProperties } from "posthog-js";
+ 
+ /** Where the survey was opened from, sent as `feedback_source` with every survey event. */
+-export type FeedbackSource = "sidebar" | "command_menu";
++export type FeedbackSource = "sidebar" | "command_menu" | "whats_new";
+ 
+ // The same events and properties PostHog's own survey popup sends, so responses show up in the
+ // survey's results. See `sendSurveyEvent` in posthog-js.
+
+diff --git a/src/components/Sidebar/user/useFeedbackSurvey.ts b/src/components/Sidebar/user/useFeedbackSurvey.ts
+index 97c8d54e..c4d75161 100644
+--- a/src/components/Sidebar/user/useFeedbackSurvey.ts
++++ b/src/components/Sidebar/user/useFeedbackSurvey.ts
+@@ -1,4 +1,5 @@
+ import {
++  getFeatureRequestSurveyId,
+   getFeedbackSurveyId,
+   isProductAnalyticsEnabled,
+ } from "@dashboard/components/ProductAnalytics/config";
+@@ -9,7 +10,22 @@ import { useCallback, useEffect, useState } from "react";
+ 
+ import { type FeedbackSource, surveyShownEvent } from "./feedbackSurveyEvents";
+ 
+-const openedFromAtom: PrimitiveAtom<FeedbackSource | null> = atom(null as FeedbackSource | null);
++/** Which PostHog survey to ask: general feedback, or feature requests from What's New. */
++export type FeedbackSurveyKind = "feedback" | "feature_request";
++
++const surveyIds: Record<FeedbackSurveyKind, () => string | undefined> = {
++  feedback: getFeedbackSurveyId,
++  feature_request: getFeatureRequestSurveyId,
++};
++
++interface DialogSurvey {
++  survey: Survey;
++  source: FeedbackSource;
++  /** False while the dialog animates closed; the survey stays so its text doesn't vanish. */
++  open: boolean;
++}
++
++const dialogAtom: PrimitiveAtom<DialogSurvey | null> = atom(null as DialogSurvey | null);
+ 
+ /**
+  * The Dashboard draws the survey itself, so it only takes a PostHog "API" survey with one
+@@ -21,12 +37,12 @@ const isSupportedFeedbackSurvey = (survey: Survey, surveyId: string): boolean =>
+   survey.questions.length === 1 &&
+   survey.questions[0].type === SurveyQuestionType.Open;
+ 
+-/** The feedback survey, once PostHog has loaded it and it targets the current user. */
+-const useLoadedFeedbackSurvey = (): Survey | undefined => {
++/** The survey, once PostHog has loaded it and it targets the current user. */
++const useLoadedSurvey = (kind: FeedbackSurveyKind): Survey | undefined => {
+   const posthog = usePostHog();
+   const [loaded, setLoaded] = useState<{ client: PostHog; survey: Survey | undefined }>();
+   const enabled = isProductAnalyticsEnabled();
+-  const surveyId = getFeedbackSurveyId();
++  const surveyId = surveyIds[kind]();
+ 
+   useEffect(
+     function subscribeToFeedbackSurvey() {
+@@ -76,14 +92,16 @@ const useLoadedFeedbackSurvey = (): Survey | undefined => {
+ interface FeedbackSurvey {
+   /** Whether to show feedback entry points. Always true in development, even without a survey. */
+   isAvailable: boolean;
+-  /** Opens the feedback dialog. Does nothing while the survey isn't loaded. */
++  /** Whether `openSurvey` will actually open the dialog. */
++  canOpenSurvey: boolean;
++  /** Opens the survey in the feedback dialog. Does nothing while the survey isn't loaded. */
+   openSurvey: (options: { source: FeedbackSource }) => void;
+ }
+ 
+-export const useFeedbackSurvey = (): FeedbackSurvey => {
++export const useFeedbackSurvey = (kind: FeedbackSurveyKind = "feedback"): FeedbackSurvey => {
+   const posthog = usePostHog();
+-  const survey = useLoadedFeedbackSurvey();
+-  const setOpenedFrom = useSetAtom(openedFromAtom);
++  const survey = useLoadedSurvey(kind);
++  const setDialog = useSetAtom(dialogAtom);
+   const isDev = process.env.NODE_ENV === "development";
+ 
+   const openSurvey = useCallback(
+@@ -93,28 +111,30 @@ export const useFeedbackSurvey = (): FeedbackSurvey => {
+       const { name, properties } = surveyShownEvent(survey, source);
+ 
+       posthog.capture(name, properties);
+-      setOpenedFrom(source);
++      setDialog({ survey, source, open: true });
+     },
+-    [posthog, survey, setOpenedFrom],
++    [posthog, survey, setDialog],
+   );
+ 
+   return {
+     isAvailable: isDev || survey !== undefined,
++    canOpenSurvey: survey !== undefined,
+     openSurvey,
+   };
+ };
+ 
+ interface FeedbackSurveyDialogState {
+-  survey: Survey | undefined;
+-  /** Set while the dialog is open. */
+-  openedFrom: FeedbackSource | null;
++  /** The last opened survey and where it was opened from. */
++  dialog: DialogSurvey | null;
+   close: () => void;
+ }
+ 
+ export const useFeedbackSurveyDialog = (): FeedbackSurveyDialogState => {
+-  const survey = useLoadedFeedbackSurvey();
+-  const [openedFrom, setOpenedFrom] = useAtom(openedFromAtom);
+-  const close = useCallback(() => setOpenedFrom(null), [setOpenedFrom]);
++  const [dialog, setDialog] = useAtom(dialogAtom);
++  const close = useCallback(
++    () => setDialog(current => (current ? { ...current, open: false } : null)),
++    [setDialog],
++  );
+ 
+-  return { survey, openedFrom, close };
++  return { dialog, close };
+ };
+
+diff --git a/src/ripples/components/AllRipplesModal.tsx b/src/ripples/components/AllRipplesModal.tsx
+index 31b63c7c..c37e9a5d 100644
+--- a/src/ripples/components/AllRipplesModal.tsx
++++ b/src/ripples/components/AllRipplesModal.tsx
+@@ -2,6 +2,7 @@ import githubLogo from "@assets/images/github-logo.svg";
+ import { Link } from "@dashboard/components/Link";
+ import { DashboardModal } from "@dashboard/components/Modal";
+ import { useAnalytics } from "@dashboard/components/ProductAnalytics/useAnalytics";
++import { useFeedbackSurvey } from "@dashboard/components/Sidebar/user/useFeedbackSurvey";
+ import { usePulsePromotionLink } from "@dashboard/home/usePulsePromotionLink";
+ import useNavigator from "@dashboard/hooks/useNavigator";
+ import { PULSE_DOCS_URL } from "@dashboard/links";
+@@ -360,6 +361,14 @@ const RippleEntryRow = ({ ripple, dateDisplay, isLast, onActionClick }: RippleEn
+   );
+ };
+ 
++const footerMessages = defineMessages({
++  shareFeedback: {
++    defaultMessage: "Share feedback",
++    id: "4wUbGG",
++    description: "What's New modal footer action that opens the feature request survey",
++  },
++});
++
+ interface AllRipplesModalProps {
+   open: boolean;
+   onChange: (open: boolean) => void;
+@@ -369,6 +378,7 @@ export const AllRipplesModal = ({ open, onChange }: AllRipplesModalProps) => {
+   const intl = useIntl();
+   const { hideAllRipples, setManuallyHidden } = useRippleStorage();
+   const { trackEvent } = useAnalytics();
++  const { canOpenSurvey, openSurvey } = useFeedbackSurvey("feature_request");
+   const wasOpen = useRef(false);
+ 
+   const flattenedRipples = useMemo(
+@@ -407,6 +417,12 @@ export const AllRipplesModal = ({ open, onChange }: AllRipplesModalProps) => {
+     onChange(false);
+   };
+ 
++  const handleShareFeedback = (): void => {
++    // The feedback dialog replaces What's New instead of stacking on top of it.
++    handleClose();
++    openSurvey({ source: "whats_new" });
++  };
++
+   const handleCloseAndHideAll = (): void => {
+     hideAllRipples();
+     handleClose();
+@@ -495,24 +511,46 @@ export const AllRipplesModal = ({ open, onChange }: AllRipplesModalProps) => {
+                 })}
+               </Box>
+             </Box>
+-            <Box
+-              as="a"
+-              href="https://github.com/saleor/saleor-dashboard/issues/new"
+-              target="_blank"
+-              rel="noopener noreferrer"
+-              display="flex"
+-              alignItems="center"
+-              gap={1}
+-              fontSize={1}
+-              __color={vars.colors.text.accent1}
+-              textDecoration={{ default: "none", hover: "underline" }}
+-            >
+-              {intl.formatMessage({
+-                defaultMessage: "Suggest a change",
+-                id: "FN+iLO",
+-              })}
+-              <ChevronRightIcon size={12} />
+-            </Box>
++            {canOpenSurvey ? (
++              <Box
++                as="button"
++                type="button"
++                onClick={handleShareFeedback}
++                display="flex"
++                alignItems="center"
++                gap={1}
++                cursor="pointer"
++                backgroundColor="transparent"
++                borderWidth={0}
++                padding={0}
++                fontSize={1}
++                __lineHeight="inherit"
++                __color={vars.colors.text.accent1}
++                textDecoration={{ default: "none", hover: "underline" }}
++              >
++                {intl.formatMessage(footerMessages.shareFeedback)}
++                <ChevronRightIcon size={12} />
++              </Box>
++            ) : (
++              <Box
++                as="a"
++                href="https://github.com/saleor/saleor-dashboard/issues/new"
++                target="_blank"
++                rel="noopener noreferrer"
++                display="flex"
++                alignItems="center"
++                gap={1}
++                fontSize={1}
++                __color={vars.colors.text.accent1}
++                textDecoration={{ default: "none", hover: "underline" }}
++              >
++                {intl.formatMessage({
++                  defaultMessage: "Suggest a change",
++                  id: "FN+iLO",
++                })}
++                <ChevronRightIcon size={12} />
++              </Box>
++            )}
+           </Box>
+         </DashboardModal.Actions>
+       </DashboardModal.Content>
+
+diff --git a/vite.config.js b/vite.config.js
+index bce106e9..e0e35ff0 100644
+--- a/vite.config.js
++++ b/vite.config.js
+@@ -85,6 +85,7 @@ export default defineConfig(({ command, mode }) => {
+     POSTHOG_EXCLUDED_DOMAINS,
+     POSTHOG_HOST,
+     POSTHOG_FEEDBACK_SURVEY_ID,
++    POSTHOG_FEATURE_REQUEST_SURVEY_ID,
+     SENTRY_AUTH_TOKEN,
+     SENTRY_ORG,
+     SENTRY_PROJECT,
+@@ -195,6 +196,7 @@ export default defineConfig(({ command, mode }) => {
+         POSTHOG_EXCLUDED_DOMAINS,
+         POSTHOG_HOST,
+         POSTHOG_FEEDBACK_SURVEY_ID,
++        POSTHOG_FEATURE_REQUEST_SURVEY_ID,
+         ENABLED_SERVICE_NAME_HEADER,
+         ONBOARDING_USER_JOINED_DATE_THRESHOLD,
+         DEPRECATED_SALEOR_VERSION,

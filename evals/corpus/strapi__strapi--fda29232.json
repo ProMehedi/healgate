@@ -1,0 +1,32 @@
+{
+  "id": "strapi__strapi--fda29232",
+  "repo": "strapi/strapi",
+  "license": "MIT",
+  "sha": "fda292326affe1066769a7868b3263bc7f7e33ca",
+  "url": "https://github.com/strapi/strapi/commit/fda292326affe1066769a7868b3263bc7f7e33ca",
+  "subject": "fix(content-manager): keep preview button mounted during document churn (#27043)",
+  "split": "tuning",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "helper-extraction",
+  "specPath": "tests/e2e/tests/content-manager/preview.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "10: import { resetFiles } from '../../../utils/file-reset';\n11: \n12: const edition = process.env.STRAPI_DISABLE_EE === 'true' ? 'CE' : 'EE';\n13: \n14: test.describe('Preview', () => {\n15:   test.beforeEach(async ({ page }) => {\n16:     await resetDatabaseAndImportDataFromPath('with-admin', (cts) => cts, { coreStore: false });\n17:     await resetFiles();\n18:     await page.goto('/admin');\n19:     await login({ page });\n20:     await page.waitForURL('/admin');\n21:   });\n22: \n23:   test('Preview button should appear for configured content types', async ({ page, context }) => {\n24:     // Open an edit view for a content type that has preview\n25:     await clickAndWait(page, page.getByRole('link', { name: 'Content Manager' }));\n26:     await clickAndWait(page, page.getByRole('link', { name: 'Article' }));\n27:     await clickAndWait(page, page.getByRole('gridcell', { name: /west ham post match/i }));\n28: \n29:     // Check that preview opens in its own page\n30:     await page.getByRole('link', { name: /open preview/i }).click();\n31:     // Draft status is visible (second Draft text is the draft tab)\n32:     await expect(page.getByText(/^Draft$/).nth(0)).toBeVisible();\n33:     await expect(page.getByRole('heading', { name: /west ham post match/i })).toBeVisible();\n34: \n35:     // Copies the link of the page\n36:     const copyPreviewLink = page.getByRole('button', { name: /copy preview link/i });\n37:     await expect(copyPreviewLink).toBeVisible();\n38:     await copyPreviewLink.click();\n39:     await findAndClose(page, 'Copied preview link');\n40: \n41:     // Should go back to the edit view on close\n42:     await clickAndWait(page, page.getByRole('link', { name: /close preview/i }));\n43:     const titleInput = page.getByRole('textbox', { name: /title/i });\n44:     await expect(titleInput).toBeVisible();\n45: \n46:     // Preview link should be disabled when there are unsaved changes\n47:     await titleInput.fill('New title');\n48:     const previewLink = page.getByRole('link', { name: /open preview/i });\n49:     await expect(previewLink).toBeDisabled();\n50:     // Can't hover the link directly because of pointer-events:none, so hover the div parent",
+  "specChange": {
+    "file": "tests/e2e/tests/content-manager/preview.spec.ts",
+    "removedLine": "await page.getByRole('link', { name: /open preview/i }).click();",
+    "addedLine": "await openPreview(page);",
+    "removedLineNo": 30,
+    "addedLineNo": 53,
+    "kind": "locator",
+    "oldLiterals": [
+      "link"
+    ],
+    "newLiterals": []
+  },
+  "appDiffPath": "evals/corpus/diffs/strapi__strapi--fda29232.patch",
+  "expectedPatch": null,
+  "notes": "getByRole('link', { name: /open preview/i }) -> openPreview(page)."
+}

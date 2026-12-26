@@ -1,0 +1,34 @@
+{
+  "id": "actualbudget__actual--e18c8add",
+  "repo": "actualbudget/actual",
+  "license": "MIT",
+  "sha": "e18c8adddee6dc699ff8a8a8c65aa93e97b3a81d",
+  "url": "https://github.com/actualbudget/actual/commit/e18c8adddee6dc699ff8a8a8c65aa93e97b3a81d",
+  "subject": "[AI] redesign onboarding (#8495)",
+  "split": "tuning",
+  "category": "VALUE_ASSERTION_ONLY",
+  "subCategory": "value-assertion-redesign",
+  "specPath": "packages/desktop-client/e2e/onboarding.test.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "8: import { Navigation } from './page-models/navigation';\n9: \n10: test.describe('Onboarding', () => {\n11:   let page: Page;\n12:   let navigation: Navigation;\n13:   let configurationPage: ConfigurationPage;\n14: \n15:   test.beforeEach(async ({ browser }) => {\n16:     page = await browser.newPage();\n17:     navigation = new Navigation(page);\n18:     configurationPage = new ConfigurationPage(page);\n19: \n20:     await page.goto('/');\n21:   });\n22: \n23:   test.afterEach(async () => {\n24:     await page?.close();\n25:   });\n26: \n27:   test('checks the page visuals', async () => {\n28:     await expect(configurationPage.heading).toHaveText(\"Where's the server?\");\n29:     await expect(page).toMatchThemeScreenshots();\n30: \n31:     await configurationPage.clickOnNoServer();\n32:     await expect(page).toMatchThemeScreenshots();\n33:   });\n34: \n35:   test('creates a new budget file by importing YNAB4 budget', async () => {\n36:     await configurationPage.clickOnNoServer();\n37:     const budgetPage = await configurationPage.importBudget(\n38:       'YNAB4',\n39:       path.resolve(__dirname, 'data/ynab4-demo-budget.zip'),\n40:     );\n41: \n42:     await expect(budgetPage.budgetTable).toBeVisible({ timeout: 30000 });\n43: \n44:     const accountPage = await navigation.goToAccountPage(\n45:       'Account1 with Starting Balance',\n46:     );\n47:     await expect(accountPage.accountBalance).toHaveText('-400.00');\n48: ",
+  "specChange": {
+    "file": "packages/desktop-client/e2e/onboarding.test.ts",
+    "removedLine": "await expect(configurationPage.heading).toHaveText(\"Where's the server?\");",
+    "addedLine": "await expect(page.getByText('Welcome to Actual')).toBeVisible();",
+    "removedLineNo": 28,
+    "addedLineNo": 28,
+    "kind": "value-assertion",
+    "oldLiterals": [
+      "Where's the server?"
+    ],
+    "newLiterals": [
+      "Welcome to Actual"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/actualbudget__actual--e18c8add.patch",
+  "expectedPatch": null,
+  "notes": "toHaveText(\"Where's the server?\") -> getByText('Welcome to Actual').toBeVisible() during onboarding redesign."
+}

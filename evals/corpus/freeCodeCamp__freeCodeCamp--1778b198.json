@@ -1,0 +1,32 @@
+{
+  "id": "freeCodeCamp__freeCodeCamp--1778b198",
+  "repo": "freeCodeCamp/freeCodeCamp",
+  "license": "BSD",
+  "sha": "1778b198bcc2c2f58bd10a36932b6c7c0dd69865",
+  "url": "https://github.com/freeCodeCamp/freeCodeCamp/commit/1778b198bcc2c2f58bd10a36932b6c7c0dd69865",
+  "subject": "test: move interactive editor layout coverage to client (#68361)",
+  "split": "held-out",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "attribute-migration",
+  "specPath": "e2e/interactive-editor.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "26:     ).toBeVisible();\n27: \n28:     await expect(page.getByText(html.paragraphOneText)).toBeVisible();\n29: \n30:     await expect(\n31:       page.getByRole('button', { name: /interactive editor/i })\n32:     ).not.toBeVisible();\n33:   });\n34: \n35:   test('should toggle between interactive editor and static code view when Interactive Editor button is clicked', async ({\n36:     page\n37:   }) => {\n38:     await page.goto(html.challengePath);\n39: \n40:     await expect(\n41:       page.getByRole('heading', { name: html.challengeTitle })\n42:     ).toBeVisible();\n43:     await expect(page.getByText(html.paragraphOneText)).toBeVisible();\n44: \n45:     // Initially, interactive editor should be hidden, static code view should be visible\n46:     await expect(page.getByTestId('sp-interactive-editor')).not.toBeVisible();\n47:     await expect(\n48:       page.locator('pre code').filter({ hasText: html.codeSnippet })\n49:     ).toHaveCount(1);\n50: \n51:     // Click the toggle button\n52:     const toggleButton = page.getByRole('button', {\n53:       name: /interactive editor/i\n54:     });\n55:     await toggleButton.click();\n56: \n57:     // Interactive editor should be visible, static code view hidden\n58:     await expect(\n59:       page.getByTestId('sp-interactive-editor').first()\n60:     ).toBeVisible();\n61:     await expect(page.locator('pre code')).not.toBeVisible();\n62: \n63:     // Click the toggle button again\n64:     await toggleButton.click();\n65: \n66:     // Interactive editor should be hidden, static code view visible again",
+  "specChange": {
+    "file": "e2e/interactive-editor.spec.ts",
+    "removedLine": "await expect(page.getByTestId('sp-interactive-editor')).not.toBeVisible();",
+    "addedLine": "await expect(",
+    "removedLineNo": 46,
+    "addedLineNo": 41,
+    "kind": "locator",
+    "oldLiterals": [
+      "sp-interactive-editor"
+    ],
+    "newLiterals": []
+  },
+  "appDiffPath": "evals/corpus/diffs/freeCodeCamp__freeCodeCamp--1778b198.patch",
+  "expectedPatch": null,
+  "notes": "data-playwright-test-label -> data-testid with identical literal 'sp-interactive-editor'."
+}

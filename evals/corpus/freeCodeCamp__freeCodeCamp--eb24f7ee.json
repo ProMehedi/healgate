@@ -1,0 +1,34 @@
+{
+  "id": "freeCodeCamp__freeCodeCamp--eb24f7ee",
+  "repo": "freeCodeCamp/freeCodeCamp",
+  "license": "BSD",
+  "sha": "eb24f7eea38a2b14d9a38de3ce2620412fdb8f26",
+  "url": "https://github.com/freeCodeCamp/freeCodeCamp/commit/eb24f7eea38a2b14d9a38de3ce2620412fdb8f26",
+  "subject": "fix(client): update homepage meta title (#69894)",
+  "split": "tuning",
+  "category": "VALUE_ASSERTION_ONLY",
+  "subCategory": "i18n-value-assertion",
+  "specPath": "e2e/tags.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".json"
+  ],
+  "specBefore": "8:     '/learn/project-euler/project-euler-problems-1-to-100/problem-1-multiples-of-3-or-5'\n9: };\n10: \n11: const social = {\n12:   description: 'Learn to Code — For Free'\n13: };\n14: \n15: const scripts = {\n16:   mathjax: {\n17:     selector: 'script[id=\"mathjax\"]',\n18:     src: 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.4/MathJax.js?config=TeX-AMS_HTML'\n19:   }\n20: };\n21: \n22: test.describe('The Document Metadata', () => {\n23:   test.describe('landing page', () => {\n24:     test('has correct <meta> tags', async ({ page }) => {\n25:       await page.goto('/');\n26:       await expect(\n27:         page.locator('head meta[name=\"description\"]')\n28:       ).toHaveAttribute('content', 'Learn to Code — For Free');\n29:       await expect(page.locator('head meta[name=\"og:title\"]')).toHaveAttribute(\n30:         'content',\n31:         'freeCodeCamp.org'\n32:       );\n33:       await expect(\n34:         page.locator('head meta[name=\"og:description\"]')\n35:       ).toHaveAttribute('content', social.description);\n36:       await expect(\n37:         page.locator('head meta[name=\"twitter:title\"]')\n38:       ).toHaveAttribute('content', 'freeCodeCamp.org');\n39:       await expect(\n40:         page.locator('head meta[name=\"twitter:description\"]')\n41:       ).toHaveAttribute('content', social.description);\n42:       await expect(page.locator(scripts.mathjax.selector)).not.toBeVisible();\n43:     });\n44:   });\n45: \n46:   test.describe('responsive web design challenges', () => {\n47:     test('should not have mathjax body script', async ({ page }) => {\n48:       await page.goto(challenges.responsiveWebDesign);",
+  "specChange": {
+    "file": "e2e/tags.spec.ts",
+    "removedLine": ").toHaveAttribute('content', 'Learn to Code — For Free');",
+    "addedLine": ").toHaveAttribute('content', 'Learn to Code for Free');",
+    "removedLineNo": 28,
+    "addedLineNo": 28,
+    "kind": "value-assertion",
+    "oldLiterals": [
+      "Learn to Code — For Free"
+    ],
+    "newLiterals": [
+      "Learn to Code for Free"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/freeCodeCamp__freeCodeCamp--eb24f7ee.patch",
+  "expectedPatch": null,
+  "notes": "toHaveAttribute('content', 'Learn to Code — For Free') -> 'Learn to Code for Free'; proven in client/i18n/locales/english/meta-tags.json."
+}

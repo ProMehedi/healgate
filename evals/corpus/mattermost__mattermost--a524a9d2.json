@@ -1,0 +1,33 @@
+{
+  "id": "mattermost__mattermost--a524a9d2",
+  "repo": "mattermost/mattermost",
+  "license": "MIT",
+  "sha": "a524a9d23073d3d0c9e31a5f9be123f2f908530f",
+  "url": "https://github.com/mattermost/mattermost/commit/a524a9d23073d3d0c9e31a5f9be123f2f908530f",
+  "subject": "[MM-70824] Explain the graph attribute operators in the policy editor menu (#38940)",
+  "split": "held-out",
+  "category": "VALUE_ASSERTION_ONLY",
+  "subCategory": "i18n-value-variable",
+  "specPath": "e2e-tests/playwright/specs/functional/system_console/abac/policies/graph_operators.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".json",
+    ".tsx"
+  ],
+  "specBefore": "103:         }\n104:         await addAttributeButton.click();\n105: \n106:         // # Select the graph attribute by field id, scoped to the open menu. The\n107:         //   row's menu opens itself when the row is added; the click has to wait for\n108:         //   the menu's backdrop to stop covering the item, so it is not forced —\n109:         //   a forced click lands on the backdrop, which closes the menu having\n110:         //   selected nothing and leaves the row on its default text operator.\n111:         const attributeMenu = page.locator('[id^=\"attribute-selector-menu\"]');\n112:         if (!(await attributeMenu.isVisible({timeout: 5000}).catch(() => false))) {\n113:             await page.locator('[data-testid=\"attributeSelectorMenuButton\"]').first().click();\n114:         }\n115:         await attributeMenu.locator(`#attribute-${hierarchy!.userFieldId}`).click();\n116: \n117:         // # Let the attribute menu and its backdrop close before the next menu opens\n118:         await expect(attributeMenu).toBeHidden();\n119: \n120:         // * The row is on the graph attribute, which is what every caller assumes:\n121:         //   a graph row defaults to the strictest hierarchy predicate\n122:         const operatorButton = page.locator('[data-testid=\"operatorSelectorMenuButton\"]').first();\n123:         await expect(operatorButton).toContainText('covers all of');\n124: \n125:         return operatorButton;\n126:     }\n127: \n128:     /**\n129:      * Resolve a policy by its exact name over the API. Only an exact match counts:\n130:      * a near-match would let a failed save read as a successful one and send every\n131:      * assertion below at some other spec's policy.\n132:      */\n133:     async function policyIdByExactName(policyName: string): Promise<string> {\n134:         let policyId: string | undefined;\n135:         await expect\n136:             .poll(\n137:                 async () => {\n138:                     const result: any = await (adminClient as any).doFetch(\n139:                         `${adminClient.getBaseRoute()}/access_control_policies/search`,\n140:                         {method: 'POST', body: JSON.stringify({term: policyName})},\n141:                     );\n142:                     const policies: any[] = result?.policies ?? [];\n143:                     policyId = policies.find((p) => p.name === policyName)?.id;",
+  "specChange": {
+    "file": "e2e-tests/playwright/specs/functional/system_console/abac/policies/graph_operators.spec.ts",
+    "removedLine": "await expect(operatorButton).toContainText('covers all of');",
+    "addedLine": "await expect(operatorButton).toHaveText(coversAllLabel);",
+    "removedLineNo": 123,
+    "addedLineNo": 160,
+    "kind": "value-assertion",
+    "oldLiterals": [
+      "covers all of"
+    ],
+    "newLiterals": []
+  },
+  "appDiffPath": "evals/corpus/diffs/mattermost__mattermost--a524a9d2.patch",
+  "expectedPatch": null,
+  "notes": "toContainText('covers all of') -> toHaveText(coversAllLabel)."
+}

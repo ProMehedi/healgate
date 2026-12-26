@@ -1,0 +1,34 @@
+{
+  "id": "epicweb-dev__epic-stack--c4ce82ac",
+  "repo": "epicweb-dev/epic-stack",
+  "license": "MIT",
+  "sha": "c4ce82ac6d0f773e434edbd3a59f5e986fe22546",
+  "url": "https://github.com/epicweb-dev/epic-stack/commit/c4ce82ac6d0f773e434edbd3a59f5e986fe22546",
+  "subject": "add disable 2fa flow that requires recent verification",
+  "split": "tuning",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "role-change",
+  "specPath": "tests/e2e/2fa.test.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "12: \tawait page.goto('/settings/profile')\n13: \n14: \tawait page.getByRole('link', { name: /enable 2fa/i }).click()\n15: \n16: \tawait expect(page).toHaveURL(`/settings/profile/two-factor`)\n17: \tconst main = page.getByRole('main')\n18: \tawait main.getByRole('button', { name: /enable 2fa/i }).click()\n19: \tconst otpUriString = await main\n20: \t\t.getByLabel(/One-Time Password URI/i)\n21: \t\t.innerText()\n22: \n23: \tconst otpUri = new URL(otpUriString)\n24: \tconst options = Object.fromEntries(otpUri.searchParams.entries())\n25: \n26: \tawait main\n27: \t\t.getByRole('textbox', { name: /code/i })\n28: \t\t.fill(generateTOTP(options).otp)\n29: \tawait main.getByRole('button', { name: /confirm/i }).click()\n30: \n31: \tawait expect(main).toHaveText(/You have enabled two-factor authentication./i)\n32: \tawait expect(main.getByRole('button', { name: /disable 2fa/i })).toBeVisible()\n33: \n34: \tawait page.getByRole('link', { name: user.name ?? user.username }).click()\n35: \tawait page.getByRole('menuitem', { name: /logout/i }).click()\n36: \tawait expect(page).toHaveURL(`/`)\n37: \n38: \tawait page.goto('/login')\n39: \tawait expect(page).toHaveURL(`/login`)\n40: \tawait page.getByRole('textbox', { name: /username/i }).fill(user.username)\n41: \tawait page.getByLabel(/^password$/i).fill(password)\n42: \tawait page.getByRole('button', { name: /log in/i }).click()\n43: \n44: \tawait page\n45: \t\t.getByRole('textbox', { name: /code/i })\n46: \t\t.fill(generateTOTP(options).otp)\n47: \n48: \tawait page.getByRole('button', { name: /confirm/i }).click()\n49: \n50: \tawait expect(\n51: \t\tpage.getByRole('link', { name: user.name ?? user.username }),\n52: \t).toBeVisible()",
+  "specChange": {
+    "file": "tests/e2e/2fa.test.ts",
+    "removedLine": "await expect(main.getByRole('button', { name: /disable 2fa/i })).toBeVisible()",
+    "addedLine": "await expect(main.getByRole('link', { name: /disable 2fa/i })).toBeVisible()",
+    "removedLineNo": 32,
+    "addedLineNo": 32,
+    "kind": "locator",
+    "oldLiterals": [
+      "button"
+    ],
+    "newLiterals": [
+      "link"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/epicweb-dev__epic-stack--c4ce82ac.patch",
+  "expectedPatch": null,
+  "notes": "getByRole('button', { name: /disable 2fa/i }) -> getByRole('link', { name: /disable 2fa/i }) after StatusButton -> Link."
+}

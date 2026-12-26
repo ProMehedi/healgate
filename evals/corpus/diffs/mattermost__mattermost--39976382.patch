@@ -1,0 +1,200 @@
+diff --git a/webapp/channels/src/components/channel_move_to_sub_menu/index.tsx b/webapp/channels/src/components/channel_move_to_sub_menu/index.tsx
+index 7f6cc612..ffb25057 100644
+--- a/webapp/channels/src/components/channel_move_to_sub_menu/index.tsx
++++ b/webapp/channels/src/components/channel_move_to_sub_menu/index.tsx
+@@ -101,8 +101,9 @@ const ChannelMoveToSubMenu = (props: Props) => {
+                 );
+             }
+ 
++            const isSelected = currentCategory?.id === category.id;
+             let selectedCategory = null;
+-            if (currentCategory && currentCategory.display_name === category.display_name) {
++            if (isSelected) {
+                 selectedCategory = (
+                     <CheckIcon
+                         color='var(--button-bg)'
+@@ -115,6 +116,9 @@ const ChannelMoveToSubMenu = (props: Props) => {
+                 <Menu.Item
+                     id={`moveToCategory-${props.channel.id}-${category.id}`}
+                     key={`moveToCategory-${props.channel.id}-${category.id}`}
++                    role='menuitemradio'
++                    forceCloseOnSelect={true}
++                    aria-checked={isSelected}
+                     leadingElement={category.type === CategoryTypes.FAVORITES ? (<StarOutlineIcon size={18}/>) : (<FolderOutlineIcon size={18}/>)}
+                     labels={text}
+                     trailingElements={selectedCategory}
+
+diff --git a/webapp/channels/src/components/global_header/left_controls/switch_product_menu/switch_product_channels_menuitem.tsx b/webapp/channels/src/components/global_header/left_controls/switch_product_menu/switch_product_channels_menuitem.tsx
+index a4ab73a8..2ca29dab 100644
+--- a/webapp/channels/src/components/global_header/left_controls/switch_product_menu/switch_product_channels_menuitem.tsx
++++ b/webapp/channels/src/components/global_header/left_controls/switch_product_menu/switch_product_channels_menuitem.tsx
+@@ -39,6 +39,7 @@ export default function ProductChannelsMenuItem({isChannelsProductActive, ...fir
+                     aria-hidden='true'
+                 />
+             )}
++            aria-current={isChannelsProductActive ? 'page' : undefined}
+             onClick={handleClick}
+             {...firstMenuItemProps}
+         />
+
+diff --git a/webapp/channels/src/components/global_header/left_controls/switch_product_menu/switch_product_products_menuitems.tsx b/webapp/channels/src/components/global_header/left_controls/switch_product_menu/switch_product_products_menuitems.tsx
+index 9a3fafac..f799e7e3 100644
+--- a/webapp/channels/src/components/global_header/left_controls/switch_product_menu/switch_product_products_menuitems.tsx
++++ b/webapp/channels/src/components/global_header/left_controls/switch_product_menu/switch_product_products_menuitems.tsx
+@@ -114,6 +114,7 @@ function ProductSwitcherProductMenuItem(props: ProductSwitcherProductMenuItemPro
+                     </button>
+                 </WithTooltip>
+             )}
++            aria-current={props.isActive ? 'page' : undefined}
+             onClick={handleClick}
+         />
+     );
+
+diff --git a/webapp/channels/src/components/user_account_menu/user_account_away_menuitem.tsx b/webapp/channels/src/components/user_account_menu/user_account_away_menuitem.tsx
+index df25a85b..dabb4597 100644
+--- a/webapp/channels/src/components/user_account_menu/user_account_away_menuitem.tsx
++++ b/webapp/channels/src/components/user_account_menu/user_account_away_menuitem.tsx
+@@ -80,6 +80,8 @@ export default function UserAccountAwayMenuItem(props: Props) {
+                 />
+             }
+             trailingElements={trailingElement}
++            role='menuitemradio'
++            forceCloseOnSelect={true}
+             aria-checked={props.isStatusAway}
+             onClick={handleClick}
+         />
+
+diff --git a/webapp/channels/src/components/user_account_menu/user_account_dnd_menuitem.tsx b/webapp/channels/src/components/user_account_menu/user_account_dnd_menuitem.tsx
+index 95d01244..a37c34df 100644
+--- a/webapp/channels/src/components/user_account_menu/user_account_dnd_menuitem.tsx
++++ b/webapp/channels/src/components/user_account_menu/user_account_dnd_menuitem.tsx
+@@ -203,6 +203,8 @@ export default function UserAccountDndMenuItem(props: Props) {
+                     </span>
+                 </>
+             }
++            role='menuitemradio'
++            forceCloseOnSelect={true}
+             aria-checked={props.isStatusDnd}
+             trailingElements={trailingElement}
+             subMenuHeader={
+
+diff --git a/webapp/channels/src/components/user_account_menu/user_account_offline_menuitem.tsx b/webapp/channels/src/components/user_account_menu/user_account_offline_menuitem.tsx
+index ea1317c7..09f78f97 100644
+--- a/webapp/channels/src/components/user_account_menu/user_account_offline_menuitem.tsx
++++ b/webapp/channels/src/components/user_account_menu/user_account_offline_menuitem.tsx
+@@ -80,6 +80,8 @@ export default function UserAccountOfflineMenuItem(props: Props) {
+                 />
+             }
+             trailingElements={trailingElement}
++            role='menuitemradio'
++            forceCloseOnSelect={true}
+             aria-checked={props.isStatusOffline}
+             onClick={handleClick}
+         />
+
+diff --git a/webapp/channels/src/components/user_account_menu/user_account_online_menuitem.tsx b/webapp/channels/src/components/user_account_menu/user_account_online_menuitem.tsx
+index d898fbd4..d7dbf66c 100644
+--- a/webapp/channels/src/components/user_account_menu/user_account_online_menuitem.tsx
++++ b/webapp/channels/src/components/user_account_menu/user_account_online_menuitem.tsx
+@@ -80,6 +80,8 @@ export default function UserAccountOnlineMenuItem(props: Props) {
+                 />
+             }
+             trailingElements={trailingElement}
++            role='menuitemradio'
++            forceCloseOnSelect={true}
+             aria-checked={props.isStatusOnline}
+             onClick={handleClick}
+         />
+
+diff --git a/webapp/channels/src/components/user_account_menu/user_account_out_of_office_menuitem.tsx b/webapp/channels/src/components/user_account_menu/user_account_out_of_office_menuitem.tsx
+index 5c67b27c..711290b5 100644
+--- a/webapp/channels/src/components/user_account_menu/user_account_out_of_office_menuitem.tsx
++++ b/webapp/channels/src/components/user_account_menu/user_account_out_of_office_menuitem.tsx
+@@ -69,6 +69,8 @@ export default function UserAccountOutOfOfficeMenuItem(props: Props) {
+                     aria-hidden='true'
+                 />
+             }
++            role='menuitemradio'
++            forceCloseOnSelect={true}
+             aria-checked='true'
+             onClick={handleClick}
+         />
+
+diff --git a/webapp/channels/src/components/user_groups_modal/user_groups_filter/user_groups_filter.tsx b/webapp/channels/src/components/user_groups_modal/user_groups_filter/user_groups_filter.tsx
+index a822e059..4095f94c 100644
+--- a/webapp/channels/src/components/user_groups_modal/user_groups_filter/user_groups_filter.tsx
++++ b/webapp/channels/src/components/user_groups_modal/user_groups_filter/user_groups_filter.tsx
+@@ -4,6 +4,8 @@
+ import React, {useCallback} from 'react';
+ import {FormattedMessage, useIntl} from 'react-intl';
+ 
++import {CheckIcon} from '@mattermost/compass-icons/components';
++
+ import * as Menu from 'components/menu';
+ 
+ type Props = {
+@@ -64,6 +66,9 @@ const UserGroupsFilter = (props: Props) => {
+             >
+                 <Menu.Item
+                     id='groupsDropdownAll'
++                    role='menuitemradio'
++                    forceCloseOnSelect={true}
++                    aria-checked={selectedFilter === 'all'}
+                     onClick={allGroupsOnClick}
+                     labels={
+                         <FormattedMessage
+@@ -71,10 +76,18 @@ const UserGroupsFilter = (props: Props) => {
+                             defaultMessage='All Groups'
+                         />
+                     }
+-                    trailingElements={selectedFilter === 'all' && <i className='icon icon-check'/>}
++                    trailingElements={selectedFilter === 'all' && (
++                        <CheckIcon
++                            size={18}
++                            aria-hidden='true'
++                        />
++                    )}
+                 />
+                 <Menu.Item
+                     id='groupsDropdownMy'
++                    role='menuitemradio'
++                    forceCloseOnSelect={true}
++                    aria-checked={selectedFilter === 'my'}
+                     onClick={myGroupsOnClick}
+                     labels={
+                         <FormattedMessage
+@@ -82,11 +95,19 @@ const UserGroupsFilter = (props: Props) => {
+                             defaultMessage='My Groups'
+                         />
+                     }
+-                    trailingElements={selectedFilter === 'my' && <i className='icon icon-check'/>}
++                    trailingElements={selectedFilter === 'my' && (
++                        <CheckIcon
++                            size={18}
++                            aria-hidden='true'
++                        />
++                    )}
+                 />
+                 <Menu.Separator/>
+                 <Menu.Item
+                     id='groupsDropdownArchived'
++                    role='menuitemradio'
++                    forceCloseOnSelect={true}
++                    aria-checked={selectedFilter === 'archived'}
+                     onClick={archivedGroupsOnClick}
+                     labels={
+                         <FormattedMessage
+@@ -94,7 +115,12 @@ const UserGroupsFilter = (props: Props) => {
+                             defaultMessage='Archived Groups'
+                         />
+                     }
+-                    trailingElements={selectedFilter === 'archived' && <i className='icon icon-check'/>}
++                    trailingElements={selectedFilter === 'archived' && (
++                        <CheckIcon
++                            size={18}
++                            aria-hidden='true'
++                        />
++                    )}
+                 />
+             </Menu.Container>
+         </div>

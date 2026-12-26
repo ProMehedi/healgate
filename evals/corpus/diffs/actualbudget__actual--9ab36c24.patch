@@ -1,0 +1,371 @@
+diff --git a/packages/desktop-client/src/browser-server.js b/packages/desktop-client/src/browser-server.js
+index aac2a502..3b354b60 100644
+--- a/packages/desktop-client/src/browser-server.js
++++ b/packages/desktop-client/src/browser-server.js
+@@ -64,7 +64,7 @@ self.addEventListener('message', async event => {
+         const isDev = !!msg.isDev;
+         // let version = msg.version;
+         const hash = msg.hash;
+-        const storageBackend = msg.storageBackend ?? 'legacy';
++        const storageBackend = msg.storageBackend ?? 'opfs';
+ 
+         // A single failed importScripts bricks the SharedWorker until
+         // it's evicted, so retry in production too.
+
+diff --git a/packages/desktop-client/src/components/SharedArrayBufferWarning.tsx b/packages/desktop-client/src/components/SharedArrayBufferWarning.tsx
+deleted file mode 100644
+index 718551a3..00000000
+--- a/packages/desktop-client/src/components/SharedArrayBufferWarning.tsx
++++ /dev/null
+@@ -1,58 +0,0 @@
+-import { Trans } from 'react-i18next';
+-
+-import { SvgAlertTriangle } from '@actual-app/components/icons/v2';
+-import { styles } from '@actual-app/components/styles';
+-import { theme } from '@actual-app/components/theme';
+-import { Tooltip } from '@actual-app/components/tooltip';
+-import { isElectron } from '@actual-app/core/shared/environment';
+-import * as Platform from '@actual-app/core/shared/platform';
+-import { css } from '@emotion/css';
+-
+-import { Link } from '#components/common/Link';
+-
+-export function SharedArrayBufferWarning() {
+-  const hasSharedArrayBuffer = typeof SharedArrayBuffer !== 'undefined';
+-
+-  // Only show warning if SharedArrayBuffer is required and not supported.
+-  // The native mobile apps always run in the fallback mode (see
+-  // browser-preload/start.ts), so the warning is noise there.
+-  if (isElectron() || Platform.isNativeMobileApp || hasSharedArrayBuffer) {
+-    return null;
+-  }
+-
+-  return (
+-    <Tooltip
+-      placement="bottom start"
+-      content={
+-        <Trans>
+-          Your environment does not support SharedArrayBuffer. You may
+-          experience data loss or degraded functionality. Click to learn more.
+-        </Trans>
+-      }
+-      style={{
+-        ...styles.tooltip,
+-        lineHeight: 1.5,
+-        padding: '6px 10px',
+-        marginTop: '10px',
+-        width: '300px',
+-      }}
+-    >
+-      <Link
+-        variant="external"
+-        to="https://actualbudget.org/docs/troubleshooting/shared-array-buffer"
+-        className={css({
+-          color: `${theme.warningText} !important`,
+-          textDecoration: 'none',
+-          padding: '4px 6px',
+-          borderRadius: 4,
+-          display: 'flex',
+-          alignItems: 'center',
+-          ':hover': { backgroundColor: theme.buttonBareBackgroundHover },
+-        })}
+-      >
+-        <Trans>Warning</Trans>
+-        <SvgAlertTriangle width={13} style={{ marginLeft: '6px' }} />
+-      </Link>
+-    </Tooltip>
+-  );
+-}
+
+diff --git a/packages/desktop-client/src/components/StorageFallbackWarning.tsx b/packages/desktop-client/src/components/StorageFallbackWarning.tsx
+new file mode 100644
+index 00000000..a32f24f3
+--- /dev/null
++++ b/packages/desktop-client/src/components/StorageFallbackWarning.tsx
+@@ -0,0 +1,101 @@
++import { useEffect, useState } from 'react';
++import { Trans } from 'react-i18next';
++
++import { SvgAlertTriangle } from '@actual-app/components/icons/v2';
++import { styles } from '@actual-app/components/styles';
++import { theme } from '@actual-app/components/theme';
++import { Tooltip } from '@actual-app/components/tooltip';
++import type { StorageBackend } from '@actual-app/core/platform/client/browser-preload';
++import { send } from '@actual-app/core/platform/client/connection';
++import { isElectron } from '@actual-app/core/shared/environment';
++import * as Platform from '@actual-app/core/shared/platform';
++import { css } from '@emotion/css';
++
++import { Link } from '#components/common/Link';
++
++const STORAGE_DOCS_URL =
++  'https://actualbudget.org/docs/troubleshooting/browser-storage';
++const SHARED_ARRAY_BUFFER_DOCS_URL =
++  'https://actualbudget.org/docs/troubleshooting/shared-array-buffer';
++
++/**
++ * Title bar warning for budgets that are not on the fast path: the
++ * sqlite-wasm engine fell back to memory plus IndexedDB because the browser
++ * has no sync access handles, or the previous engine runs without
++ * SharedArrayBuffer.
++ */
++export function StorageFallbackWarning() {
++  const [backend, setBackend] = useState<StorageBackend | null>(null);
++
++  useEffect(() => {
++    if (isElectron() || Platform.isNativeMobileApp) {
++      return;
++    }
++    let isCancelled = false;
++    void send('storage-info').then(info => {
++      if (!isCancelled) {
++        setBackend(info.backend);
++      }
++    });
++    return () => {
++      isCancelled = true;
++    };
++  }, []);
++
++  const isFallback = backend === 'memory-idb';
++  const isLegacyWithoutSharedArrayBuffer =
++    backend === 'legacy' && typeof SharedArrayBuffer === 'undefined';
++  // The native mobile apps run in one web view, so the single-tab advice
++  // and the SharedArrayBuffer note are noise there
++  if (
++    isElectron() ||
++    Platform.isNativeMobileApp ||
++    (!isFallback && !isLegacyWithoutSharedArrayBuffer)
++  ) {
++    return null;
++  }
++
++  return (
++    <Tooltip
++      placement="bottom start"
++      content={
++        isFallback ? (
++          <Trans>
++            This browser cannot use Actual's faster storage, so budgets are kept
++            in memory and saved about once a second. Keep a budget open in one
++            tab at a time. Click to learn more.
++          </Trans>
++        ) : (
++          <Trans>
++            Your environment does not support SharedArrayBuffer. You may
++            experience data loss or degraded functionality. Click to learn more.
++          </Trans>
++        )
++      }
++      style={{
++        ...styles.tooltip,
++        lineHeight: 1.5,
++        padding: '6px 10px',
++        marginTop: '10px',
++        width: '300px',
++      }}
++    >
++      <Link
++        variant="external"
++        to={isFallback ? STORAGE_DOCS_URL : SHARED_ARRAY_BUFFER_DOCS_URL}
++        className={css({
++          color: `${theme.warningText} !important`,
++          textDecoration: 'none',
++          padding: '4px 6px',
++          borderRadius: 4,
++          display: 'flex',
++          alignItems: 'center',
++          ':hover': { backgroundColor: theme.buttonBareBackgroundHover },
++        })}
++      >
++        <Trans>Warning</Trans>
++        <SvgAlertTriangle width={13} style={{ marginLeft: '6px' }} />
++      </Link>
++    </Tooltip>
++  );
++}
+
+diff --git a/packages/desktop-client/src/components/Titlebar.tsx b/packages/desktop-client/src/components/Titlebar.tsx
+index 4f13cbdb..17a87793 100644
+--- a/packages/desktop-client/src/components/Titlebar.tsx
++++ b/packages/desktop-client/src/components/Titlebar.tsx
+@@ -24,7 +24,7 @@ import * as Platform from '@actual-app/core/shared/platform';
+ import { css } from '@emotion/css';
+ 
+ import { sync } from '#app/appSlice';
+-import { SharedArrayBufferWarning } from '#components/SharedArrayBufferWarning';
++import { StorageFallbackWarning } from '#components/StorageFallbackWarning';
+ import { useGlobalPref } from '#hooks/useGlobalPref';
+ import { useIsTestEnv } from '#hooks/useIsTestEnv';
+ import { useNavigate } from '#hooks/useNavigate';
+@@ -346,7 +346,7 @@ export function Titlebar({ style }: TitlebarProps) {
+         <PrivacyButton />
+         <NotificationsButton />
+         {serverURL ? <ServerSyncButton /> : null}
+-        <SharedArrayBufferWarning />
++        <StorageFallbackWarning />
+         <LoggedInUser />
+         <HelpMenu />
+       </SpaceBetween>
+
+diff --git a/packages/desktop-client/src/components/modals/StorageMigrationFailedModal.tsx b/packages/desktop-client/src/components/modals/StorageMigrationFailedModal.tsx
+index 3e343662..4332ebd0 100644
+--- a/packages/desktop-client/src/components/modals/StorageMigrationFailedModal.tsx
++++ b/packages/desktop-client/src/components/modals/StorageMigrationFailedModal.tsx
+@@ -92,14 +92,14 @@ export function StorageMigrationFailedModal({
+                   Actual then tries to open this budget the way it did before;
+                   if it does not open by itself, pick it from the list of files.
+                   The new storage engine can be turned on again under Settings →
+-                  Experimental.
++                  Advanced.
+                 </Trans>
+               ) : (
+                 <Trans>
+                   Other budgets in this browser already use the new storage. To
+                   go back to the previous storage for all of them, open one of
+                   those budgets and turn the new storage engine off under
+-                  Settings → Experimental.
++                  Settings → Advanced.
+                 </Trans>
+               )}
+             </Paragraph>
+
+diff --git a/packages/desktop-client/src/components/settings/Experimental.tsx b/packages/desktop-client/src/components/settings/Experimental.tsx
+index d9203c29..2e189095 100644
+--- a/packages/desktop-client/src/components/settings/Experimental.tsx
++++ b/packages/desktop-client/src/components/settings/Experimental.tsx
+@@ -3,7 +3,6 @@ import { Trans, useTranslation } from 'react-i18next';
+ 
+ import { Text } from '@actual-app/components/text';
+ import { theme } from '@actual-app/components/theme';
+-import { isElectron } from '@actual-app/core/shared/environment';
+ import { isNativeMobileApp } from '@actual-app/core/shared/platform';
+ import type { FeatureFlag, ServerPrefs } from '@actual-app/core/types/prefs';
+ 
+@@ -19,7 +18,6 @@ import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
+ import { FeatureControl } from './FeatureControl';
+ import { SettingsGroup } from './SettingsGroup';
+ import { SettingsRow } from './SettingsRow';
+-import { StorageBackendToggle } from './StorageBackendToggle';
+ 
+ type FeatureToggleProps = {
+   flag: FeatureFlag;
+@@ -168,8 +166,6 @@ export function ExperimentalFeatures() {
+ 
+   const showServerPrefs =
+     localStorage.getItem('devEnableServerPrefs') === 'true';
+-  // Only the web app has a choice of storage engine
+-  const showStoragePrefs = !isElectron();
+ 
+   return (
+     <SettingsGroup
+@@ -269,7 +265,6 @@ export function ExperimentalFeatures() {
+           <Trans>Client-Side plugins (soon)</Trans>
+         </ServerFeatureToggle>
+       )}
+-      {showStoragePrefs && <StorageBackendToggle />}
+     </SettingsGroup>
+   );
+ }
+
+diff --git a/packages/desktop-client/src/components/settings/StorageBackendToggle.tsx b/packages/desktop-client/src/components/settings/StorageBackendToggle.tsx
+index cfc064e0..5b5e1cb0 100644
+--- a/packages/desktop-client/src/components/settings/StorageBackendToggle.tsx
++++ b/packages/desktop-client/src/components/settings/StorageBackendToggle.tsx
+@@ -22,10 +22,11 @@ import { FeatureControl } from './FeatureControl';
+ import { SettingsRow } from './SettingsRow';
+ 
+ /**
+- * Opt-in to the sqlite-wasm storage for budget files while it is being
+- * tried out. Switching on only stores the choice: budgets move over when
+- * they are next opened. Switching off moves every budget back first, so
+- * nothing is lost either way. Both relaunch the app.
++ * The way back from the sqlite-wasm storage for budget files, which is
++ * the default, to the previous engine while that still exists. Switching
++ * off moves every budget back first; switching on only stores the choice,
++ * and budgets move over when they are next opened, so nothing is lost
++ * either way. Both relaunch the app.
+  */
+ export function StorageBackendToggle() {
+   const { t } = useTranslation();
+@@ -81,21 +82,35 @@ export function StorageBackendToggle() {
+       : activeBackend === 'memory-idb'
+         ? t('in memory, saved to IndexedDB')
+         : activeBackend === 'legacy'
+-          ? t('absurd-sql, IndexedDB blocks (current engine)')
++          ? t('absurd-sql, IndexedDB blocks (previous engine)')
+           : null;
+ 
+   return (
+     <SettingsRow
+       htmlFor="settings-storage-backend"
+-      title={<Trans>New browser storage engine</Trans>}
++      title={<Trans>Browser storage engine</Trans>}
+       description={
+         <Text style={{ color: theme.warningText }}>
+-          <Trans>
+-            Keeps budget files in the browser's private file system using
+-            SQLite's own WebAssembly build. Budgets move over when they are next
+-            opened. Close Actual in all other tabs before changing this; the app
+-            reloads.
+-          </Trans>{' '}
++          {isEnabled ? (
++            <Trans>
++              Budgets are kept in the browser's private file system using
++              SQLite's own WebAssembly build, or in memory and saved to
++              IndexedDB where that is unavailable. Untick to move every budget
++              in this browser back to the previous engine, which will be removed
++              in a coming release. Export a backup first if a budget exists only
++              on this device, close Actual in all other tabs, and expect the app
++              to reload.
++            </Trans>
++          ) : (
++            <Trans>
++              This browser is using the previous engine, which will be removed
++              in a coming release. Tick to keep budgets in the browser's private
++              file system using SQLite's own WebAssembly build, or in memory and
++              saved to IndexedDB where that is unavailable; each budget moves
++              over when it is next opened. Close Actual in all other tabs first,
++              and expect the app to reload.
++            </Trans>
++          )}{' '}
+           {backendDescription && (
+             <Trans>Currently active: {{ backendDescription }}.</Trans>
+           )}
+
+diff --git a/packages/desktop-client/src/components/settings/index.tsx b/packages/desktop-client/src/components/settings/index.tsx
+index 768711aa..eeebb6d3 100644
+--- a/packages/desktop-client/src/components/settings/index.tsx
++++ b/packages/desktop-client/src/components/settings/index.tsx
+@@ -48,6 +48,7 @@ import { SettingsNav } from './SettingsNav';
+ import { SettingsPageTitle } from './SettingsPageTitle';
+ import { SettingsRow } from './SettingsRow';
+ import { SidebarSettings } from './SidebarSettings';
++import { StorageBackendToggle } from './StorageBackendToggle';
+ import { ThemeSettings } from './Themes';
+ 
+ function About() {
+@@ -328,6 +329,8 @@ export function AdvancedSettings() {
+         <ResetCache />
+         <ResetSync />
+         <RepairTransactions />
++        {/* Only the web app has a choice of storage engine */}
++        {!isElectron() && <StorageBackendToggle />}
+       </SettingsGroup>
+     </SettingsSections>
+   );
+
+diff --git a/packages/loot-core/src/platform/client/browser-preload/storage-backend.ts b/packages/loot-core/src/platform/client/browser-preload/storage-backend.ts
+index f4c135e3..bfe0d1e4 100644
+--- a/packages/loot-core/src/platform/client/browser-preload/storage-backend.ts
++++ b/packages/loot-core/src/platform/client/browser-preload/storage-backend.ts
+@@ -7,7 +7,9 @@ import type { StorageBackend } from '#platform/server/sqlite';
+ 
+ export const STORAGE_BACKEND_KEY = 'actual:storage-backend';
+ export const STORAGE_BACKEND_URL_PARAM = 'storage';
+-export const DEFAULT_STORAGE_BACKEND: StorageBackend = 'legacy';
++// The previous engine stays reachable for one release via `?storage=legacy`
++// or the settings toggle
++export const DEFAULT_STORAGE_BACKEND: StorageBackend = 'opfs';
+ 
+ const STORAGE_BACKENDS: readonly string[] = ['legacy', 'opfs', 'memory-idb'];

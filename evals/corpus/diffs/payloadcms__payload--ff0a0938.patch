@@ -1,0 +1,24 @@
+diff --git a/packages/ui/src/elements/DeleteMany/index.tsx b/packages/ui/src/elements/DeleteMany/index.tsx
+index 0c85e5fe..e2a36284 100644
+--- a/packages/ui/src/elements/DeleteMany/index.tsx
++++ b/packages/ui/src/elements/DeleteMany/index.tsx
+@@ -109,6 +109,7 @@ export function DeleteMany({
+ 
+   const [deletePermanently, setDeletePermanently] = React.useState(false)
+   const confirmManyDeleteDrawerSlug = `${modalPrefix ? `${modalPrefix}-` : ''}confirm-delete-many-docs`
++  const descriptionID = React.useId()
+ 
+   const handleDelete = React.useCallback(async () => {
+     const deletingOneCollection = Object.keys(selections).length === 1
+@@ -319,9 +320,10 @@ export function DeleteMany({
+         {t('general:delete')}
+       </ListSelectionButton>
+       <ConfirmationModal
++        aria-describedby={descriptionID}
+         body={
+           <React.Fragment>
+-            <p>
++            <p id={descriptionID}>
+               {trash && hasTrashPermission ? (
+                 viewType === 'trash' ? (
+                   <Translation

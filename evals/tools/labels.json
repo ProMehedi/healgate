@@ -1,0 +1,446 @@
+{
+  "actualbudget__actual--ea551608": {
+    "category": "LITERAL_RENAME",
+    "subCategory": "jsx-text-rename",
+    "expectedPatch": { "line": 61, "oldLiteral": "General", "newLiteral": "Global" },
+    "notes": "KeyboardShortcutModal.tsx: name: t('General') -> t('Global'); single spec help-menu.test.ts."
+  },
+  "actualbudget__actual--9ab36c24": {
+    "category": "LITERAL_RENAME",
+    "subCategory": "jsx-label-rename",
+    "expectedPatch": { "line": 282, "oldLiteral": "New browser storage engine", "newLiteral": "Browser storage engine" },
+    "notes": "title={<Trans>New browser storage engine</Trans>} -> <Trans>Browser storage engine</Trans>; single spec storage.test.ts (unrelated helper touched in same PR)."
+  },
+  "actualbudget__actual--1de99682": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "onboarding-flow-multi-spec",
+    "expectedPatch": null,
+    "notes": "3 specs updated to use waitForStartPage() helper alongside onboarding flow change."
+  },
+  "actualbudget__actual--cf753808": {
+    "category": "VALUE_ASSERTION_ONLY",
+    "subCategory": "value-format-change",
+    "expectedPatch": null,
+    "notes": "toHaveValue('12345678') -> toHaveValue('123,456.78') after calculator formatting change."
+  },
+  "actualbudget__actual--e18c8add": {
+    "category": "VALUE_ASSERTION_ONLY",
+    "subCategory": "value-assertion-redesign",
+    "expectedPatch": null,
+    "notes": "toHaveText(\"Where's the server?\") -> getByText('Welcome to Actual').toBeVisible() during onboarding redesign."
+  },
+  "actualbudget__actual--8c0e8ea8": {
+    "category": "NOT_DRIFT",
+    "subCategory": "bug-fix-and-test-refactor",
+    "expectedPatch": null,
+    "notes": "Mobile category delete confirmation bug fix."
+  },
+  "epicweb-dev__epic-stack--c6c2b54a": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "role-change",
+    "expectedPatch": null,
+    "notes": "getByRole('button', { name: /logout/i }) -> getByRole('menuitem', { name: /logout/i }) after DropdownMenuItem asChild restructure."
+  },
+  "epicweb-dev__epic-stack--c4ce82ac": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "role-change",
+    "expectedPatch": null,
+    "notes": "getByRole('button', { name: /disable 2fa/i }) -> getByRole('link', { name: /disable 2fa/i }) after StatusButton -> Link."
+  },
+  "epicweb-dev__epic-stack--33d61930": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "role-name-multi-spec",
+    "expectedPatch": null,
+    "notes": "4 specs updated from dynamic user.name to aria-label=\"User menu\"."
+  },
+  "epicweb-dev__epic-stack--a55ca789": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "role-change-multi-spec",
+    "expectedPatch": null,
+    "notes": "2 specs changed getByRole('dialog') -> getByRole('main') after removing route-based dialogs."
+  },
+  "epicweb-dev__epic-stack--f66eb3c0": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "library-validation-copy",
+    "expectedPatch": null,
+    "notes": "getByText('String must contain at least 1 character(s)') -> getByText('Required') from Conform/Zod upgrade (not verbatim in app diff)."
+  },
+  "epicweb-dev__epic-stack--f17f5628": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "role-change",
+    "expectedPatch": null,
+    "notes": "getByRole('main') -> getByRole('region', { name: note.title })."
+  },
+  "epicweb-dev__epic-stack--a4deacbf": {
+    "category": "NOT_DRIFT",
+    "subCategory": "test-refactor",
+    "expectedPatch": null,
+    "notes": "Refactored count variable and added search test."
+  },
+  "epicweb-dev__epic-stack--38fbdf3d": {
+    "category": "NOT_DRIFT",
+    "subCategory": "lint-and-error-handling",
+    "expectedPatch": null,
+    "notes": "Unrelated lint/error handling commit."
+  },
+  "freeCodeCamp__freeCodeCamp--eb24f7ee": {
+    "category": "VALUE_ASSERTION_ONLY",
+    "subCategory": "i18n-value-assertion",
+    "expectedPatch": null,
+    "notes": "toHaveAttribute('content', 'Learn to Code — For Free') -> 'Learn to Code for Free'; proven in client/i18n/locales/english/meta-tags.json."
+  },
+  "freeCodeCamp__freeCodeCamp--1778b198": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "attribute-migration",
+    "expectedPatch": null,
+    "notes": "data-playwright-test-label -> data-testid with identical literal 'sp-interactive-editor'."
+  },
+  "freeCodeCamp__freeCodeCamp--2643556d": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "attribute-migration-multi-spec",
+    "expectedPatch": null,
+    "notes": "3 specs updated for data-playwright-test-label -> data-testid migration."
+  },
+  "freeCodeCamp__freeCodeCamp--95913e14": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "attribute-migration-multi-spec",
+    "expectedPatch": null,
+    "notes": "3 specs updated for data-playwright-test-label -> data-testid migration."
+  },
+  "freeCodeCamp__freeCodeCamp--56af925f": {
+    "category": "NOT_DRIFT",
+    "subCategory": "test-isolation",
+    "expectedPatch": null,
+    "notes": "Isolating user token lifecycle in tests."
+  },
+  "home-assistant__frontend--e80c2e55": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "custom-element-rename",
+    "expectedPatch": null,
+    "notes": "CSS selector ha-list-item -> ha-list-item-button across web component migration."
+  },
+  "mattermost__mattermost--cfff5355": {
+    "category": "I18N_RENAME",
+    "subCategory": "i18n-exact-rename",
+    "expectedPatch": { "line": 90, "oldLiteral": "Try it out", "newLiteral": "Try now" },
+    "notes": "en.json wysiwyg_editor.tour_tip.try_it_out: 'Try it out' -> 'Try now'. Note: commit also touched toast_actions.spec.ts (multi-spec commit; single locator rename in gating.spec.ts)."
+  },
+  "mattermost__mattermost--80e24d42": {
+    "category": "I18N_RENAME",
+    "subCategory": "i18n-substring-rename",
+    "expectedPatch": { "line": 217, "oldLiteral": "management attribute of type rank", "newLiteral": "linked to an attribute of type rank" },
+    "notes": "Single spec user_attributes_sync.spec.ts; substring change inside en.json defaultMessage around {type} interpolation."
+  },
+  "mattermost__mattermost--d3860d7e": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "role-change",
+    "expectedPatch": null,
+    "notes": "getByRole('menuitem', {name: '3:00 PM'}) -> getByRole('menuitemradio', {name: '3:00 PM'}); role='menuitemradio' added in datetime_input.tsx."
+  },
+  "mattermost__mattermost--39976382": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "role-change-multi-spec",
+    "expectedPatch": null,
+    "notes": "2 specs changed getByRole('menuitem') -> getByRole('menuitemradio')."
+  },
+  "mattermost__mattermost--1ffc9c05": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "locator-strategy-multi-spec",
+    "expectedPatch": null,
+    "notes": "3 specs changed getByLabel('Premade themes') -> getByRole('radio', {name: 'Premade themes'})."
+  },
+  "mattermost__mattermost--a524a9d2": {
+    "category": "VALUE_ASSERTION_ONLY",
+    "subCategory": "i18n-value-variable",
+    "expectedPatch": null,
+    "notes": "toContainText('covers all of') -> toHaveText(coversAllLabel)."
+  },
+  "mattermost__mattermost--4d0faf21": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "component-swap-helper",
+    "expectedPatch": null,
+    "notes": "2 specs switched <select> to pickBotAttributeOption() helper for Compass Combobox."
+  },
+  "mattermost__mattermost--4e8166e9": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "component-swap-pom",
+    "expectedPatch": null,
+    "notes": "2 specs migrated from getCpaRankPicker to openCpaCombobox POM method."
+  },
+  "mattermost__mattermost--4b32c6f0": {
+    "category": "VALUE_ASSERTION_ONLY",
+    "subCategory": "value-assertion-selector",
+    "expectedPatch": null,
+    "notes": "toContainText(`~${linked.name}`) -> locator('.mention-link').toHaveText(`~${linked.display_name}`)."
+  },
+  "mattermost__mattermost--27700f99": {
+    "category": "NOT_DRIFT",
+    "subCategory": "new-assertion",
+    "expectedPatch": null,
+    "notes": "Replaced manual textContent() read with new live-update assertion."
+  },
+  "mattermost__mattermost--668f1017": {
+    "category": "NOT_DRIFT",
+    "subCategory": "test-locale-revert",
+    "expectedPatch": null,
+    "notes": "Test string reverted from French back to English; app diff unrelated."
+  },
+  "mattermost__mattermost--e2e0c6f3": {
+    "category": "NOT_DRIFT",
+    "subCategory": "unrelated-test-change",
+    "expectedPatch": null,
+    "notes": "Test string flipped to French while app diff touched graph attribute logic."
+  },
+  "payloadcms__payload--ff0a0938": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "dom-structure-multi-spec",
+    "expectedPatch": null,
+    "notes": "2 specs updated CSS locator after bulk delete warning a11y restructure."
+  },
+  "payloadcms__payload--f743abfa": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "helper-extraction-multi-spec",
+    "expectedPatch": null,
+    "notes": "3 specs replaced button[title=\"Folders\"] with getSidebarTab('Folders')."
+  },
+  "payloadcms__payload--ecc55bcf": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "locator-strategy-change",
+    "expectedPatch": null,
+    "notes": "locator('tr', { hasText }) -> getByRole('row').filter(...)."
+  },
+  "payloadcms__payload--7fcee336": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "ui-redesign-multi-spec",
+    "expectedPatch": null,
+    "notes": "3 specs updated dropzone assertion during upload modal redesign."
+  },
+  "payloadcms__payload--cec96c49": {
+    "category": "NOT_DRIFT",
+    "subCategory": "new-test-assertion",
+    "expectedPatch": null,
+    "notes": "Icon update and new treeitem test logic."
+  },
+  "payloadcms__payload--a68c2d36": {
+    "category": "VALUE_ASSERTION_ONLY",
+    "subCategory": "empty-cell-placeholder",
+    "expectedPatch": null,
+    "notes": "toHaveText updated across 4 specs for accessible em-dash placeholders."
+  },
+  "saleor__saleor-dashboard--e836736e": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "literal-to-variable",
+    "expectedPatch": null,
+    "notes": "getByText(\"What could we improve?\") -> getByText(question)."
+  },
+  "saleor__saleor-dashboard--88aa0353": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "external-survey-copy",
+    "expectedPatch": null,
+    "notes": "Old string was external PostHog survey copy (not removed in app diff)."
+  },
+  "saleor__saleor-dashboard--0b33b71c": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "pom-assertion-change",
+    "expectedPatch": null,
+    "notes": "POM property changed from appKlaviyo to appKlaviyoViewDetailsButton."
+  },
+  "saleor__saleor-dashboard--32d03dce": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "pom-refactor",
+    "expectedPatch": null,
+    "notes": "Replaced inline table selector with giftCardsPage.getNumberOfGridRowsWithText()."
+  },
+  "saleor__saleor-dashboard--40f01b1e": {
+    "category": "NOT_DRIFT",
+    "subCategory": "deleted-tests",
+    "expectedPatch": null,
+    "notes": "Deleted single and bulk delete variants tests."
+  },
+  "saleor__saleor-dashboard--08b55d40": {
+    "category": "NOT_DRIFT",
+    "subCategory": "flake-fix",
+    "expectedPatch": null,
+    "notes": "Flake fix and formatting."
+  },
+  "saleor__saleor-dashboard--56ba7d90": {
+    "category": "NOT_DRIFT",
+    "subCategory": "skip-failing-tests",
+    "expectedPatch": null,
+    "notes": "Skipped or deleted failing assertions."
+  },
+  "saleor__saleor-dashboard--8d30330e": {
+    "category": "NOT_DRIFT",
+    "subCategory": "timeout-increase",
+    "expectedPatch": null,
+    "notes": "Added timeout: 60000 for flaky assertion."
+  },
+  "saleor__saleor-dashboard--b4158343": {
+    "category": "NOT_DRIFT",
+    "subCategory": "flake-fix",
+    "expectedPatch": null,
+    "notes": "Flake fix unrelated to gift card app diff."
+  },
+  "sanity-io__sanity--89aa947a": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "testid-dynamic-id",
+    "expectedPatch": null,
+    "notes": "getByTestId('create-new-author') -> 'create-new-author-non-singleton' generated dynamically from template IDs."
+  },
+  "sanity-io__sanity--72c91872": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "ui-restructure",
+    "expectedPatch": null,
+    "notes": "getByRole('button', {name: 'Reference test'}) replaced by breadcrumbItem."
+  },
+  "sanity-io__sanity--69b00204": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "helper-extraction-multi-spec",
+    "expectedPatch": null,
+    "notes": "2 specs replaced getByTestId('action-document-group-inventory') with getDocumentGroupInventory(page)."
+  },
+  "sanity-io__sanity--2cf650c5": {
+    "category": "NOT_DRIFT",
+    "subCategory": "new-assertion",
+    "expectedPatch": null,
+    "notes": "Added URL assertion for unpublish perspective bug fix."
+  },
+  "strapi__strapi--f2c81ee4": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "locator-strategy-change",
+    "expectedPatch": null,
+    "notes": "getByLabel(/Deploy/i) -> locator('[data-strapi-widget-id=\"plugin::admin.deploy-now\"]')."
+  },
+  "strapi__strapi--fda29232": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "helper-extraction",
+    "expectedPatch": null,
+    "notes": "getByRole('link', { name: /open preview/i }) -> openPreview(page)."
+  },
+  "strapi__strapi--090095e4": {
+    "category": "NOT_DRIFT",
+    "subCategory": "new-test-logic",
+    "expectedPatch": null,
+    "notes": "Added inverse relation prefill test logic."
+  },
+  "strapi__strapi--584aa7b8": {
+    "category": "NOT_DRIFT",
+    "subCategory": "bug-fix-assertion",
+    "expectedPatch": null,
+    "notes": "Replaced click with parentUpdate rejection assertion."
+  },
+  "strapi__strapi--e94abcb8": {
+    "category": "NOT_DRIFT",
+    "subCategory": "race-condition-fix",
+    "expectedPatch": null,
+    "notes": "Race condition fix and playwright config update."
+  },
+  "tinacms__tinacms--6445aa0e": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "regex-case-multi-spec",
+    "expectedPatch": null,
+    "notes": "5 specs updated getByRole('textbox', { name: 'title' }) -> /^Title/."
+  },
+  "tinacms__tinacms--d7cdea75": {
+    "category": "NOT_DRIFT",
+    "subCategory": "new-assertion",
+    "expectedPatch": null,
+    "notes": "Added new toBeDisabled() assertion for button disabled bug fix."
+  },
+  "toeverything__AFFiNE--8006812b": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "css-to-testid",
+    "expectedPatch": null,
+    "notes": "CSS locator affine-callout .affine-callout-emoji -> getByTestId('callout-emoji') (data-testid added in diff)."
+  },
+  "toeverything__AFFiNE--38110de1": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "text-to-testid",
+    "expectedPatch": null,
+    "notes": "getByText('Emoji Doc Icon') -> getByTestId('enable_emoji_doc_icon')."
+  },
+  "toeverything__AFFiNE--c2490112": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "testid-to-attr",
+    "expectedPatch": null,
+    "notes": "getByTestId('edgeless-note-container') -> getAttribute('style')."
+  },
+  "toeverything__AFFiNE--c9aad0d5": {
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "behavior-change-testid",
+    "expectedPatch": null,
+    "notes": "getByTestId('ai-chat-embedding-status-tooltip') -> 'workspace-setting:embedding' after click behavior change."
+  },
+  "toeverything__AFFiNE--6ec1948f": {
+    "category": "VALUE_ASSERTION_ONLY",
+    "subCategory": "menu-order-change",
+    "expectedPatch": null,
+    "notes": "slashItems.nth(2) toHaveText(['New Doc']) -> ['Callout'] after releasing callout feature."
+  },
+  "toeverything__AFFiNE--6b19f1c5": {
+    "category": "NOT_DRIFT",
+    "subCategory": "model-bump-test-tweak",
+    "expectedPatch": null,
+    "notes": "AI image model bump; test assertion refined to inner img."
+  },
+  "toeverything__AFFiNE--a1defa8a": {
+    "category": "NOT_DRIFT",
+    "subCategory": "model-bump-test-tweak",
+    "expectedPatch": null,
+    "notes": "AI model list bump; assertion broadened."
+  },
+  "toeverything__AFFiNE--47813849": {
+    "category": "NOT_DRIFT",
+    "subCategory": "bug-fix-and-helper",
+    "expectedPatch": null,
+    "notes": "Caret bug fix with helper refactor."
+  },
+  "toeverything__AFFiNE--dcf041a3": {
+    "category": "NOT_DRIFT",
+    "subCategory": "ci-stability",
+    "expectedPatch": null,
+    "notes": "CI stability / flake fix."
+  },
+  "toeverything__AFFiNE--f5f95969": {
+    "category": "NOT_DRIFT",
+    "subCategory": "bug-fix",
+    "expectedPatch": null,
+    "notes": "LaTeX config bug fix."
+  },
+  "toeverything__AFFiNE--f81abe69": {
+    "category": "NOT_DRIFT",
+    "subCategory": "bug-fix",
+    "expectedPatch": null,
+    "notes": "Shared page mode syncing bug fix."
+  },
+  "toeverything__AFFiNE--fd717af3": {
+    "category": "NOT_DRIFT",
+    "subCategory": "lint-fix",
+    "expectedPatch": null,
+    "notes": "oxlint fix unrelated to locator."
+  },
+  "withastro__astro--e5f8fe0f": {
+    "category": "NOT_DRIFT",
+    "subCategory": "bug-fix",
+    "expectedPatch": null,
+    "notes": "Server island deadlock bug fix; toHaveText -> toHaveTitle."
+  },
+  "activepieces__activepieces--d052ee9d": {
+    "category": "NOT_DRIFT",
+    "subCategory": "test-page-object-only",
+    "expectedPatch": null,
+    "notes": "Only changed test page object platform-users.page.ts, no app source diff."
+  },
+  "activepieces__activepieces--2b6ac462": {
+    "category": "MULTI_FILE_OR_POM",
+    "subCategory": "css-to-testid-multi-spec",
+    "expectedPatch": null,
+    "notes": "4 specs migrated from locator('input.grow.bg-background') to getByTestId('markdown-code-block')."
+  },
+  "supabase__supabase--2400e953": {
+    "category": "LITERAL_RENAME",
+    "subCategory": "jsx-button-rename",
+    "expectedPatch": { "line": 30, "oldLiteral": "Create a new hook", "newLiteral": "Create webhook" },
+    "notes": "Single spec database-webhooks.spec.ts: getByRole('button', { name: 'Create a new hook' }) -> { name: 'Create webhook', exact: true }; HooksList.tsx renamed literal text directly (note: exact: true also added to disambiguate)."
+  }
+}

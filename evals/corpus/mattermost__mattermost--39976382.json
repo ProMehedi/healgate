@@ -1,0 +1,34 @@
+{
+  "id": "mattermost__mattermost--39976382",
+  "repo": "mattermost/mattermost",
+  "license": "MIT",
+  "sha": "39976382f628a9ae7e05b65d03530efeb32a3b48",
+  "url": "https://github.com/mattermost/mattermost/commit/39976382f628a9ae7e05b65d03530efeb32a3b48",
+  "subject": "MM-72677 [A11y] Expose selected state on menus that already show a check mark (#41057)",
+  "split": "tuning",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "role-change-multi-spec",
+  "specPath": "e2e-tests/playwright/specs/accessibility/channels/account_menu_keyboard.spec.ts",
+  "specFileCountInCommit": 2,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "38:     // # Visit a default channel page\n39:     await channelsPage.goto();\n40:     await channelsPage.toBeVisible();\n41: \n42:     // # Focus the account menu button\n43:     await channelsPage.globalHeader.accountMenuButton.focus();\n44:     await expect(channelsPage.globalHeader.accountMenuButton).toBeFocused();\n45:     await page.keyboard.press('Space');\n46: \n47:     await testMenuWithKeyboard(user, page, channelsPage);\n48: });\n49: \n50: async function testMenuWithKeyboard(user: UserProfile, page: Page, channelsPage: ChannelsPage) {\n51:     // * Should start focused on the first menu item\n52:     await expect(page.getByRole('menuitem', {name: '@' + user.username})).toBeFocused();\n53: \n54:     // * Should be able to scroll down through the menu with the keyboard\n55:     await page.keyboard.press('ArrowDown');\n56:     await expect(page.getByRole('menuitem', {name: 'Set custom status'})).toBeFocused();\n57:     await page.keyboard.press('ArrowDown');\n58:     await expect(page.getByRole('menuitem', {name: 'Online'})).toBeFocused();\n59:     await page.keyboard.press('ArrowDown');\n60:     await expect(page.getByRole('menuitem', {name: 'Away'})).toBeFocused();\n61:     await page.keyboard.press('ArrowDown');\n62:     await expect(page.getByRole('menuitem', {name: 'Do not disturb Disables all notifications'})).toBeFocused();\n63:     await page.keyboard.press('ArrowDown');\n64:     await expect(page.getByRole('menuitem', {name: 'Offline'})).toBeFocused();\n65:     await page.keyboard.press('ArrowDown');\n66:     await expect(page.getByRole('menuitem', {name: 'Profile'})).toBeFocused();\n67:     await page.keyboard.press('ArrowDown');\n68:     await expect(page.getByRole('menuitem', {name: 'Log Out'})).toBeFocused();\n69: \n70:     // * Should be able to scroll back up through the menu with the keyboard\n71:     await page.keyboard.press('ArrowUp');\n72:     await expect(page.getByRole('menuitem', {name: 'Profile'})).toBeFocused();\n73:     await page.keyboard.press('ArrowUp');\n74:     await expect(page.getByRole('menuitem', {name: 'Offline'})).toBeFocused();\n75:     await page.keyboard.press('ArrowUp');\n76:     await expect(page.getByRole('menuitem', {name: 'Do not disturb Disables all notifications'})).toBeFocused();\n77: \n78:     // * Should be able to move into the submenu by pressing the right arrow",
+  "specChange": {
+    "file": "e2e-tests/playwright/specs/accessibility/channels/account_menu_keyboard.spec.ts",
+    "removedLine": "await expect(page.getByRole('menuitem', {name: 'Online'})).toBeFocused();",
+    "addedLine": "await expect(page.getByRole('menuitemradio', {name: 'Online'})).toBeFocused();",
+    "removedLineNo": 58,
+    "addedLineNo": 58,
+    "kind": "locator",
+    "oldLiterals": [
+      "menuitem"
+    ],
+    "newLiterals": [
+      "menuitemradio"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/mattermost__mattermost--39976382.patch",
+  "expectedPatch": null,
+  "notes": "2 specs changed getByRole('menuitem') -> getByRole('menuitemradio')."
+}

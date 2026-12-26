@@ -1,0 +1,127 @@
+diff --git a/packages/desktop-client/src/components/manager/ConfigServer.tsx b/packages/desktop-client/src/components/manager/ConfigServer.tsx
+index cd373946..92813219 100644
+--- a/packages/desktop-client/src/components/manager/ConfigServer.tsx
++++ b/packages/desktop-client/src/components/manager/ConfigServer.tsx
+@@ -56,6 +56,10 @@ export function ElectronServerConfig({
+ 
+   const canShowExternalServerConfig = !syncServerConfig?.port && !currentUrl;
+   const hasInternalServerConfig = syncServerConfig?.port;
++  // Already on this device only with no server set up, there is nothing to
++  // stop using: the back button leads out
++  const userData = useSelector(state => state.user.data);
++  const canStopUsingServer = Boolean(hasInternalServerConfig) || !userData;
+ 
+   const [startingSyncServer, setStartingSyncServer] = useState(false);
+ 
+@@ -269,13 +273,15 @@ export function ElectronServerConfig({
+             <Trans>Cancel</Trans>
+           </Button>
+         )}
+-        <Button
+-          variant="bare"
+-          style={{ color: theme.pageTextLight, margin: 5 }}
+-          onPress={dontUseSyncServer}
+-        >
+-          <Trans>Don't use a server</Trans>
+-        </Button>
++        {canStopUsingServer && (
++          <Button
++            variant="bare"
++            style={{ color: theme.pageTextLight, margin: 5 }}
++            onPress={dontUseSyncServer}
++          >
++            <Trans>Don't use a server</Trans>
++          </Button>
++        )}
+         {canShowExternalServerConfig && (
+           <Button
+             variant="bare"
+
+diff --git a/packages/desktop-client/src/components/manager/WelcomeScreen.tsx b/packages/desktop-client/src/components/manager/WelcomeScreen.tsx
+index 6cba01c7..98995ece 100644
+--- a/packages/desktop-client/src/components/manager/WelcomeScreen.tsx
++++ b/packages/desktop-client/src/components/manager/WelcomeScreen.tsx
+@@ -9,6 +9,7 @@ import { styles } from '@actual-app/components/styles';
+ import { Text } from '@actual-app/components/text';
+ import { theme } from '@actual-app/components/theme';
+ import { View } from '@actual-app/components/view';
++import * as Platform from '@actual-app/core/shared/platform';
+ import { css, keyframes } from '@emotion/css';
+ 
+ import { createBudget } from '#budgetfiles/budgetfilesSlice';
+@@ -134,7 +135,11 @@ export function WelcomeScreen() {
+             style={buttonStyle}
+             onPress={() => navigate('/config-server')}
+           >
+-            <Trans>Connect to a sync server</Trans>
++            {Platform.isElectron ? (
++              <Trans>Set up a sync server</Trans>
++            ) : (
++              <Trans>Connect to a sync server</Trans>
++            )}
+           </Button>
+         )}
+       </View>
+
+diff --git a/packages/desktop-client/src/components/manager/subscribe/common.tsx b/packages/desktop-client/src/components/manager/subscribe/common.tsx
+index 808749e6..24fafd92 100644
+--- a/packages/desktop-client/src/components/manager/subscribe/common.tsx
++++ b/packages/desktop-client/src/components/manager/subscribe/common.tsx
+@@ -48,6 +48,20 @@ export function useBootstrapped(redirect = true) {
+         }
+       };
+ 
++      // No server is used: the budget lives on this device only, and the
++      // start page is shown
++      const startOnThisDeviceOnly = async () => {
++        await setServerURL(null, { validate: false });
++        if (isCancelled) {
++          return;
++        }
++        await dispatch(loggedIn());
++        if (isCancelled) {
++          return;
++        }
++        void navigate('/');
++      };
++
+       const url = await send('get-server-url');
+       const bootstrapped = await send('get-did-bootstrap');
+       if (isCancelled) {
+@@ -55,6 +69,14 @@ export function useBootstrapped(redirect = true) {
+       }
+       if (url == null && !bootstrapped) {
+         // A server hasn't been specified yet
++        if (Platform.isElectron) {
++          // The desktop app is never served by a sync server, so there is
++          // no origin to ask. Asked anyway, `app://actual` cannot be
++          // reached, which reads as a server that is briefly down
++          await startOnThisDeviceOnly();
++          return;
++        }
++
+         const serverURL = window.location.origin;
+         const result: Awaited<
+           ReturnType<Handlers['subscribe-needs-bootstrap']>
+@@ -70,20 +92,12 @@ export function useBootstrapped(redirect = true) {
+ 
+           const isTransientFailure =
+             'error' in result && result.error === 'network-failure';
+-          if (Platform.isElectron || isTransientFailure) {
++          if (isTransientFailure) {
+             void navigate('/config-server');
+             return;
+           }
+ 
+-          await setServerURL(null, { validate: false });
+-          if (isCancelled) {
+-            return;
+-          }
+-          await dispatch(loggedIn());
+-          if (isCancelled) {
+-            return;
+-          }
+-          void navigate('/');
++          await startOnThisDeviceOnly();
+           return;
+         }

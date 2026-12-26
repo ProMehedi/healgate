@@ -1,0 +1,173 @@
+diff --git a/src/components/ConditionalFilter/API/initialState/giftCards/InitialGiftCardsState.ts b/src/components/ConditionalFilter/API/initialState/giftCards/InitialGiftCardsState.ts
+index 824c9fea..b061c2a5 100644
+--- a/src/components/ConditionalFilter/API/initialState/giftCards/InitialGiftCardsState.ts
++++ b/src/components/ConditionalFilter/API/initialState/giftCards/InitialGiftCardsState.ts
+@@ -7,6 +7,7 @@ export interface InitialGiftCardsState {
+   isActive: ItemOption[];
+   tags: ItemOption[];
+   usedBy: ItemOption[];
++  code: ItemOption[];
+ }
+ 
+ export class InitialGiftCardsStateResponse implements InitialGiftCardsState {
+@@ -16,6 +17,7 @@ export class InitialGiftCardsStateResponse implements InitialGiftCardsState {
+     public isActive: ItemOption[] = [],
+     public tags: ItemOption[] = [],
+     public usedBy: ItemOption[] = [],
++    public code: ItemOption[] = [],
+   ) {}
+ 
+   public static empty() {
+@@ -44,6 +46,8 @@ export class InitialGiftCardsStateResponse implements InitialGiftCardsState {
+         return this.tags;
+       case "usedBy":
+         return this.usedBy;
++      case "code":
++        return this.code;
+       default:
+         return [];
+     }
+
+diff --git a/src/components/ConditionalFilter/API/initialState/giftCards/useInitialGiftCardsState.ts b/src/components/ConditionalFilter/API/initialState/giftCards/useInitialGiftCardsState.ts
+index 30d3fa9e..0d5a9634 100644
+--- a/src/components/ConditionalFilter/API/initialState/giftCards/useInitialGiftCardsState.ts
++++ b/src/components/ConditionalFilter/API/initialState/giftCards/useInitialGiftCardsState.ts
+@@ -31,7 +31,13 @@ export const useInitialGiftCardsState = () => {
+   const [loading, setLoading] = useState(true);
+   const queriesToRun: Array<Promise<InitialGiftCardsAPIResponse>> = [];
+ 
+-  const fetchQueries = async ({ usedBy, products, currency, tags }: GiftCardsFetchingParams) => {
++  const fetchQueries = async ({
++    usedBy,
++    products,
++    currency,
++    tags,
++    code,
++  }: GiftCardsFetchingParams) => {
+     if (products.length > 0) {
+       queriesToRun.push(
+         client.query<_SearchProductOperandsQuery, _SearchProductOperandsQueryVariables>({
+@@ -66,7 +72,7 @@ export const useInitialGiftCardsState = () => {
+     }
+ 
+     const data = await Promise.all(queriesToRun);
+-    const initialState = createInitialGiftCardsState(data, tags);
++    const initialState = createInitialGiftCardsState(data, tags, code);
+ 
+     setData(
+       new InitialGiftCardsStateResponse(
+@@ -75,6 +81,7 @@ export const useInitialGiftCardsState = () => {
+         initialState.isActive,
+         initialState.tags,
+         initialState.usedBy,
++        initialState.code,
+       ),
+     );
+     setLoading(false);
+
+diff --git a/src/components/ConditionalFilter/API/initialState/helpers.ts b/src/components/ConditionalFilter/API/initialState/helpers.ts
+index 6f2246fc..91caf14d 100644
+--- a/src/components/ConditionalFilter/API/initialState/helpers.ts
++++ b/src/components/ConditionalFilter/API/initialState/helpers.ts
+@@ -300,6 +300,7 @@ export const createInitialPageState = (data: InitialPageAPIResponse[]) =>
+ export const createInitialGiftCardsState = (
+   data: InitialGiftCardsAPIResponse[],
+   tags: string[],
++  code: string[],
+ ): InitialGiftCardsState => {
+   return data.reduce(
+     (acc, query) => {
+@@ -336,6 +337,7 @@ export const createInitialGiftCardsState = (
+       products: [],
+       tags: tags?.map(tag => ({ label: tag, value: tag, slug: tag })) ?? [],
+       usedBy: [],
++      code: code?.map(c => ({ label: c, value: c, slug: c })) ?? [],
+     } as InitialGiftCardsState,
+   );
+ };
+
+diff --git a/src/components/ConditionalFilter/API/providers/GiftCardsFilterAPIProvider.tsx b/src/components/ConditionalFilter/API/providers/GiftCardsFilterAPIProvider.tsx
+index 773d7edd..57216fb4 100644
+--- a/src/components/ConditionalFilter/API/providers/GiftCardsFilterAPIProvider.tsx
++++ b/src/components/ConditionalFilter/API/providers/GiftCardsFilterAPIProvider.tsx
+@@ -8,6 +8,7 @@ import {
+   CustomerHandler,
+   GiftCardTagsHandler,
+   type Handler,
++  NoopValuesHandler,
+   ProductsHandler,
+ } from "../Handler";
+ import { getFilterElement } from "../utils";
+@@ -35,6 +36,10 @@ const createAPIHandler = (
+     return new CustomerHandler(client, inputValue);
+   }
+ 
++  if (rowType === "code") {
++    return new NoopValuesHandler([]);
++  }
++
+   if (rowType === "isActive") {
+     return new BooleanValuesHandler([
+       {
+
+diff --git a/src/components/ConditionalFilter/ValueProvider/TokenArray/fetchingParams.ts b/src/components/ConditionalFilter/ValueProvider/TokenArray/fetchingParams.ts
+index f66143a1..7bac36cf 100644
+--- a/src/components/ConditionalFilter/ValueProvider/TokenArray/fetchingParams.ts
++++ b/src/components/ConditionalFilter/ValueProvider/TokenArray/fetchingParams.ts
+@@ -51,6 +51,7 @@ export interface GiftCardsFetchingParams {
+   products: string[];
+   tags: string[];
+   usedBy: string[];
++  code: string[];
+ }
+ 
+ export interface CollectionFetchingParams {
+@@ -137,6 +138,7 @@ const emptyGiftCardsFetchingParams: GiftCardsFetchingParams = {
+   products: [],
+   tags: [],
+   usedBy: [],
++  code: [],
+ };
+ 
+ const emptyCollectionFetchingParams: CollectionFetchingParams = {
+
+diff --git a/src/components/ConditionalFilter/ValueProvider/UrlToken.ts b/src/components/ConditionalFilter/ValueProvider/UrlToken.ts
+index ad33e88c..f5561d83 100644
+--- a/src/components/ConditionalFilter/ValueProvider/UrlToken.ts
++++ b/src/components/ConditionalFilter/ValueProvider/UrlToken.ts
+@@ -52,7 +52,7 @@ const VOUCHER_STATICS = ["channel", "discountType", "voucherStatus"];
+ 
+ const PAGE_STATIC = ["pageTypes"];
+ 
+-const GIFT_CARDS_STATICS = ["currency", "products", "isActive", "tags", "usedBy"];
++const GIFT_CARDS_STATICS = ["currency", "products", "isActive", "tags", "usedBy", "code"];
+ 
+ const COLLECTION_STATICS = ["channel", "published"];
+ 
+
+diff --git a/src/components/ConditionalFilter/constants.ts b/src/components/ConditionalFilter/constants.ts
+index 2eb5d50c..fbc55ace 100644
+--- a/src/components/ConditionalFilter/constants.ts
++++ b/src/components/ConditionalFilter/constants.ts
+@@ -63,6 +63,7 @@ export const STATIC_CONDITIONS = {
+   isPreorder: [{ type: "select", label: "is", value: "input-1" }],
+   isGiftCardUsed: [{ type: "select", label: "is", value: "input-1" }],
+   isGiftCardBought: [{ type: "select", label: "is", value: "input-1" }],
++  code: [{ type: "text", label: "is", value: "input-1" }],
+   status: [
+     {
+       type: "combobox",
+@@ -718,6 +719,13 @@ export const STATIC_GIFT_CARDS_OPTIONS: LeftOperand[] = [
+     type: "usedBy",
+     slug: "usedBy",
+   },
++  {
++    value: "code",
++    label: "Code",
++    type: "code",
++    slug: "code",
++    maxOccurrences: 1,
++  },
+ ];
+ 
+ export const STATIC_CUSTOMER_OPTIONS: LeftOperand[] = [

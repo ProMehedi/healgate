@@ -1,0 +1,33 @@
+{
+  "id": "mattermost__mattermost--4d0faf21",
+  "repo": "mattermost/mattermost",
+  "license": "MIT",
+  "sha": "4d0faf214848b5025687ab799086cffe973c4bf1",
+  "url": "https://github.com/mattermost/mattermost/commit/4d0faf214848b5025687ab799086cffe973c4bf1",
+  "subject": "Use Compass Combobox for System Console and Bots custom select and multiselect attributes (#39574)",
+  "split": "tuning",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "component-swap-helper",
+  "specPath": "e2e-tests/playwright/specs/functional/channels/bot_accounts/bot_attributes.spec.ts",
+  "specFileCountInCommit": 2,
+  "changedFileKinds": [
+    ".json",
+    ".tsx"
+  ],
+  "specBefore": "160:         await channelsPage.goto(team.name);\n161:         await channelsPage.toBeVisible();\n162:         await page.goto(`/${team.name}/integrations/bots/add`);\n163:         await dismissWebpackOverlay(page);\n164:         await page.locator('#username').fill(botUsername('battr'));\n165: \n166:         // * The attributes section is ready\n167:         await expect(page.getByTestId('botAttributesSection')).toBeVisible();\n168:         const addButton = page.getByTestId('botAttributesAddButton');\n169:         await expect(addButton).toBeEnabled();\n170: \n171:         // # Add the text attribute and enter a value\n172:         await addButton.click();\n173:         await page.getByTestId(`botAttributesAdd-${textField.id}`).click();\n174:         const textRow = page.getByTestId(`bot-attribute-label-${textField.id}`);\n175:         await textRow.locator('input').fill(textValue);\n176: \n177:         // # Add the select attribute and pick an option\n178:         await addButton.click();\n179:         await page.getByTestId(`botAttributesAdd-${selectField.id}`).click();\n180:         await page.getByTestId(`bot-attribute-label-${selectField.id}`).locator('select').selectOption({label: GOLD});\n181: \n182:         // * Added fields are no longer offered in the add menu\n183:         await addButton.click();\n184:         await expect(page.getByRole('menu', {name: 'Add attribute'})).toBeVisible();\n185:         await expect(page.getByTestId(`botAttributesAdd-${textField.id}`)).toHaveCount(0);\n186:         await expect(page.getByTestId(`botAttributesAdd-${selectField.id}`)).toHaveCount(0);\n187:         await page.keyboard.press('Escape');\n188:         await expect(page.getByRole('menu', {name: 'Add attribute'})).toBeHidden();\n189: \n190:         // # Create the bot\n191:         await page.locator('#saveBot').click();\n192:         await page.waitForURL(/\\/integrations\\/confirm\\?type=bots/);\n193: \n194:         // * The confirmation page shows the token and no partial-failure warnings\n195:         const confirmUrl = new URL(page.url());\n196:         expect(confirmUrl.searchParams.get('bot_warnings')).toBeNull();\n197:         await expect(page.locator('#botCreateWarnings')).toBeHidden();\n198:         await expect(page.getByText('Token:')).toBeVisible();\n199: \n200:         // * The attribute values were saved on the bot user",
+  "specChange": {
+    "file": "e2e-tests/playwright/specs/functional/channels/bot_accounts/bot_attributes.spec.ts",
+    "removedLine": "await page.getByTestId(`bot-attribute-label-${selectField.id}`).locator('select').selectOption({label: GOLD});",
+    "addedLine": "await pickBotAttributeOption(page, selectField.id, GOLD);",
+    "removedLineNo": 180,
+    "addedLineNo": 197,
+    "kind": "locator",
+    "oldLiterals": [
+      "select"
+    ],
+    "newLiterals": []
+  },
+  "appDiffPath": "evals/corpus/diffs/mattermost__mattermost--4d0faf21.patch",
+  "expectedPatch": null,
+  "notes": "2 specs switched <select> to pickBotAttributeOption() helper for Compass Combobox."
+}

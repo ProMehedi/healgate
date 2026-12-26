@@ -1,0 +1,345 @@
+diff --git a/packages/payload/src/cli/commands/generateImportMap/iterateConfig.ts b/packages/payload/src/cli/commands/generateImportMap/iterateConfig.ts
+index 926d2db3..dec0600e 100644
+--- a/packages/payload/src/cli/commands/generateImportMap/iterateConfig.ts
++++ b/packages/payload/src/cli/commands/generateImportMap/iterateConfig.ts
+@@ -86,8 +86,8 @@ export function iterateConfig({
+   addToImportMap(config.admin?.components?.providers)
+ 
+   // Sidebar tabs
+-  if (config.admin?.components?.sidebar?.tabs?.length) {
+-    for (const tab of config.admin.components.sidebar.tabs) {
++  if (config.admin?.components?.sidebar?.tabs?.items?.length) {
++    for (const tab of config.admin.components.sidebar.tabs.items) {
+       addToImportMap(tab.components.Icon)
+       addToImportMap(tab.components.Content)
+     }
+
+diff --git a/packages/payload/src/config/assertValidSidebarTabs.ts b/packages/payload/src/config/assertValidSidebarTabs.ts
+new file mode 100644
+index 00000000..d5893268
+--- /dev/null
++++ b/packages/payload/src/config/assertValidSidebarTabs.ts
+@@ -0,0 +1,33 @@
++import type { Config } from './types.js'
++
++import { InvalidConfiguration } from '../errors/index.js'
++import { NAV_SIDEBAR_TAB_SLUG } from './sidebarTabs.js'
++
++/**
++ * Checks `admin.components.sidebar.tabs`. Run it after hierarchy collections add their tabs,
++ * so that their `hierarchy-<slug>` tabs count as known slugs.
++ */
++export function assertValidSidebarTabs({ config }: { config: Config }): void {
++  const tabs = config.admin?.components?.sidebar?.tabs
++
++  if (!tabs) {
++    return
++  }
++
++  const itemSlugs = (tabs.items ?? []).map(({ slug }) => slug)
++
++  if (itemSlugs.includes(NAV_SIDEBAR_TAB_SLUG)) {
++    throw new InvalidConfiguration(
++      `\`admin.components.sidebar.tabs.items\` cannot have a tab with the slug "${NAV_SIDEBAR_TAB_SLUG}", because the built-in Collections tab uses it. Give the tab a different slug.`,
++    )
++  }
++
++  const knownSlugs = new Set([NAV_SIDEBAR_TAB_SLUG, ...itemSlugs])
++  const unknownSlugs = (tabs.order ?? []).filter((slug) => !knownSlugs.has(slug))
++
++  if (unknownSlugs.length) {
++    throw new InvalidConfiguration(
++      `\`admin.components.sidebar.tabs.order\` has slugs that match no tab: ${unknownSlugs.join(', ')}. Use "${NAV_SIDEBAR_TAB_SLUG}", a slug from \`tabs.items\`, or "hierarchy-<collection-slug>" for a hierarchy collection.`,
++    )
++  }
++}
+
+diff --git a/packages/payload/src/config/sanitize.ts b/packages/payload/src/config/sanitize.ts
+index 2c2ae6df..7f35663f 100644
+--- a/packages/payload/src/config/sanitize.ts
++++ b/packages/payload/src/config/sanitize.ts
+@@ -45,6 +45,7 @@ import { flattenAllFields, flattenBlock } from '../utilities/flattenAllFields.js
+ import { hasScheduledPublishEnabled } from '../utilities/getVersionsConfig.js'
+ import { validateTimezones } from '../utilities/validateTimezones.js'
+ import { getSchedulePublishTask } from '../versions/schedule/job.js'
++import { assertValidSidebarTabs } from './assertValidSidebarTabs.js'
+ import { addDefaultsToConfig } from './defaults.js'
+ import { addOrderableEndpoint, addOrderableFieldsAndHook } from './orderable/index.js'
+ 
+@@ -565,6 +566,8 @@ export const sanitizeConfig = (incomingConfig: Config): SanitizedConfig => {
+   // Resolve hierarchy relationships across collections (also adds sidebar tabs)
+   resolveHierarchyCollections(config as unknown as Config)
+ 
++  assertValidSidebarTabs({ config: config as unknown as Config })
++
+   if (schedulePublishCollections.length || schedulePublishGlobals.length) {
+     ;((config.jobs ??= {} as SanitizedJobsConfig).tasks ??= []).push(
+       getSchedulePublishTask({
+
+diff --git a/packages/payload/src/config/sidebarTabs.ts b/packages/payload/src/config/sidebarTabs.ts
+new file mode 100644
+index 00000000..260dcaa2
+--- /dev/null
++++ b/packages/payload/src/config/sidebarTabs.ts
+@@ -0,0 +1,2 @@
++/** The slug of the built-in Collections tab in the admin sidebar. */
++export const NAV_SIDEBAR_TAB_SLUG = 'nav'
+
+diff --git a/packages/payload/src/config/types.ts b/packages/payload/src/config/types.ts
+index 3bf194ee..319e8cf5 100644
+--- a/packages/payload/src/config/types.ts
++++ b/packages/payload/src/config/types.ts
+@@ -1019,8 +1019,6 @@ export type SidebarTab = {
+   }
+   /** Disable this tab */
+   disabled?: boolean
+-  /** Make this tab active by default */
+-  isDefaultActive?: boolean
+   /**
+    * Label for accessibility and tab display.
+    * Supports i18n by passing an object with locale keys, or a function with `t` for translations.
+@@ -1139,7 +1137,16 @@ type RootAdminConfig = {
+     /** Sidebar configuration */
+     sidebar?: {
+       /** Extensible tab system */
+-      tabs?: SidebarTab[]
++      tabs?: {
++        /** Tabs to add to the sidebar. Hierarchy collections add their tabs here. */
++        items?: SidebarTab[]
++        /**
++         * Tab slugs in the order to show them. The built-in Collections tab has the slug `nav`.
++         * Tabs that are not listed come after the listed ones, in their default order.
++         * The first tab is active until the user selects another one.
++         */
++        order?: string[]
++      }
+     }
+     /**
+      * Add custom items to the user menu popup in the admin panel header.
+
+diff --git a/packages/payload/src/exports/shared.ts b/packages/payload/src/exports/shared.ts
+index 299b4deb..5f5fd636 100644
+--- a/packages/payload/src/exports/shared.ts
++++ b/packages/payload/src/exports/shared.ts
+@@ -39,6 +39,7 @@ export {
+   generateKeyBetween,
+   generateNKeysBetween,
+ } from '../config/orderable/fractional-indexing.js'
++export { NAV_SIDEBAR_TAB_SLUG } from '../config/sidebarTabs.js'
+ export { isUserMenuSettingsGroup, serverProps } from '../config/types.js'
+ export { combineQueries } from '../database/combineQueries.js'
+ export { isNestedRelationshipQuery } from '../database/isNestedRelationshipQuery.js'
+
+diff --git a/packages/payload/src/hierarchy/resolveHierarchyCollections.ts b/packages/payload/src/hierarchy/resolveHierarchyCollections.ts
+index 1866a558..a66321bb 100644
+--- a/packages/payload/src/hierarchy/resolveHierarchyCollections.ts
++++ b/packages/payload/src/hierarchy/resolveHierarchyCollections.ts
+@@ -450,13 +450,14 @@ function injectSidebarTab({
+   config.admin = config.admin || {}
+   config.admin.components = config.admin.components || {}
+   config.admin.components.sidebar = config.admin.components.sidebar || {}
+-  config.admin.components.sidebar.tabs = config.admin.components.sidebar.tabs || []
++  config.admin.components.sidebar.tabs = config.admin.components.sidebar.tabs || {}
++  config.admin.components.sidebar.tabs.items = config.admin.components.sidebar.tabs.items || []
+ 
+   // Check if tab already exists
+-  const hasTab = config.admin.components.sidebar.tabs.some((tab) => tab.slug === tabSlug)
++  const hasTab = config.admin.components.sidebar.tabs.items.some((tab) => tab.slug === tabSlug)
+ 
+   if (!hasTab) {
+-    config.admin.components.sidebar.tabs.push({
++    config.admin.components.sidebar.tabs.items.push({
+       slug: tabSlug,
+       components: {
+         Content: {
+
+diff --git a/packages/payload/src/utilities/telemetry/featureInfo/getFeatureInfo.ts b/packages/payload/src/utilities/telemetry/featureInfo/getFeatureInfo.ts
+index 4cc3ae6e..2be4dcae 100644
+--- a/packages/payload/src/utilities/telemetry/featureInfo/getFeatureInfo.ts
++++ b/packages/payload/src/utilities/telemetry/featureInfo/getFeatureInfo.ts
+@@ -363,7 +363,7 @@ const countRootAdminComponents = (config: SanitizedConfig): number => {
+       .map(({ slug }) => `hierarchy-${slug}`),
+   )
+   const sidebarTabComponentCount =
+-    components.sidebar?.tabs?.reduce((count, tab) => {
++    components.sidebar?.tabs?.items?.reduce((count, tab) => {
+       if (hierarchyTabSlugs.has(tab.slug)) {
+         return count
+       }
+
+diff --git a/packages/ui/src/elements/Nav/SidebarTabs/constants.ts b/packages/ui/src/elements/Nav/SidebarTabs/constants.ts
+deleted file mode 100644
+index 149de4c6..00000000
+--- a/packages/ui/src/elements/Nav/SidebarTabs/constants.ts
++++ /dev/null
+@@ -1 +0,0 @@
+-export const DEFAULT_NAV_TAB_SLUG = 'nav'
+
+diff --git a/packages/ui/src/elements/Nav/SidebarTabs/index.client.tsx b/packages/ui/src/elements/Nav/SidebarTabs/index.client.tsx
+index 1f315452..8c29905c 100644
+--- a/packages/ui/src/elements/Nav/SidebarTabs/index.client.tsx
++++ b/packages/ui/src/elements/Nav/SidebarTabs/index.client.tsx
+@@ -15,7 +15,6 @@ import './index.css'
+ 
+ export type TabMetadata = {
+   icon: React.ReactNode
+-  isDefaultActive?: boolean
+   label: string
+   /** Whether this tab can be loaded/revalidated via serverFunction */
+   lazyLoadable?: boolean
+
+diff --git a/packages/ui/src/elements/Nav/SidebarTabs/index.tsx b/packages/ui/src/elements/Nav/SidebarTabs/index.tsx
+index 8038b29e..49890e67 100644
+--- a/packages/ui/src/elements/Nav/SidebarTabs/index.tsx
++++ b/packages/ui/src/elements/Nav/SidebarTabs/index.tsx
+@@ -40,18 +40,10 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = (props) => {
+     viewType,
+   } = props
+ 
+-  // Determine which tab should be active on initial load
+-  // First try saved preference, then default tab, then first tab
+-  const preferredTabSlug =
+-    navPreferences.activeTab || tabs.find((tab) => tab.isDefaultActive)?.slug || tabs[0]?.slug
++  // Use the saved tab if it still exists, otherwise the first tab
++  const activeTab = tabs.find((tab) => tab.slug === navPreferences.activeTab) || tabs[0]
+ 
+-  // Verify the preferred tab actually exists, otherwise fall back to default or first tab
+-  const activeTab =
+-    tabs.find((t) => t.slug === preferredTabSlug) ||
+-    tabs.find((tab) => tab.isDefaultActive) ||
+-    tabs[0]
+-
+-  const initialActiveTabID = activeTab?.slug || tabs[0]?.slug
++  const initialActiveTabID = activeTab?.slug
+ 
+   // Build initial tab contents
+   // Strategy: Pre-render tabs that are already React elements (can't be lazy-loaded),
+@@ -109,7 +101,6 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = (props) => {
+         return {
+           slug: tab.slug,
+           icon: renderComponent(tab.components.Icon),
+-          isDefaultActive: tab.isDefaultActive,
+           label: labelText,
+           lazyLoadable: isLazyLoadable,
+         }
+
+diff --git a/packages/ui/src/elements/Nav/SidebarTabs/renderTabServerFn.ts b/packages/ui/src/elements/Nav/SidebarTabs/renderTabServerFn.ts
+index 35c5d484..574ac666 100644
+--- a/packages/ui/src/elements/Nav/SidebarTabs/renderTabServerFn.ts
++++ b/packages/ui/src/elements/Nav/SidebarTabs/renderTabServerFn.ts
+@@ -17,13 +17,9 @@ export const renderTabHandler: ServerFunction<
+   RenderTabServerFnReturnType
+ > = ({ req, searchParams, tabSlug, user }) => {
+   const { importMap } = req.payload
+-  const { tabs } = req.payload.config.admin.components?.sidebar || {}
+-
+-  if (!tabs) {
+-    return { component: null }
+-  }
+-
+-  const tabConfig = tabs.find((tab) => tab.slug === tabSlug)
++  const tabConfig = req.payload.config.admin.components?.sidebar?.tabs?.items?.find(
++    (tab) => tab.slug === tabSlug,
++  )
+ 
+   if (!tabConfig) {
+     return { component: null }
+
+diff --git a/packages/ui/src/elements/Nav/SidebarTabs/sortSidebarTabs.ts b/packages/ui/src/elements/Nav/SidebarTabs/sortSidebarTabs.ts
+new file mode 100644
+index 00000000..687dc8b9
+--- /dev/null
++++ b/packages/ui/src/elements/Nav/SidebarTabs/sortSidebarTabs.ts
+@@ -0,0 +1,23 @@
++/**
++ * Puts the tabs named in `order` first, in that order.
++ * Tabs that are not named keep their default order and come after them.
++ */
++export const sortSidebarTabs = <T extends { slug: string }>({
++  order,
++  tabs,
++}: {
++  order?: string[]
++  tabs: T[]
++}): T[] => {
++  if (!order?.length) {
++    return tabs
++  }
++
++  const getPosition = (slug: string): number => {
++    const index = order.indexOf(slug)
++    return index === -1 ? order.length : index
++  }
++
++  // Array.prototype.sort is stable, so tabs with the same position keep their default order
++  return [...tabs].sort((a, b) => getPosition(a.slug) - getPosition(b.slug))
++}
+
+diff --git a/packages/ui/src/elements/Nav/index.tsx b/packages/ui/src/elements/Nav/index.tsx
+index bd8201a6..daea6d63 100644
+--- a/packages/ui/src/elements/Nav/index.tsx
++++ b/packages/ui/src/elements/Nav/index.tsx
+@@ -1,6 +1,7 @@
+ import type { PayloadRequest, ServerProps } from 'payload'
+ 
+ import { EntityType } from 'payload'
++import { NAV_SIDEBAR_TAB_SLUG } from 'payload/shared'
+ import React from 'react'
+ 
+ import type { EntityToGroup } from '../../utilities/groupNavItems.js'
+@@ -19,6 +20,7 @@ import { AlignJustifiedIcon } from '../../icons/AlignJustified/index.js'
+ import { groupNavItems } from '../../utilities/groupNavItems.js'
+ import { RenderServerComponent } from '../RenderServerComponent/index.js'
+ import { SidebarTabs } from './SidebarTabs/index.js'
++import { sortSidebarTabs } from './SidebarTabs/sortSidebarTabs.js'
+ import './index.css'
+ 
+ const baseClass = 'nav'
+@@ -187,25 +189,29 @@ export const DefaultNav: React.FC<NavProps> = async (props) => {
+     },
+   })
+ 
+-  // Build the full tabs array, starting with the default nav tab
+-  const allTabs = [
+-    {
+-      slug: 'nav',
+-      components: {
+-        Content: (
+-          <>
+-            {RenderedBeforeNavLinks}
+-            <DefaultNavClient groups={groups} navPreferences={navPreferences} />
+-            {RenderedAfterNavLinks}
+-          </>
+-        ),
+-        Icon: <AlignJustifiedIcon size={24} />,
++  const sidebarTabsConfig = payload.config.admin?.components?.sidebar?.tabs
++
++  // The built-in Collections tab comes first, unless `order` says otherwise
++  const allTabs = sortSidebarTabs({
++    order: sidebarTabsConfig?.order,
++    tabs: [
++      {
++        slug: NAV_SIDEBAR_TAB_SLUG,
++        components: {
++          Content: (
++            <>
++              {RenderedBeforeNavLinks}
++              <DefaultNavClient groups={groups} navPreferences={navPreferences} />
++              {RenderedAfterNavLinks}
++            </>
++          ),
++          Icon: <AlignJustifiedIcon size={24} />,
++        },
++        label: i18n.t('general:collections'),
+       },
+-      isDefaultActive: true,
+-      label: i18n.t('general:collections'),
+-    },
+-    ...(payload.config.admin?.components?.sidebar?.tabs?.filter((tab) => !tab.disabled) || []),
+-  ]
++      ...(sidebarTabsConfig?.items?.filter((tab) => !tab.disabled) || []),
++    ],
++  })
+ 
+   return (
+     <NavWrapper

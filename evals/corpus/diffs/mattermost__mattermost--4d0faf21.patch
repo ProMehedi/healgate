@@ -1,0 +1,478 @@
+diff --git a/webapp/channels/src/components/menu/menu.tsx b/webapp/channels/src/components/menu/menu.tsx
+index b9539bed..914a05da 100644
+--- a/webapp/channels/src/components/menu/menu.tsx
++++ b/webapp/channels/src/components/menu/menu.tsx
+@@ -3,7 +3,7 @@
+ 
+ import MuiMenuList from '@mui/material/MenuList';
+ import MuiPopover from '@mui/material/Popover';
+-import type {PopoverOrigin} from '@mui/material/Popover';
++import type {PopoverOrigin, PopoverProps} from '@mui/material/Popover';
+ import classNames from 'classnames';
+ import React, {
+     useState,
+@@ -130,6 +130,13 @@ type MenuProps = {
+      * Defaults to true (standard MUI behavior).
+      */
+     autoFocusItem?: boolean;
++
++    /**
++     * Where the popover is portaled; defaults to document.body. A menu inside a
++     * focus-enforcing modal must render within the modal's dialog element, or
++     * the modal and the popover fight over focus.
++     */
++    container?: PopoverProps['container'];
+ };
+ 
+ const defaultAnchorOrigin = {vertical: 'bottom', horizontal: 'left'} as PopoverOrigin;
+@@ -387,6 +394,7 @@ export function Menu(props: Props) {
+                 {menuButton && (
+                     <MuiPopover
+                         anchorEl={menuButton}
++                        container={props.menu.container}
+                         open={isMenuOpen}
+                         onClose={handleMenuClose}
+                         onClick={handleMenuClick}
+
+diff --git a/webapp/channels/src/components/property_fields/attribute_combobox/attribute_combobox.tsx b/webapp/channels/src/components/property_fields/attribute_combobox/attribute_combobox.tsx
+index be41368c..0e49f3c2 100644
+--- a/webapp/channels/src/components/property_fields/attribute_combobox/attribute_combobox.tsx
++++ b/webapp/channels/src/components/property_fields/attribute_combobox/attribute_combobox.tsx
+@@ -36,21 +36,18 @@ const messages = defineMessages({
+     },
+ });
+ 
+-type SingleProps = {
+-    multiple?: false;
+-    value: string;
+-    onChange: (value: string) => void;
+-};
+-
+-type MultiProps = {
+-    multiple: true;
+-
+-    /** A lone id, e.g. one stored before the field became multiselect, is treated as a one-item list. */
++export type AttributeComboboxProps = {
++    multiple?: boolean;
++
++    /**
++     * Option ids, in either shape whatever the mode, since a field's stored value
++     * can predate a change of its type: a multiple field treats a lone id as a
++     * one-item list, and a single field shows the first id of a list.
++     */
+     value: string | string[];
+-    onChange: (value: string[]) => void;
+-};
+ 
+-export type AttributeComboboxProps = (SingleProps | MultiProps) & {
++    /** Called with an id ('' when cleared), or with an id list in multiple mode. */
++    onChange: (value: string | string[]) => void;
+ 
+     /** Field name: the input's accessible name, also used in the clear and selections labels. */
+     label: string;
+@@ -65,6 +62,16 @@ export type AttributeComboboxProps = (SingleProps | MultiProps) & {
+ 
+     /** Stacking order for the portaled menu, e.g. ZIndex.MENU inside a modal. */
+     zIndex?: number;
++
++    /** Class for the wrapper, the element a layout sizes. */
++    className?: string;
++    'aria-describedby'?: string;
++
++    /**
++     * When false, Enter with the menu closed can't submit a surrounding form or
++     * reach document listeners. Default: true.
++     */
++    submitOnEnter?: boolean;
+ };
+ 
+ function toComboboxOptions(options: readonly PropertyFieldOption[], testIdPrefix?: string): ComboboxOption[] {
+@@ -77,9 +84,22 @@ function toComboboxOptions(options: readonly PropertyFieldOption[], testIdPrefix
+     });
+ }
+ 
+-export function AttributeCombobox(props: AttributeComboboxProps) {
+-    const {label, options, id, testId, disabled, invalid, placeholder, zIndex} = props;
+-
++export function AttributeCombobox({
++    multiple = false,
++    value,
++    onChange,
++    label,
++    options,
++    id,
++    testId,
++    disabled,
++    invalid,
++    placeholder,
++    zIndex,
++    className,
++    'aria-describedby': ariaDescribedBy,
++    submitOnEnter,
++}: AttributeComboboxProps) {
+     const {formatMessage} = useIntl();
+     const labels = useMemo(() => ({
+         listboxLabel: formatMessage(messages.listbox),
+@@ -91,21 +111,21 @@ export function AttributeCombobox(props: AttributeComboboxProps) {
+     const comboboxOptions = useMemo(() => toComboboxOptions(options, testId), [options, testId]);
+ 
+     const values = useMemo(() => {
+-        if (Array.isArray(props.value)) {
+-            return props.value;
++        if (Array.isArray(value)) {
++            return value;
+         }
+-        return props.value ? [props.value] : [];
+-    }, [props.value]);
++        return value ? [value] : [];
++    }, [value]);
+ 
+     // Values found in options resolve from there first; the rest (e.g. deleted
+     // options) still render, labelled with their raw id.
+-    const selectedOptions = useMemo(() => values.map((value) => ({value, label: value})), [values]);
++    const selectedOptions = useMemo(() => values.map((v) => ({value: v, label: v})), [values]);
+ 
+     const handleChange = (next: string | string[] | null) => {
+-        if (props.multiple) {
+-            props.onChange(Array.isArray(next) ? next : []);
++        if (multiple) {
++            onChange(Array.isArray(next) ? next : []);
+         } else {
+-            props.onChange(typeof next === 'string' ? next : '');
++            onChange(typeof next === 'string' ? next : '');
+         }
+     };
+ 
+@@ -114,9 +134,11 @@ export function AttributeCombobox(props: AttributeComboboxProps) {
+             id={id}
+             data-testid={testId}
+             aria-label={label}
++            aria-describedby={ariaDescribedBy}
++            className={className}
+             options={comboboxOptions}
+-            multiple={props.multiple}
+-            value={props.multiple ? values : props.value}
++            multiple={multiple}
++            value={multiple ? values : values[0] ?? ''}
+             selectedOptions={selectedOptions}
+             clearable={true}
+             clearButtonProps={{'data-testid': testId ? `${testId}-clear` : undefined}}
+@@ -124,6 +146,7 @@ export function AttributeCombobox(props: AttributeComboboxProps) {
+             invalid={invalid}
+             placeholder={placeholder}
+             zIndex={zIndex}
++            submitOnEnter={submitOnEnter}
+             {...labels}
+             onChange={handleChange}
+         />
+
+diff --git a/webapp/channels/src/components/property_fields/hierarchical_value_menu/hierarchical_value_menu.tsx b/webapp/channels/src/components/property_fields/hierarchical_value_menu/hierarchical_value_menu.tsx
+index 0b27132a..e7cbe9a7 100644
+--- a/webapp/channels/src/components/property_fields/hierarchical_value_menu/hierarchical_value_menu.tsx
++++ b/webapp/channels/src/components/property_fields/hierarchical_value_menu/hierarchical_value_menu.tsx
+@@ -259,6 +259,8 @@ export default function HierarchicalValueMenu({
+         onMenuOpenChange?.(open);
+     }, [onMenuOpenChange]);
+ 
++    const getPopoverContainer = useCallback(() => document.getElementById(buttonId)?.closest<HTMLElement>('[role="dialog"]') ?? null, [buttonId]);
++
+     // The modal root no longer captures clicks (allowTriggerInteraction), so
+     // outside clicks must close the menu here. Clicks on the trigger or the
+     // portaled paper are ignored — chip remove lives on the trigger.
+@@ -478,6 +480,7 @@ export default function HierarchicalValueMenu({
+                     onToggle: handleToggle,
+                     autoFocusItem: false,
+                     allowTriggerInteraction: true,
++                    container: getPopoverContainer,
+                 }}
+                 menuHeader={
+                     <HierarchicalMenuSearch
+
+diff --git a/webapp/channels/src/components/property_fields/user_attribute_fields/user_attribute_field.tsx b/webapp/channels/src/components/property_fields/user_attribute_fields/user_attribute_field.tsx
+index b685f390..4057c7e8 100644
+--- a/webapp/channels/src/components/property_fields/user_attribute_fields/user_attribute_field.tsx
++++ b/webapp/channels/src/components/property_fields/user_attribute_fields/user_attribute_field.tsx
+@@ -6,7 +6,6 @@ import React from 'react';
+ import {FormattedList, FormattedMessage, defineMessages, useIntl} from 'react-intl';
+ import type {MessageDescriptor} from 'react-intl';
+ import {useSelector} from 'react-redux';
+-import ReactSelect from 'react-select';
+ 
+ import {SyncIcon, PowerPlugOutlineIcon, CheckIcon, ChevronDownIcon} from '@mattermost/compass-icons/components';
+ import {valueRefersToOptions, type PropertyFieldOption} from '@mattermost/types/properties';
+@@ -20,6 +19,7 @@ import {getPluginDisplayName} from 'selectors/plugins';
+ 
+ import RankBadge from 'components/admin_console/system_properties/rank_badge';
+ import * as Menu from 'components/menu';
++import {AttributeCombobox} from 'components/property_fields/attribute_combobox';
+ import {asGraphValueIds} from 'components/property_fields/graph';
+ import {AssignmentGraphPicker} from 'components/property_fields/hierarchical_value_menu';
+ 
+@@ -32,67 +32,6 @@ import type {UserAttributeValue} from './user_attribute_utils';
+ 
+ import './user_attribute_fields.scss';
+ 
+-// Private component for CPA multiselect fields
+-type CPAMultiSelectProps = {
+-    options: Array<{id: string; name: string}>;
+-    selectedValues: string[];
+-    onChange: (values: string[]) => void;
+-    disabled: boolean;
+-    placeholder: string;
+-    noOptionsMessage: string;
+-    errorId?: string;
+-};
+-
+-const CPAMultiSelect: React.FC<CPAMultiSelectProps> = ({
+-    options,
+-    selectedValues,
+-    onChange,
+-    disabled,
+-    placeholder,
+-    noOptionsMessage,
+-    errorId,
+-}) => {
+-    // Transform options to ReactSelect format
+-    const selectOptions = options.map((option) => ({
+-        value: option.id,
+-        label: option.name,
+-    }));
+-
+-    // Keep assigned ids even when the option is gone; dropping them shrinks the saved value.
+-    const selectedOptions = selectedValues.map((selectedId) => {
+-        const option = options.find((opt) => opt.id === selectedId);
+-        return {value: selectedId, label: option?.name ?? selectedId};
+-    });
+-
+-    return (
+-        <ReactSelect
+-            isMulti={true}
+-            options={selectOptions}
+-            value={selectedOptions}
+-            onChange={(selectedOptions) => {
+-                const selectedIds = selectedOptions ? selectedOptions.map((opt) => opt.value) : [];
+-                onChange(selectedIds);
+-            }}
+-            isDisabled={disabled}
+-            aria-invalid={errorId ? true : undefined}
+-            aria-errormessage={errorId}
+-            isClearable={false}
+-
+-            // A disabled select keeps its values; a remove button on each would
+-            // suggest otherwise.
+-            components={disabled ? {MultiValueRemove: () => null} : undefined}
+-            placeholder={placeholder}
+-            noOptionsMessage={() => noOptionsMessage}
+-            styles={{
+-                container: (provided) => ({
+-                    ...provided,
+-                    maxWidth: '320px',
+-                }),
+-            }}
+-        />
+-    );
+-};
+-
+ // Private component for CPA ranked fields. Renders a menu of the field's options
+ // in descending rank order (highest first), each prefixed with its rank badge and
+ // a trailing checkmark on the selected value. The set of options is
+@@ -180,6 +119,22 @@ const syncSourceChipMessages: Record<PropertySyncSource, MessageDescriptor> = de
+     openid: {id: 'admin.userManagement.userDetail.openid', defaultMessage: 'OpenID Connect: {propertyName}'},
+ });
+ 
++const messages = defineMessages({
++    selectOption: {id: 'admin.userManagement.userDetail.selectOption', defaultMessage: 'Select an option'},
++    selectOptions: {id: 'admin.user.selectOptions', defaultMessage: 'Select options'},
++    arrayValueSeparator: {id: 'admin.userManagement.userDetail.arrayValueSeparator', defaultMessage: ', '},
++});
++
++type FieldControl = {
++    control: React.ReactNode;
++
++    /** The element the field name labels. */
++    controlId: string;
++
++    /** For a control htmlFor can't activate, such as a div trigger. */
++    onNameClick?: () => void;
++};
++
+ type CpaFieldManagementIndicatorProps = {
+     field: UserPropertyField;
+ 
+@@ -323,158 +278,136 @@ export default function UserAttributeField({
+     const isDisabled = disabled || !canEditUserAttribute(field, lockOpts);
+     const errorId = field.id + '-error';
+     const describedErrorId = error ? errorId : undefined;
++    const fieldLabel = getUserPropertyFieldLabel(field);
++    const inputId = `${testIdPrefix}-input-${field.id}`;
++    const joinValues = (values: string[]) => values.join(intl.formatMessage(messages.arrayValueSeparator));
+ 
+-    const fieldContent = (() => {
++    const {control, controlId, onNameClick} = ((): FieldControl => {
+         if (omitLocksField && valueRefersToOptions(field)) {
+-            const display = Array.isArray(value) ?
+-                value.join(intl.formatMessage({
+-                    id: 'admin.userManagement.userDetail.arrayValueSeparator',
+-                    defaultMessage: ', ',
+-                })) :
+-                String(value);
+-            return (
+-                <input
+-                    className='form-control'
+-                    type='text'
+-                    value={display}
+-                    disabled={true}
+-                    readOnly={true}
+-                />
+-            );
++            return {
++                controlId: inputId,
++                control: (
++                    <input
++                        id={inputId}
++                        className='form-control'
++                        type='text'
++                        value={Array.isArray(value) ? joinValues(value) : value}
++                        disabled={true}
++                        readOnly={true}
++                    />
++                ),
++            };
+         }
+ 
+         switch (field.type) {
+-        case 'select': {
+-            const options = field.attrs?.options || [];
+-            return (
+-                <select
+-                    className='form-control'
+-                    value={Array.isArray(value) ? value[0] || '' : value}
+-                    onChange={(e) => onChange(field.id, e.target.value)}
+-                    disabled={isDisabled}
+-                    aria-invalid={error ? 'true' : undefined}
+-                    aria-describedby={describedErrorId}
+-                >
+-                    <option value=''>
+-                        {intl.formatMessage({
+-                            id: 'admin.userManagement.userDetail.selectOption',
+-                            defaultMessage: 'Select an option',
+-                        })}
+-                    </option>
+-                    {options.map((option) => (
+-                        <option
+-                            key={option.id}
+-                            value={option.id}
+-                        >
+-                            {option.name}
+-                        </option>
+-                    ))}
+-                </select>
+-            );
+-        }
+-        case 'rank': {
+-            const options = field.attrs?.options || [];
+-            return (
+-                <CPARankSelect
+-                    fieldId={field.id}
+-                    options={options}
+-                    value={Array.isArray(value) ? value[0] || '' : value}
+-                    onChange={(optionId) => onChange(field.id, optionId)}
+-                    disabled={isDisabled}
+-                    errorId={describedErrorId}
+-                    placeholder={intl.formatMessage({
+-                        id: 'admin.userManagement.userDetail.selectOption',
+-                        defaultMessage: 'Select an option',
+-                    })}
+-                />
+-            );
++        case 'select':
++        case 'multiselect': {
++            const comboboxId = `${testIdPrefix}-combobox-${field.id}`;
++            const multiple = field.type === 'multiselect';
++            return {
++                controlId: comboboxId,
++                control: (
++                    <AttributeCombobox
++                        multiple={multiple}
++                        id={comboboxId}
++                        testId={comboboxId}
++                        label={fieldLabel}
++                        options={field.attrs?.options || []}
++                        value={value}
++                        onChange={(next) => onChange(field.id, next)}
++                        disabled={isDisabled}
++                        invalid={Boolean(error)}
++                        aria-describedby={describedErrorId}
++                        placeholder={intl.formatMessage(multiple ? messages.selectOptions : messages.selectOption)}
++                        className='UserAttributeField__combobox'
++                        submitOnEnter={false}
++                    />
++                ),
++            };
+         }
++        case 'rank':
++            return {
++                controlId: `cpa-rank-button-${field.id}`,
++                control: (
++                    <CPARankSelect
++                        fieldId={field.id}
++                        options={field.attrs?.options || []}
++                        value={Array.isArray(value) ? value[0] || '' : value}
++                        onChange={(optionId) => onChange(field.id, optionId)}
++                        disabled={isDisabled}
++                        errorId={describedErrorId}
++                        placeholder={intl.formatMessage(messages.selectOption)}
++                    />
++                ),
++            };
+         case 'graph': {
+-            const selectedValues = asGraphValueIds(value);
+-            return (
+-                <AssignmentGraphPicker
+-                    field={field}
+-                    ids={selectedValues}
+-                    onIdsChange={(values) => onChange(field.id, values)}
+-                    disabled={isDisabled}
+-                    menuId={`cpa-graph-menu-${field.id}`}
+-                    buttonId={`cpa-graph-button-${field.id}`}
+-                    buttonDataTestId={`cpa-graph-select-${field.id}`}
+-                    placeholder={intl.formatMessage({
+-                        id: 'admin.user.selectOptions',
+-                        defaultMessage: 'Select options...',
+-                    })}
+-                    ariaLabel={getUserPropertyFieldLabel(field)}
+-                />
+-            );
+-        }
+-        case 'multiselect': {
+-            const options = field.attrs?.options || [];
+-            const selectedValues = Array.isArray(value) ? value : [];
+-
+-            return (
+-                <CPAMultiSelect
+-                    options={options}
+-                    selectedValues={selectedValues}
+-                    onChange={(values) => onChange(field.id, values)}
+-                    disabled={isDisabled}
+-                    errorId={describedErrorId}
+-                    placeholder={intl.formatMessage({
+-                        id: 'admin.user.selectOptions',
+-                        defaultMessage: 'Select options...',
+-                    })}
+-                    noOptionsMessage={intl.formatMessage({
+-                        id: 'admin.userManagement.userDetail.noOptions',
+-                        defaultMessage: 'No options available',
+-                    })}
+-                />
+-            );
++            const buttonId = `cpa-graph-button-${field.id}`;
++            return {
++                controlId: buttonId,
++
++                // Graph Menu triggers are <div role="button"> so chip removes
++                // can be real buttons. Divs are not labelable, so htmlFor alone
++                // does not open the menu.
++                onNameClick: () => document.getElementById(buttonId)?.click(),
++                control: (
++                    <AssignmentGraphPicker
++                        field={fiel

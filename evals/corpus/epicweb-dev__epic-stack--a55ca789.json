@@ -1,0 +1,35 @@
+{
+  "id": "epicweb-dev__epic-stack--a55ca789",
+  "repo": "epicweb-dev/epic-stack",
+  "license": "MIT",
+  "sha": "a55ca78909007099c2cdab073377fc74e262753b",
+  "url": "https://github.com/epicweb-dev/epic-stack/commit/a55ca78909007099c2cdab073377fc74e262753b",
+  "subject": "remove route-based dialogs",
+  "split": "tuning",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "role-change-multi-spec",
+  "specPath": "tests/e2e/2fa.test.ts",
+  "specFileCountInCommit": 2,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "1: import { faker } from '@faker-js/faker'\n2: import { expect, insertNewUser, test } from '../playwright-utils.ts'\n3: import { generateTOTP } from '~/utils/totp.server.ts'\n4: \n5: test('Users can add 2FA to their account and use it when logging in', async ({\n6: \tlogin,\n7: \tpage,\n8: }) => {\n9: \tconst password = faker.internet.password()\n10: \tconst user = await insertNewUser({ password })\n11: \tawait login(user)\n12: \tawait page.goto('/settings/profile')\n13: \n14: \tawait page.getByRole('link', { name: /enable 2fa/i }).click()\n15: \n16: \tawait expect(page).toHaveURL(`/settings/profile/two-factor`)\n17: \tconst dialog = page.getByRole('dialog')\n18: \tawait dialog.getByRole('button', { name: /enable 2fa/i }).click()\n19: \tconst otpUriString = await dialog\n20: \t\t.getByLabel(/One-Time Password URI/i)\n21: \t\t.innerText()\n22: \n23: \tconst otpUri = new URL(otpUriString)\n24: \tconst options = Object.fromEntries(otpUri.searchParams.entries())\n25: \n26: \tawait dialog\n27: \t\t.getByRole('textbox', { name: /code/i })\n28: \t\t.fill(generateTOTP(options).otp)\n29: \tawait dialog.getByRole('button', { name: /confirm/i }).click()\n30: \n31: \tawait expect(dialog).toHaveText(\n32: \t\t/You have enabled two-factor authentication./i,\n33: \t)\n34: \tawait expect(\n35: \t\tdialog.getByRole('button', { name: /disable 2fa/i }),\n36: \t).toBeVisible()\n37: ",
+  "specChange": {
+    "file": "tests/e2e/2fa.test.ts",
+    "removedLine": "const dialog = page.getByRole('dialog')",
+    "addedLine": "const main = page.getByRole('main')",
+    "removedLineNo": 17,
+    "addedLineNo": 17,
+    "kind": "locator",
+    "oldLiterals": [
+      "dialog"
+    ],
+    "newLiterals": [
+      "main"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/epicweb-dev__epic-stack--a55ca789.patch",
+  "expectedPatch": null,
+  "notes": "2 specs changed getByRole('dialog') -> getByRole('main') after removing route-based dialogs."
+}

@@ -1,0 +1,82 @@
+diff --git a/packages/ui/src/elements/Table/DefaultCell/EmptyCell/index.tsx b/packages/ui/src/elements/Table/DefaultCell/EmptyCell/index.tsx
+new file mode 100644
+index 00000000..489539a4
+--- /dev/null
++++ b/packages/ui/src/elements/Table/DefaultCell/EmptyCell/index.tsx
+@@ -0,0 +1,17 @@
++'use client'
++import React from 'react'
++
++import { useTranslation } from '../../../../providers/Translation/index.js'
++import './index.css'
++
++export const EmptyCell: React.FC<{ label: string }> = ({ label }) => {
++  const { t } = useTranslation()
++  const screenReaderLabel = t('general:noLabel', { label }).replace(/^<(.*)>$/s, '$1')
++
++  return (
++    <span className="empty-cell">
++      <span aria-hidden="true">—</span>
++      <span className="sr-only">{screenReaderLabel}</span>
++    </span>
++  )
++}
+
+diff --git a/packages/ui/src/elements/Table/DefaultCell/fields/Relationship/index.tsx b/packages/ui/src/elements/Table/DefaultCell/fields/Relationship/index.tsx
+index 8b3e8601..731ea977 100644
+--- a/packages/ui/src/elements/Table/DefaultCell/fields/Relationship/index.tsx
++++ b/packages/ui/src/elements/Table/DefaultCell/fields/Relationship/index.tsx
+@@ -15,6 +15,7 @@ import { useTranslation } from '../../../../../providers/Translation/index.js'
+ import { canUseDOM } from '../../../../../utilities/canUseDOM.js'
+ import { formatDocTitle } from '../../../../../utilities/formatDocTitle/index.js'
+ import { useListRelationships } from '../../../RelationshipProvider/index.js'
++import { EmptyCell } from '../../EmptyCell/index.js'
+ import { FileCell } from '../File/index.js'
+ 
+ type Value = { relationTo: string; value: number | string }
+@@ -29,7 +30,6 @@ export const RelationshipCell: React.FC<RelationshipCellProps> = ({
+   cellData: cellDataFromProps,
+   customCellProps: customCellContext,
+   field,
+-  field: { label },
+ }) => {
+   // conditionally extract relationTo both both relationship and join fields
+   const relationTo =
+@@ -131,7 +131,7 @@ export const RelationshipCell: React.FC<RelationshipCellProps> = ({
+       {Array.isArray(cellData) &&
+         cellData.length > totalToShow &&
+         t('fields:itemsAndMore', { count: cellData.length - totalToShow, items: '' })}
+-      {values.length === 0 && t('general:noLabel', { label: getTranslation(label || '', i18n) })}
++      {values.length === 0 && <EmptyCell label={getTranslation(field.label || '', i18n)} />}
+     </div>
+   )
+ }
+
+diff --git a/packages/ui/src/elements/Table/DefaultCell/index.tsx b/packages/ui/src/elements/Table/DefaultCell/index.tsx
+index 642dd72b..ecf43b26 100644
+--- a/packages/ui/src/elements/Table/DefaultCell/index.tsx
++++ b/packages/ui/src/elements/Table/DefaultCell/index.tsx
+@@ -11,6 +11,7 @@ import { getDisplayedFieldValue } from '../../../utilities/getDisplayedFieldValu
+ import { isValidReactElement } from '../../../utilities/isValidReactElement.js'
+ import { IDLabel } from '../../IDLabel/index.js'
+ import { Link } from '../../Link/index.js'
++import { EmptyCell } from './EmptyCell/index.js'
+ import { HierarchyCell } from './fields/Hierarchy/index.js'
+ import { cellComponents } from './fields/index.js'
+ import { StatusCell } from './fields/Status/index.js'
+@@ -165,10 +166,11 @@ export const DefaultCell: React.FC<DefaultCellComponentProps> = (props) => {
+         <WrapElement {...wrapElementProps}>
+           {(displayedValue === '' ||
+             typeof displayedValue === 'undefined' ||
+-            displayedValue === null) &&
+-            i18n.t('general:noLabel', {
+-              label: getTranslation(('label' in field ? field.label : null) || 'data', i18n),
+-            })}
++            displayedValue === null) && (
++            <EmptyCell
++              label={getTranslation(('label' in field ? field.label : null) || 'data', i18n)}
++            />
++          )}
+           {typeof displayedValue === 'string' && displayedValue}
+           {typeof displayedValue === 'number' && displayedValue}
+           {typeof displayedValue === 'object' &&

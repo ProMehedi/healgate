@@ -1,0 +1,34 @@
+{
+  "id": "sanity-io__sanity--72c91872",
+  "repo": "sanity-io/sanity",
+  "license": "MIT",
+  "sha": "72c91872d324bbaa452749e3b165f29f6567aa76",
+  "url": "https://github.com/sanity-io/sanity/commit/72c91872d324bbaa452749e3b165f29f6567aa76",
+  "subject": "feat(structure): focus the title field from the document title (#15454)",
+  "split": "held-out",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "ui-restructure",
+  "specPath": "e2e/tests/expanded-document/expanded.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "96:     await expect(page.getByTestId('focus-pane-button-focus')).toBeVisible()\n97:     await page.getByTestId('focus-pane-button-focus').click()\n98: \n99:     await expect(page.locator('[data-testid=\"pane-header\"]')).toHaveCount(1)\n100:     await expect(page.getByTestId('document-header-breadcrumb')).toBeVisible()\n101:     await expect(page.getByTestId('document-header-breadcrumb')).toBeVisible()\n102:     await expect(\n103:       page.getByTestId('document-header-breadcrumb').getByText('Test Author'),\n104:     ).toBeVisible()\n105:     await expect(\n106:       page.getByTestId('document-header-breadcrumb').getByText('Test Name'),\n107:     ).not.toBeVisible()\n108:   })\n109: \n110:   test('navigating to a non-document pane shows the right panes', async ({page}) => {\n111:     await page.getByTestId('focus-pane-button-focus').click()\n112: \n113:     await expect(page.locator('[data-testid=\"pane-header\"]')).toHaveCount(1)\n114:     await expect(page.getByTestId('document-header-breadcrumb')).toBeVisible()\n115: \n116:     await expect(page.getByRole('button', {name: 'Reference test'})).toBeVisible()\n117:     await page.getByRole('button', {name: 'Reference test'}).click()\n118: \n119:     await expect(page.locator('[data-testid=\"pane-header\"]')).toHaveCount(3)\n120:   })\n121: })\n122: \n123: test.describe('maximized document - with enhanced object dialog', () => {\n124:   test.beforeEach(async ({createDraftDocument}) => {\n125:     await createDraftDocument('/content/input-debug;objectsDebug')\n126:   })\n127: \n128:   test('when the enhanced object dialog is open, the maximized document should be the one that is open', async ({\n129:     page,\n130:   }) => {\n131:     await page.getByTestId('focus-pane-button-focus').click()\n132: \n133:     await expect(page.getByTestId('field-title').getByTestId('string-input')).toBeVisible()\n134:     await page.getByTestId('field-title').getByTestId('string-input').fill('Object')\n135: \n136:     await page.getByTestId('field-animals').getByRole('button', {name: 'Add item'}).click()",
+  "specChange": {
+    "file": "e2e/tests/expanded-document/expanded.spec.ts",
+    "removedLine": "await expect(page.getByRole('button', {name: 'Reference test'})).toBeVisible()",
+    "addedLine": "const breadcrumbItem = page",
+    "removedLineNo": 116,
+    "addedLineNo": 116,
+    "kind": "locator",
+    "oldLiterals": [
+      "button",
+      "Reference test"
+    ],
+    "newLiterals": []
+  },
+  "appDiffPath": "evals/corpus/diffs/sanity-io__sanity--72c91872.patch",
+  "expectedPatch": null,
+  "notes": "getByRole('button', {name: 'Reference test'}) replaced by breadcrumbItem."
+}

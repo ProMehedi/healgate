@@ -1,0 +1,34 @@
+{
+  "id": "payloadcms__payload--ff0a0938",
+  "repo": "payloadcms/payload",
+  "license": "MIT",
+  "sha": "ff0a09389211e5fe694db3578fb3f76872653f0c",
+  "url": "https://github.com/payloadcms/payload/commit/ff0a09389211e5fe694db3578fb3f76872653f0c",
+  "subject": "fix(ui): expose the bulk delete warning to screen readers (#20632)",
+  "split": "tuning",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "dom-structure-multi-spec",
+  "specPath": "test/bulk-edit/e2e.spec.ts",
+  "specFileCountInCommit": 2,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "95: \n96:     const titleOfPostToDelete1 = 'Post to delete (published)'\n97:     const titleOfPostToDelete2 = 'Post to delete (draft)'\n98: \n99:     await Promise.all([\n100:       createPost({ title: titleOfPostToDelete1 }),\n101:       createPost({ title: titleOfPostToDelete2 }, { draft: true }),\n102:     ])\n103: \n104:     await page.goto(postsUrl.list)\n105:     // Wait until page has limit in the url, to ensure it is fully loaded\n106:     await expect.poll(() => page.url(), { timeout: POLL_TOPASS_TIMEOUT }).toContain('limit=')\n107: \n108:     await expect(page.locator(`tbody tr:has-text(\"${titleOfPostToDelete1}\")`)).toBeVisible()\n109:     await expect(page.locator(`tbody tr:has-text(\"${titleOfPostToDelete2}\")`)).toBeVisible()\n110: \n111:     await selectTableRow(page, titleOfPostToDelete1)\n112:     await selectTableRow(page, titleOfPostToDelete2)\n113: \n114:     await page.locator('.delete-documents__toggle').click()\n115:     await page.locator('#confirm-delete-many-docs [data-dialog-action=\"confirm\"]').click()\n116: \n117:     await expect(page.locator('.payload-toast-container .toast-success')).toContainText(\n118:       'Deleted 2 Posts successfully.',\n119:     )\n120: \n121:     await expect(page.locator(`tbody tr:has-text(\"${titleOfPostToDelete1}\")`)).toBeHidden()\n122:     await expect(page.locator(`tbody tr:has-text(\"${titleOfPostToDelete2}\")`)).toBeHidden()\n123:   })\n124: \n125:   test('should publish many', async () => {\n126:     await deleteAllPosts()\n127: \n128:     const titleOfPostToPublish1 = 'Post to publish (already published)'\n129:     const titleOfPostToPublish2 = 'Post to publish (draft)'\n130: \n131:     await Promise.all([\n132:       createPost({ title: titleOfPostToPublish1 }),\n133:       createPost({ title: titleOfPostToPublish2 }, { draft: true }),\n134:     ])\n135: ",
+  "specChange": {
+    "file": "test/bulk-edit/e2e.spec.ts",
+    "removedLine": "await page.locator('#confirm-delete-many-docs [data-dialog-action=\"confirm\"]').click()",
+    "addedLine": "const confirmation = page.locator('#confirm-delete-many-docs')",
+    "removedLineNo": 115,
+    "addedLineNo": 115,
+    "kind": "locator",
+    "oldLiterals": [
+      "#confirm-delete-many-docs [data-dialog-action=\"confirm\"]"
+    ],
+    "newLiterals": [
+      "#confirm-delete-many-docs"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/payloadcms__payload--ff0a0938.patch",
+  "expectedPatch": null,
+  "notes": "2 specs updated CSS locator after bulk delete warning a11y restructure."
+}

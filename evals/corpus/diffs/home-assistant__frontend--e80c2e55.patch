@@ -1,0 +1,479 @@
+diff --git a/src/dialogs/config-flow/step-flow-menu.ts b/src/dialogs/config-flow/step-flow-menu.ts
+index 2b693d00..fa5bb214 100644
+--- a/src/dialogs/config-flow/step-flow-menu.ts
++++ b/src/dialogs/config-flow/step-flow-menu.ts
+@@ -3,7 +3,8 @@ import { css, html, LitElement, nothing } from "lit";
+ import { customElement, property } from "lit/decorators";
+ import { fireEvent } from "../../common/dom/fire_event";
+ import "../../components/ha-icon-next";
+-import "../../components/ha-list-item";
++import "../../components/item/ha-list-item-button";
++import "../../components/list/ha-list-base";
+ import type { DataEntryFlowStepMenu } from "../../data/data_entry_flow";
+ import type { HomeAssistant } from "../../types";
+ import type { FlowConfig } from "./show-dialog-data-entry-flow";
+@@ -79,28 +80,30 @@ class StepFlowMenu extends LitElement {
+ 
+     return html`
+       ${description ? html`<div class="content">${description}</div>` : nothing}
+-      <div class="options">
++      <ha-list-base
++        class="options"
++        aria-label=${this.flowConfig.renderMenuHeader(this.hass, this.step)}
++      >
+         ${options.map((option) => {
+           const optionDescription = optionDescriptions[option];
+           return html`
+-            <ha-list-item
+-              hasMeta
++            <ha-list-item-button
++              .headline=${translations[option]}
+               .step=${option}
+               @click=${this._handleStep}
+-              ?twoline=${optionDescription}
+-              ?multiline-secondary=${optionDescription}
+             >
+-              <span>${translations[option]}</span>
+               ${
+                 optionDescription
+-                  ? html`<span slot="secondary"> ${optionDescription} </span>`
++                  ? html`<span slot="supporting-text" class="description"
++                      >${optionDescription}</span
++                    >`
+                   : nothing
+               }
+-              <ha-icon-next slot="meta"></ha-icon-next>
+-            </ha-list-item>
++              <ha-icon-next slot="end"></ha-icon-next>
++            </ha-list-item-button>
+           `;
+         })}
+-      </div>
++      </ha-list-base>
+     `;
+   }
+ 
+@@ -129,8 +132,14 @@ class StepFlowMenu extends LitElement {
+       .content + .options {
+         margin-top: var(--ha-space-2);
+       }
+-      ha-list-item {
+-        --mdc-list-side-padding: var(--ha-space-6);
++      ha-list-item-button {
++        --ha-row-item-padding-inline: var(--ha-space-6);
++      }
++      .description {
++        white-space: normal;
++      }
++      ha-icon-next {
++        color: var(--secondary-text-color);
+       }
+     `,
+   ];
+
+diff --git a/src/panels/config/helpers/forms/ha-input_select-form.ts b/src/panels/config/helpers/forms/ha-input_select-form.ts
+index bcb67c72..813f4d63 100644
+--- a/src/panels/config/helpers/forms/ha-input_select-form.ts
++++ b/src/panels/config/helpers/forms/ha-input_select-form.ts
+@@ -4,14 +4,15 @@ import { LitElement, css, html, nothing } from "lit";
+ import { customElement, property, query, state } from "lit/decorators";
+ import { repeat } from "lit/directives/repeat";
+ import { fireEvent } from "../../../../common/dom/fire_event";
++import { afterNextRender } from "../../../../common/util/render-status";
+ import "../../../../components/ha-button";
+ import "../../../../components/ha-icon-button";
+ import "../../../../components/ha-icon-picker";
+-import "../../../../components/ha-list";
+-import "../../../../components/ha-list-item";
+ import "../../../../components/ha-sortable";
+ import "../../../../components/ha-svg-icon";
+ import "../../../../components/input/ha-input";
++import "../../../../components/item/ha-list-item-base";
++import "../../../../components/list/ha-list-base";
+ import type { HaInput } from "../../../../components/input/ha-input";
+ import type { InputSelect } from "../../../../data/input_select";
+ import { showConfirmationDialog } from "../../../../dialogs/generic/show-dialog-box";
+@@ -41,6 +42,30 @@ class HaInputSelectForm extends LitElement {
+   private _optionMoved(ev: CustomEvent): void {
+     ev.stopPropagation();
+     const { oldIndex, newIndex } = ev.detail;
++    this._moveOption(oldIndex, newIndex);
++  }
++
++  private _optionKeydown(ev: KeyboardEvent): void {
++    if (
++      this.disabled ||
++      !ev.altKey ||
++      (ev.key !== "ArrowUp" && ev.key !== "ArrowDown")
++    ) {
++      return;
++    }
++    ev.preventDefault();
++    ev.stopPropagation();
++    const row = ev.currentTarget as HTMLElement & { index: number };
++    const newIndex = row.index + (ev.key === "ArrowUp" ? -1 : 1);
++    if (newIndex < 0 || newIndex >= this._options.length) {
++      return;
++    }
++    this._moveOption(row.index, newIndex);
++    // Moving the row in the DOM drops its focus
++    afterNextRender(() => row.focus());
++  }
++
++  private _moveOption(oldIndex: number, newIndex: number): void {
+     const options = this._options.concat();
+     const option = options.splice(oldIndex, 1)[0];
+     options.splice(newIndex, 0, option);
+@@ -108,24 +133,32 @@ class HaInputSelectForm extends LitElement {
+           handle-selector=".handle"
+           .disabled=${this.disabled}
+         >
+-          <ha-list class="options">
++          <ha-list-base
++            class="options"
++            aria-label=${this.hass!.localize(
++              "ui.dialogs.helper_settings.input_select.options"
++            )}
++          >
+             ${
+               this._options.length
+                 ? repeat(
+                     this._options,
+                     (option) => option,
+                     (option, index) => html`
+-                      <ha-list-item class="option" hasMeta>
+-                        <div class="optioncontent">
+-                          <div class="handle">
+-                            <ha-svg-icon
+-                              .path=${mdiDragHorizontalVariant}
+-                            ></ha-svg-icon>
+-                          </div>
+-                          ${option}
+-                        </div>
++                      <ha-list-item-base
++                        class="option"
++                        interactive
++                        .headline=${option}
++                        .index=${index}
++                        @keydown=${this._optionKeydown}
++                      >
++                        <ha-svg-icon
++                          slot="start"
++                          class="handle"
++                          .path=${mdiDragHorizontalVariant}
++                        ></ha-svg-icon>
+                         <ha-icon-button
+-                          slot="meta"
++                          slot="end"
+                           .index=${index}
+                           .label=${this.hass.localize(
+                             "ui.dialogs.helper_settings.input_select.remove_option"
+@@ -134,12 +167,12 @@ class HaInputSelectForm extends LitElement {
+                           .disabled=${this.disabled}
+                           .path=${mdiDelete}
+                         ></ha-icon-button>
+-                      </ha-list-item>
++                      </ha-list-item-base>
+                     `
+                   )
+                 : nothing
+             }
+-          </ha-list>
++          </ha-list-base>
+         </ha-sortable>
+         <div class="layout horizontal center">
+           <ha-input
+@@ -236,13 +269,18 @@ class HaInputSelectForm extends LitElement {
+         .form {
+           color: var(--primary-text-color);
+         }
++        .options {
++          --ha-list-padding: var(--ha-space-2) 0;
++        }
++        .option ha-icon-button {
++          color: var(--secondary-text-color);
++        }
+         .option {
+           border: 1px solid var(--divider-color);
+           border-radius: var(--ha-border-radius-sm);
+           margin-top: var(--ha-space-1);
+           --ha-icon-button-size: 24px;
+-          --mdc-ripple-color: transparent;
+-          --mdc-list-side-padding: var(--ha-space-4);
++          --ha-row-item-gap: var(--ha-space-3);
+           cursor: default;
+           background-color: var(--card-background-color);
+         }
+@@ -258,17 +296,6 @@ class HaInputSelectForm extends LitElement {
+         .handle {
+           cursor: move; /* fallback if grab cursor is unsupported */
+           cursor: grab;
+-          padding-right: var(--ha-space-3);
+-          padding-inline-end: var(--ha-space-3);
+-          padding-inline-start: initial;
+-        }
+-        .handle ha-svg-icon {
+-          pointer-events: none;
+-          height: 24px;
+-        }
+-        .optioncontent {
+-          display: flex;
+-          align-items: center;
+         }
+         ha-icon-picker {
+           display: block;
+
+diff --git a/src/panels/config/logs/system-log-card.ts b/src/panels/config/logs/system-log-card.ts
+index b219312c..ab4492b5 100644
+--- a/src/panels/config/logs/system-log-card.ts
++++ b/src/panels/config/logs/system-log-card.ts
+@@ -14,8 +14,8 @@ import "../../../components/ha-card";
+ import "../../../components/ha-dropdown";
+ import "../../../components/ha-dropdown-item";
+ import "../../../components/ha-icon-button";
+-import "../../../components/ha-list";
+-import "../../../components/ha-list-item";
++import "../../../components/item/ha-list-item-button";
++import "../../../components/list/ha-list-base";
+ import "../../../components/skeleton/ha-skeleton-text";
+ import { getSignedPath } from "../../../data/auth";
+ import {
+@@ -249,16 +249,19 @@ export class SystemLogCard extends LitElement {
+                             )
+                       }
+                     </div>`
+-                  : html`<ha-list
++                  : html`<ha-list-base
++                      aria-label=${
++                        this.header ||
++                        this.hass.localize("ui.panel.config.logs.caption")
++                      }
+                       >${filteredItems.map(
+                         (item, idx) => html`
+-                          <ha-list-item
++                          <ha-list-item-button
+                             @click=${this._openLog}
+                             .logItem=${item}
+-                            twoline
++                            .headline=${item.message[0]}
+                           >
+-                            ${item.message[0]}
+-                            <span slot="secondary" class="secondary">
++                            <span slot="supporting-text" class="secondary">
+                               ${this._timestamp(item)} –
+                               ${html`(<span class=${item.level}
+                                   >${this.hass.localize(
+@@ -285,9 +288,9 @@ export class SystemLogCard extends LitElement {
+                                   : nothing
+                               }
+                             </span>
+-                          </ha-list-item>
++                          </ha-list-item-button>
+                         `
+-                      )}</ha-list
++                      )}</ha-list-base
+                     >`
+           }
+           ${
+@@ -359,8 +362,9 @@ export class SystemLogCard extends LitElement {
+     :host {
+       direction: var(--direction);
+     }
+-    ha-list {
++    ha-list-base {
+       direction: ltr;
++      --ha-list-padding: var(--ha-space-2) 0;
+     }
+ 
+     .header {
+
+diff --git a/src/panels/config/network/supervisor-network.ts b/src/panels/config/network/supervisor-network.ts
+index 1b15837e..a13ffb17 100644
+--- a/src/panels/config/network/supervisor-network.ts
++++ b/src/panels/config/network/supervisor-network.ts
+@@ -14,15 +14,14 @@ import type { HaDropdownSelectEvent } from "../../../components/ha-dropdown";
+ import "../../../components/ha-dropdown-item";
+ import "../../../components/ha-expansion-panel";
+ import "../../../components/ha-icon-button";
+-import "../../../components/ha-list";
+-import "../../../components/ha-list-item";
+ import "../../../components/radio/ha-radio-group";
+ import type { HaRadioGroup } from "../../../components/radio/ha-radio-group";
+ import "../../../components/radio/ha-radio-option";
+-import "../../../components/ha-spinner";
+ import "../../../components/ha-tab-group";
+ import "../../../components/ha-tab-group-tab";
+ import "../../../components/input/ha-input";
++import "../../../components/item/ha-list-item-option";
++import "../../../components/list/ha-list-selectable";
+ import type { HaInput } from "../../../components/input/ha-input";
+ import { extractApiErrorMessage } from "../../../data/hassio/common";
+ import {
+@@ -169,29 +168,31 @@ export class HassioNetwork extends LitElement {
+                   ${
+                     this._accessPoints.length
+                       ? html`
+-                          <ha-list>
++                          <ha-list-selectable
++                            aria-label=${this.hass.localize(
++                              "ui.panel.config.network.supervisor.access_points"
++                            )}
++                            @ha-list-item-selected=${this._selectAP}
++                          >
+                             ${this._accessPoints.map(
+                               (ap) => html`
+-                                <ha-list-item
+-                                  twoline
+-                                  @click=${this._selectAP}
+-                                  .activated=${
++                                <ha-list-item-option
++                                  .headline=${ap.ssid}
++                                  .selected=${
+                                     ap.ssid === this._wifiConfiguration?.ssid
+                                   }
+-                                  .ap=${ap}
+                                 >
+-                                  <span>${ap.ssid}</span>
+-                                  <span slot="secondary">
++                                  <span slot="supporting-text">
+                                     ${ap.mac} -
+                                     ${this.hass.localize(
+                                       "ui.panel.config.network.supervisor.signal_strength"
+                                     )}:
+                                     ${ap.signal}
+                                   </span>
+-                                </ha-list-item>
++                                </ha-list-item-option>
+                               `
+                             )}
+-                          </ha-list>
++                          </ha-list-selectable>
+                         `
+                       : nothing
+                   }
+@@ -274,8 +275,14 @@ export class HassioNetwork extends LitElement {
+       </div>`;
+   }
+ 
+-  private _selectAP(event) {
+-    this._wifiConfiguration = event.currentTarget.ap;
++  private _selectAP(ev: CustomEvent<number>) {
++    const ap = this._accessPoints[ev.detail];
++    this._wifiConfiguration = {
++      mode: ap.mode,
++      ssid: ap.ssid,
++      signal: ap.signal,
++      auth: "open",
++    };
+     IP_VERSIONS.forEach((version) => {
+       if (this._interface![version]!.method === "disabled") {
+         this._interface![version]!.method = "auto";
+@@ -844,8 +851,11 @@ export class HassioNetwork extends LitElement {
+         .add-nameserver {
+           margin-top: 16px;
+         }
+-        ha-list-item {
+-          --mdc-list-side-padding: 10px;
++        ha-list-selectable {
++          --ha-list-padding: var(--ha-space-2) 0;
++        }
++        ha-list-item-option {
++          --ha-row-item-padding-inline: 10px;
+         }
+         .card-actions {
+           display: flex;
+
+diff --git a/src/panels/config/storage/ha-config-section-storage.ts b/src/panels/config/storage/ha-config-section-storage.ts
+index 259912e4..d36141d6 100644
+--- a/src/panels/config/storage/ha-config-section-storage.ts
++++ b/src/panels/config/storage/ha-config-section-storage.ts
+@@ -3,6 +3,7 @@ import {
+   mdiFolder,
+   mdiInformationOutline,
+   mdiNas,
++  mdiPencil,
+   mdiPlayBox,
+   mdiReload,
+ } from "@mdi/js";
+@@ -18,12 +19,13 @@ import "../../../components/ha-bar";
+ import "../../../components/ha-button";
+ import "../../../components/ha-icon-button";
+ import "../../../components/ha-icon-next";
+-import "../../../components/ha-list";
+-import "../../../components/ha-list-item";
+ import "../../../components/ha-segmented-bar";
+ import type { Segment } from "../../../components/ha-segmented-bar";
+ import "../../../components/ha-spinner";
+ import "../../../components/ha-svg-icon";
++import "../../../components/item/ha-list-item-base";
++import "../../../components/item/ha-list-item-button";
++import "../../../components/list/ha-list-base";
+ import { extractApiErrorMessage } from "../../../data/hassio/common";
+ import type { HassioHostInfo, HostDisksUsage } from "../../../data/hassio/host";
+ import {
+@@ -187,56 +189,41 @@ class HaConfigSectionStorage extends LitElement {
+                     }
+                   </ha-alert>`
+                 : validMounts?.length
+-                  ? html`<ha-list>
+-                      ${validMounts.map(
+-                        (mount) => html`
+-                          <ha-list-item
+-                            graphic="avatar"
+-                            .mount=${mount}
+-                            twoline
+-                            multiline-secondary
+-                            hasMeta
+-                            @click=${this._changeMount}
+-                          >
+-                            <div slot="graphic">
+-                              <ha-svg-icon
+-                                .path=${
+-                                  mount.usage === SupervisorMountUsage.MEDIA
+-                                    ? mdiPlayBox
+-                                    : mount.usage === SupervisorMountUsage.SHARE
+-                                      ? mdiFolder
+-                                      : mdiBackupRestore
+-                                }
+-                              ></ha-svg-icon>
+-                            </div>
+-                            <span
+-                              class="mount-state-${mount.state || "unknown"}"
++                  ? html`<ha-list-base
++                      aria-label=${this.hass.localize(
++                        "ui.panel.config.storage.network_mounts.title"
++                      )}
++                    >
++                      ${validMounts.map((mount) =>
++                        mount.state === SupervisorMountState.ACTIVE
++                          ? html`<ha-list-item-button
++                              .mount=${mount}
++                              @click=${this._changeMount}
+                             >
+-                              ${mount.name}
+-                            </span>
+-                            <span slot="secondary">
+-                              <span class="mount-address">
+-                                ${supervisorMountDescription(mount)}
+-                              </span>
+-                              ${this._renderMountUsage(mount)}
+-                            </span>
+-                            ${
+-                              mount.state !== SupervisorMountState.ACTIVE
+-                                ? html`<ha-icon-button
+-                                    class="reload-btn"
+-                                    slot="meta"
+-                                    .mount=${mount}
+-                                    @click=${this._reloadMount}
+-                                    .path=${mdiReload}
+-                                  ></ha-icon-button>`
+-                                : html`<ha-icon-next
+-                                    slot="meta"
+-                                  ></ha-icon-next>`
+-                            }
+-                          </ha-list-item>
+-                        `
++                              ${this._renderMountContent(mount)}
++                              <ha-icon-next slot="end"></ha-icon-next>
++                            </ha-list-item-button>`
++                          : html`<ha-list-item-b

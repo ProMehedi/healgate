@@ -1,0 +1,35 @@
+{
+  "id": "home-assistant__frontend--e80c2e55",
+  "repo": "home-assistant/frontend",
+  "license": "Apache-2.0",
+  "sha": "e80c2e55b5cb3c93c9381bcfa037b68f641005d2",
+  "url": "https://github.com/home-assistant/frontend/commit/e80c2e55b5cb3c93c9381bcfa037b68f641005d2",
+  "subject": "Migrate the remaining static lists to ha-list-base (#55560)",
+  "split": "tuning",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "custom-element-rename",
+  "specPath": "test/e2e/app.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".json",
+    ".ts"
+  ],
+  "specBefore": "321:           name: /^report /i,\n322:           exact: true,\n323:         })\n324:       ).toHaveAttribute(\n325:         \"href\",\n326:         \"https://github.com/home-assistant/core/issues/new?template=bug_report.yml\"\n327:       );\n328:       await dialog.locator(\"#copy\").click();\n329:       await expect(page.locator(\"body\")).toHaveAttribute(\n330:         \"data-copied-report\",\n331:         new RegExp(message)\n332:       );\n333:     });\n334:   }\n335: \n336:   test(\"ignores a manifest response after selecting another entry\", async ({\n337:     page,\n338:   }) => {\n339:     await goToPanel(page, \"/?scenario=system-log-reporting#/config/logs\");\n340:     await page\n341:       .locator(\"system-log-card ha-list-item\")\n342:       .filter({ hasText: \"Delayed manifest error\" })\n343:       .click();\n344:     const detail = page.locator(\"dialog-system-log-detail\");\n345:     await expect(\n346:       detail.getByRole(\"link\", {\n347:         name: /^report /i,\n348:         exact: true,\n349:       })\n350:     ).not.toBeAttached();\n351:     await detail.getByRole(\"button\", { name: \"Close\", exact: true }).click();\n352:     await expect(detail.locator(\"ha-dialog\")).not.toBeAttached();\n353:     await page\n354:       .locator(\"system-log-card ha-list-item\")\n355:       .filter({ hasText: \"Built-in integration error\" })\n356:       .click();\n357:     await page.evaluate(() => window.resolveReportManifest?.());\n358:     await expect(\n359:       detail.getByRole(\"link\", {\n360:         name: /^report /i,\n361:         exact: true,",
+  "specChange": {
+    "file": "test/e2e/app.spec.ts",
+    "removedLine": ".locator(\"system-log-card ha-list-item\")",
+    "addedLine": ".locator(\"system-log-card ha-list-item-button\")",
+    "removedLineNo": 341,
+    "addedLineNo": 341,
+    "kind": "locator",
+    "oldLiterals": [
+      "system-log-card ha-list-item"
+    ],
+    "newLiterals": [
+      "system-log-card ha-list-item-button"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/home-assistant__frontend--e80c2e55.patch",
+  "expectedPatch": null,
+  "notes": "CSS selector ha-list-item -> ha-list-item-button across web component migration."
+}

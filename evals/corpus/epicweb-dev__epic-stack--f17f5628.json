@@ -1,0 +1,35 @@
+{
+  "id": "epicweb-dev__epic-stack--f17f5628",
+  "repo": "epicweb-dev/epic-stack",
+  "license": "MIT",
+  "sha": "f17f562811c7a2dbf759edd2f82f459104604d3f",
+  "url": "https://github.com/epicweb-dev/epic-stack/commit/f17f562811c7a2dbf759edd2f82f459104604d3f",
+  "subject": "update most deps",
+  "split": "tuning",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "role-change",
+  "specPath": "tests/e2e/note-images.test.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "82: \n83: \tawait expect(page).toHaveURL(`/users/${user.username}/notes/${note.id}`)\n84: \tawait expect(page.getByAltText(updatedImage.altText)).toBeVisible()\n85: })\n86: \n87: test('Users can delete note image', async ({ page, login }) => {\n88: \tconst user = await login()\n89: \n90: \tconst note = await prisma.note.create({\n91: \t\tselect: { id: true, title: true },\n92: \t\tdata: {\n93: \t\t\t...createNoteWithImage(),\n94: \t\t\townerId: user.id,\n95: \t\t},\n96: \t})\n97: \tawait page.goto(`/users/${user.username}/notes/${note.id}`)\n98: \n99: \tawait expect(page.getByRole('heading', { name: note.title })).toBeVisible()\n100: \t// find image tags\n101: \tconst images = page\n102: \t\t.getByRole('main')\n103: \t\t.getByRole('list')\n104: \t\t.getByRole('listitem')\n105: \t\t.getByRole('img')\n106: \tconst countBefore = await images.count()\n107: \tawait page.getByRole('link', { name: 'Edit', exact: true }).click()\n108: \tawait page.getByRole('button', { name: 'remove image' }).click()\n109: \tawait page.getByRole('button', { name: 'submit' }).click()\n110: \tawait expect(page).toHaveURL(`/users/${user.username}/notes/${note.id}`)\n111: \tconst countAfter = await images.count()\n112: \texpect(countAfter).toEqual(countBefore - 1)\n113: })\n114: \n115: function createNote() {\n116: \treturn {\n117: \t\ttitle: faker.lorem.words(3),\n118: \t\tcontent: faker.lorem.paragraphs(3),\n119: \t} satisfies Omit<Note, 'id' | 'createdAt' | 'updatedAt' | 'type' | 'ownerId'>\n120: }\n121: function createNoteWithImage() {\n122: \treturn {",
+  "specChange": {
+    "file": "tests/e2e/note-images.test.ts",
+    "removedLine": ".getByRole('main')",
+    "addedLine": ".getByRole('region', { name: note.title })",
+    "removedLineNo": 102,
+    "addedLineNo": 103,
+    "kind": "locator",
+    "oldLiterals": [
+      "main"
+    ],
+    "newLiterals": [
+      "region"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/epicweb-dev__epic-stack--f17f5628.patch",
+  "expectedPatch": null,
+  "notes": "getByRole('main') -> getByRole('region', { name: note.title })."
+}

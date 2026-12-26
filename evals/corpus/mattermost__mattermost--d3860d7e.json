@@ -1,0 +1,34 @@
+{
+  "id": "mattermost__mattermost--d3860d7e",
+  "repo": "mattermost/mattermost",
+  "license": "MIT",
+  "sha": "d3860d7e7f3673098f7ef2450e77af7d66fd118e",
+  "url": "https://github.com/mattermost/mattermost/commit/d3860d7e7f3673098f7ef2450e77af7d66fd118e",
+  "subject": "MM-72687 [A11y] Make the DateTimeInput time select keyboard and screen reader accessible (#41050)",
+  "split": "tuning",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "role-change",
+  "specPath": "e2e-tests/playwright/specs/functional/plugins/demo_plugin/server/slash_commands/demo_dialog_date.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "42:     // Click day 20 — reliably available in any month\n43:     await channelsPage.page.getByRole('grid').getByText('20', {exact: true}).click();\n44: \n45:     // # Select a date and time using the Meeting Date & Time picker.\n46:     // The datetime field renders via DateTimeInput which wraps its date part in\n47:     // <div class=\"dateTime__date\"> — a class unique to DateTimeInput and absent\n48:     // from the date-only \"Meeting Date\" field (AppsFormDateField → DatePicker directly).\n49:     // Scoping by that wrapper is more reliable than accessible-name matching on the\n50:     // role=\"button\" div, whose name includes a CSS icon-font glyph that browsers\n51:     // include in accname but which is invisible to textContent inspection.\n52:     await dialog.locator('.dateTime__date').getByRole('button').click();\n53:     await expect(channelsPage.page.getByRole('grid')).toBeVisible();\n54:     await channelsPage.page.getByRole('grid').getByText('22', {exact: true}).click();\n55: \n56:     // Select a time from the time picker.  The time button carries aria-label=\"Time\"\n57:     // (set explicitly in DateTimeInput), so the name-based locator is reliable here.\n58:     await dialog\n59:         .getByRole('button', {name: /Time|Select a time/i})\n60:         .first()\n61:         .click();\n62:     await channelsPage.page.getByRole('menuitem', {name: '3:00 PM'}).click();\n63: \n64:     // # Submit — button is labelled \"Create Event\"\n65:     await dialog.getByRole('button', {name: 'Create Event'}).click();\n66: \n67:     // * Verify the dialog closes and submit post appears in the channel\n68:     await expect(dialog).not.toBeVisible();\n69:     await expect(\n70:         channelsPage.centerView.container.locator('p').filter({hasText: 'submitted a Date Dialog'}),\n71:     ).toBeVisible();\n72: });\n73: ",
+  "specChange": {
+    "file": "e2e-tests/playwright/specs/functional/plugins/demo_plugin/server/slash_commands/demo_dialog_date.spec.ts",
+    "removedLine": "await channelsPage.page.getByRole('menuitem', {name: '3:00 PM'}).click();",
+    "addedLine": "await channelsPage.page.getByRole('menuitemradio', {name: '3:00 PM'}).click();",
+    "removedLineNo": 62,
+    "addedLineNo": 62,
+    "kind": "locator",
+    "oldLiterals": [
+      "menuitem"
+    ],
+    "newLiterals": [
+      "menuitemradio"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/mattermost__mattermost--d3860d7e.patch",
+  "expectedPatch": null,
+  "notes": "getByRole('menuitem', {name: '3:00 PM'}) -> getByRole('menuitemradio', {name: '3:00 PM'}); role='menuitemradio' added in datetime_input.tsx."
+}

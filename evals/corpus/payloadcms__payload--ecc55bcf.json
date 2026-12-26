@@ -1,0 +1,36 @@
+{
+  "id": "payloadcms__payload--ecc55bcf",
+  "repo": "payloadcms/payload",
+  "license": "MIT",
+  "sha": "ecc55bcf924c150a37beca9008945066d3186e27",
+  "url": "https://github.com/payloadcms/payload/commit/ecc55bcf924c150a37beca9008945066d3186e27",
+  "subject": "fix(ui): use the active locale in hierarchy pickers (#20516)",
+  "split": "tuning",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "locator-strategy-change",
+  "specPath": "test/hierarchy/e2e.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "2140:       const organizationsDestination = modal.locator('.hierarchy-column-item', {\n2141:         hasText: 'Orgs Only',\n2142:       })\n2143:       const organizationsAndProductsDestination = modal.locator('.hierarchy-column-item', {\n2144:         hasText: 'Orgs and Products',\n2145:       })\n2146:       const selfDestination = modal.locator('.hierarchy-column-item', {\n2147:         hasText: productsOnlyFolderName,\n2148:       })\n2149: \n2150:       await expect(modal).toBeVisible()\n2151:       await expect(organizationsDestination.getByRole('checkbox')).toBeDisabled()\n2152:       await expect(organizationsAndProductsDestination.getByRole('checkbox')).toBeEnabled()\n2153:       await expect(selfDestination.getByRole('checkbox')).toBeDisabled()\n2154:       await expect(selfDestination).toHaveAttribute('aria-disabled', 'true')\n2155:     })\n2156: \n2157:     test('should restrict folder destinations from the list cell', async () => {\n2158:       await page.goto(productsURL.list)\n2159: \n2160:       const productRow = page.locator('tr', { hasText: 'List Cell Product' })\n2161:       const hierarchyButton = productRow.locator('.hierarchy-cell__button')\n2162: \n2163:       await expect(hierarchyButton).toBeVisible()\n2164:       await hierarchyButton.click()\n2165: \n2166:       const modal = page.locator('.hierarchy-modal')\n2167:       const organizationsDestination = modal.locator('.hierarchy-column-item', {\n2168:         hasText: 'Orgs Only',\n2169:       })\n2170:       const productsDestination = modal.getByRole('checkbox', {\n2171:         name: 'Products Only',\n2172:         exact: true,\n2173:       })\n2174: \n2175:       await expect(modal).toBeVisible()\n2176:       await expect(organizationsDestination.getByRole('checkbox')).toBeDisabled()\n2177:       await expect(productsDestination).toBeEnabled()\n2178:     })\n2179: \n2180:     test('should show list-cell move errors without closing the destination picker', async () => {",
+  "specChange": {
+    "file": "test/hierarchy/e2e.spec.ts",
+    "removedLine": "const productRow = page.locator('tr', { hasText: 'List Cell Product' })",
+    "addedLine": "const productRow = page.getByRole('row').filter({",
+    "removedLineNo": 2160,
+    "addedLineNo": 2209,
+    "kind": "locator",
+    "oldLiterals": [
+      "tr",
+      "List Cell Product"
+    ],
+    "newLiterals": [
+      "row"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/payloadcms__payload--ecc55bcf.patch",
+  "expectedPatch": null,
+  "notes": "locator('tr', { hasText }) -> getByRole('row').filter(...)."
+}

@@ -1,0 +1,32 @@
+{
+  "id": "freeCodeCamp__freeCodeCamp--95913e14",
+  "repo": "freeCodeCamp/freeCodeCamp",
+  "license": "BSD",
+  "sha": "95913e14308951c7b8ee113bf4a55c488567ef0e",
+  "url": "https://github.com/freeCodeCamp/freeCodeCamp/commit/95913e14308951c7b8ee113bf4a55c488567ef0e",
+  "subject": "test: move certification rendering to client (#68036)",
+  "split": "tuning",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "attribute-migration-multi-spec",
+  "specPath": "e2e/certification.spec.ts",
+  "specFileCountInCommit": 3,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "98: \n99:     const productLandingPageLink = projectLinks.getByRole('link', {\n100:       name: 'Build a Product Landing Page'\n101:     });\n102:     await expect(productLandingPageLink).toBeVisible();\n103:     await expect(productLandingPageLink).toHaveAttribute(\n104:       'href',\n105:       '/learn/2022/responsive-web-design/build-a-product-landing-page-project/build-a-product-landing-page'\n106:     );\n107: \n108:     const personalPortfolioWebpageLink = projectLinks.getByRole('link', {\n109:       name: 'Build a Personal Portfolio Webpage'\n110:     });\n111:     await expect(personalPortfolioWebpageLink).toBeVisible();\n112:     await expect(personalPortfolioWebpageLink).toHaveAttribute(\n113:       'href',\n114:       '/learn/2022/responsive-web-design/build-a-personal-portfolio-webpage-project/build-a-personal-portfolio-webpage'\n115:     );\n116: \n117:     await expect(\n118:       page.getByText(\n119:         'If you suspect that any of these projects violate the academic honesty policy, please report this to our team.'\n120:       )\n121:     ).toBeVisible();\n122: \n123:     const policyLink = projectLinks.getByRole('link', {\n124:       name: 'academic honesty policy'\n125:     });\n126:     await expect(policyLink).toHaveAttribute(\n127:       'href',\n128:       'https://www.freecodecamp.org/news/academic-honesty-policy/'\n129:     );\n130: \n131:     const reportLink = projectLinks.getByRole('link', {\n132:       name: 'report this to our team'\n133:     });\n134:     await expect(reportLink).toHaveAttribute(\n135:       'href',\n136:       '/user/certifieduser/report-user'\n137:     );\n138:   });",
+  "specChange": {
+    "file": "e2e/certification.spec.ts",
+    "removedLine": "page.getByText(",
+    "addedLine": "page.locator('[data-testid=\"donation-section\"]')",
+    "removedLineNo": 118,
+    "addedLineNo": 25,
+    "kind": "locator",
+    "oldLiterals": [],
+    "newLiterals": [
+      "[data-testid=\"donation-section\"]"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/freeCodeCamp__freeCodeCamp--95913e14.patch",
+  "expectedPatch": null,
+  "notes": "3 specs updated for data-playwright-test-label -> data-testid migration."
+}

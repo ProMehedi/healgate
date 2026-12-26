@@ -1,0 +1,37 @@
+{
+  "id": "saleor__saleor-dashboard--88aa0353",
+  "repo": "saleor/saleor-dashboard",
+  "license": "BSD",
+  "sha": "88aa0353e179e120ae62769257b3aa653295ee06",
+  "url": "https://github.com/saleor/saleor-dashboard/commit/88aa0353e179e120ae62769257b3aa653295ee06",
+  "subject": "Show the feedback survey in a Dashboard dialog (#7114)",
+  "split": "held-out",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "external-survey-copy",
+  "specPath": "e2e/tests/feedback.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".js",
+    ".json",
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "134:     });\n135: \n136:     await routePostHog(page, { waitForSurveys });\n137: \n138:     const home = new HomePage(page);\n139:     const trigger = page.getByTestId(\"feedback-button\");\n140: \n141:     // Act & Assert: hide while loading, then let the SDK evaluate the production selector condition.\n142:     await home.goto();\n143:     await home.expectSignedIn();\n144:     const dismissAnnouncement = page.getByTestId(\"ripple-video-announcement-dismiss\");\n145: \n146:     if (await dismissAnnouncement.isVisible()) await dismissAnnouncement.click();\n147:     await expect(trigger).toBeHidden();\n148:     releaseSurveys();\n149:     await expect(trigger).toBeVisible();\n150:     await expect(trigger).toHaveAttribute(\"PHWidgetSurveyClickListener\", \"true\");\n151:     await expect(page.getByRole(\"link\", { name: \"Install Pulse\", exact: true })).toBeVisible();\n152:     await page.screenshot({ path: testInfo.outputPath(\"feedback-available.png\") });\n153:     await trigger.click();\n154:     await expect(page.getByText(\"What could we improve?\", { exact: true })).toBeVisible();\n155:     await page.locator(\".ph-survey\").evaluate(async element => {\n156:       await Promise.all(\n157:         element.getAnimations({ subtree: true }).map(animation => animation.finished),\n158:       );\n159:     });\n160:     await page.screenshot({ path: testInfo.outputPath(\"feedback-open.png\") });\n161:     await page.getByPlaceholder(\"Start typing...\").fill(\"Feedback regression test\");\n162:     await page.getByRole(\"button\", { name: \"Submit survey\", exact: true }).click();\n163:     await expect(page.getByText(\"Thank you for your feedback!\", { exact: true })).toBeVisible();\n164:   });\n165: \n166:   test.describe(\"from the command menu\", () => {\n167:     // PostHog drops events from headless and automated browsers as bot traffic.\n168:     test.use({\n169:       userAgent:\n170:         \"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\",\n171:     });\n172: \n173:     const openCommandMenu = async (\n174:       page: Page,",
+  "specChange": {
+    "file": "e2e/tests/feedback.spec.ts",
+    "removedLine": "await expect(page.getByText(\"What could we improve?\", { exact: true })).toBeVisible();",
+    "addedLine": "await expect(page.getByText(\"Tell us about something confusing\")).toBeVisible();",
+    "removedLineNo": 154,
+    "addedLineNo": 176,
+    "kind": "locator",
+    "oldLiterals": [
+      "What could we improve?"
+    ],
+    "newLiterals": [
+      "Tell us about something confusing"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/saleor__saleor-dashboard--88aa0353.patch",
+  "expectedPatch": null,
+  "notes": "Old string was external PostHog survey copy (not removed in app diff)."
+}

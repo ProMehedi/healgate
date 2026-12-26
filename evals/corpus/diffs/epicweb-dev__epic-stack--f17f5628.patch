@@ -1,0 +1,112 @@
+diff --git a/app/routes/resources+/images.tsx b/app/routes/resources+/images.tsx
+index 8fa5cdc..60d8211 100644
+--- a/app/routes/resources+/images.tsx
++++ b/app/routes/resources+/images.tsx
+@@ -1,9 +1,30 @@
++import { promises as fs } from 'node:fs'
+ import { invariantResponse } from '@epic-web/invariant'
+ import { getImgResponse } from 'openimg/node'
+ import { getDomainUrl } from '#app/utils/misc.tsx'
+ import { getSignedGetRequestInfo } from '#app/utils/storage.server.ts'
+ import { type Route } from './+types/images'
+ 
++let cacheDir: string | null = null
++
++async function getCacheDir() {
++	if (cacheDir) return cacheDir
++
++	let dir = './tests/fixtures/openimg'
++	if (process.env.NODE_ENV === 'production') {
++		const exists = await fs
++			.access('/data')
++			.then(() => true)
++			.catch(() => false)
++
++		if (exists) {
++			dir = '/data/images'
++		}
++	}
++
++	return (cacheDir = dir)
++}
++
+ export async function loader({ request }: Route.LoaderArgs) {
+ 	const url = new URL(request.url)
+ 	const searchParams = url.searchParams
+@@ -19,10 +40,7 @@ export async function loader({ request }: Route.LoaderArgs) {
+ 			getDomainUrl(request),
+ 			process.env.AWS_ENDPOINT_URL_S3,
+ 		].filter(Boolean),
+-		cacheFolder:
+-			process.env.NODE_ENV === 'production'
+-				? '/data/images'
+-				: './tests/fixtures/openimg',
++		cacheFolder: await getCacheDir(),
+ 		getImgSource: () => {
+ 			if (objectKey) {
+ 				const { url: signedUrl, headers: signedHeaders } =
+
+diff --git a/app/routes/users+/$username_+/notes.$noteId.tsx b/app/routes/users+/$username_+/notes.$noteId.tsx
+index fa99b69..50d3c16 100644
+--- a/app/routes/users+/$username_+/notes.$noteId.tsx
++++ b/app/routes/users+/$username_+/notes.$noteId.tsx
+@@ -3,6 +3,7 @@ import { parseWithZod } from '@conform-to/zod'
+ import { invariantResponse } from '@epic-web/invariant'
+ import { formatDistanceToNow } from 'date-fns'
+ import { Img } from 'openimg/react'
++import { useRef, useEffect } from 'react'
+ import { data, Form, Link } from 'react-router'
+ import { z } from 'zod'
+ import { GeneralErrorBoundary } from '#app/components/error-boundary.tsx'
+@@ -99,9 +100,26 @@ export default function NoteRoute({
+ 	)
+ 	const displayBar = canDelete || isOwner
+ 
++	// Add ref for auto-focusing
++	const sectionRef = useRef<HTMLElement>(null)
++
++	// Focus the section when the note ID changes
++	useEffect(() => {
++		if (sectionRef.current) {
++			sectionRef.current.focus()
++		}
++	}, [loaderData.note.id])
++
+ 	return (
+-		<div className="absolute inset-0 flex flex-col px-10">
+-			<h2 className="mb-2 pt-12 text-h2 lg:mb-6">{loaderData.note.title}</h2>
++		<section
++			ref={sectionRef}
++			className="absolute inset-0 flex flex-col px-10"
++			aria-labelledby="note-title"
++			tabIndex={-1} // Make the section focusable without keyboard navigation
++		>
++			<h2 id="note-title" className="mb-2 pt-12 text-h2 lg:mb-6">
++				{loaderData.note.title}
++			</h2>
+ 			<div className={`${displayBar ? 'pb-24' : 'pb-12'} overflow-y-auto`}>
+ 				<ul className="flex flex-wrap gap-5 py-5">
+ 					{loaderData.note.images.map((image) => (
+@@ -146,7 +164,7 @@ export default function NoteRoute({
+ 					</div>
+ 				</div>
+ 			) : null}
+-		</div>
++		</section>
+ 	)
+ }
+ 
+
+diff --git a/server/utils/monitoring.ts b/server/utils/monitoring.ts
+index d8bbbe7..4a49dc6 100644
+--- a/server/utils/monitoring.ts
++++ b/server/utils/monitoring.ts
+@@ -28,8 +28,6 @@ export function init() {
+ 			Sentry.httpIntegration(),
+ 			nodeProfilingIntegration(),
+ 		],
+-		// https://github.com/getsentry/sentry-javascript/issues/12996
+-		registerEsmLoaderHooks: { onlyIncludeInstrumentedModules: true },
+ 		tracesSampler(samplingContext) {
+ 			// ignore healthcheck transactions by other services (consul, etc.)
+ 			if (samplingContext.request?.url?.includes('/resources/healthcheck')) {

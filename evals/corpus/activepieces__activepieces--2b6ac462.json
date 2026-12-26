@@ -1,0 +1,35 @@
+{
+  "id": "activepieces__activepieces--2b6ac462",
+  "repo": "activepieces/activepieces",
+  "license": "MIT",
+  "sha": "2b6ac46282e3ecb6e3dd3061f3635520d6bde530",
+  "url": "https://github.com/activepieces/activepieces/commit/2b6ac46282e3ecb6e3dd3061f3635520d6bde530",
+  "subject": "feat(forms): clearer Human Input step forms, plus hosted form and chat fixes (#15256)",
+  "split": "held-out",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "css-to-testid-multi-spec",
+  "specPath": "packages/tests-e2e/scenarios/betterstack/webhook-should-return-response.flat.spec.js",
+  "specFileCountInCommit": 4,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "36:   if (await createNewButton.isVisible()) {\n37:     await createNewButton.click();\n38:     await page.getByRole('menuitem', { name: 'New Flow' }).click();\n39:   } else {\n40:     await page\n41:       .getByRole('button', { name: 'Start from scratch' })\n42:       .first()\n43:       .click();\n44:   }\n45: \n46:   // Select webhook trigger\n47:   await page\n48:     .getByTestId('rf__node-trigger')\n49:     .filter({ hasText: 'Select Trigger' })\n50:     .click();\n51:   await page.getByTestId('pieces-search-input').fill('Catch Webhook');\n52:   await page.getByText('Catch Webhook').click();\n53: \n54:   // Grab webhook URL and build test URL\n55:   const webhookUrl = await page\n56:     .locator('input.grow.bg-background')\n57:     .inputValue();\n58:   const runVersion = Math.floor(Math.random() * 100000);\n59:   const urlWithParams = `${webhookUrl}/sync?targetRunVersion=${runVersion}`;\n60: \n61:   // Test trigger\n62:   await page.getByTestId('test-trigger-button').click();\n63:   await page.waitForTimeout(5000);\n64: \n65:   // Hit the webhook URL\n66:   await page.context().request.get(urlWithParams);\n67:   await page.waitForTimeout(5000);\n68: \n69:   // Add return response action\n70:   await page.getByTestId('add-action-button').click();\n71:   await page.getByTestId('pieces-search-input').fill('Webhook');\n72:   await page.getByTestId('Webhook').click();\n73:   await page.getByText('Return Response').nth(1).click();\n74:   await page.waitForTimeout(5000);\n75: \n76:   // Fill response body",
+  "specChange": {
+    "file": "packages/tests-e2e/scenarios/betterstack/webhook-should-return-response.flat.spec.js",
+    "removedLine": ".locator('input.grow.bg-background')",
+    "addedLine": "(await page.getByTestId('markdown-code-block').textContent())?.trim() ?? '';",
+    "removedLineNo": 56,
+    "addedLineNo": 56,
+    "kind": "locator",
+    "oldLiterals": [
+      "input.grow.bg-background"
+    ],
+    "newLiterals": [
+      "markdown-code-block"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/activepieces__activepieces--2b6ac462.patch",
+  "expectedPatch": null,
+  "notes": "4 specs migrated from locator('input.grow.bg-background') to getByTestId('markdown-code-block')."
+}

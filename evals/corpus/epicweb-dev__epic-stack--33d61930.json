@@ -1,0 +1,32 @@
+{
+  "id": "epicweb-dev__epic-stack--33d61930",
+  "repo": "epicweb-dev/epic-stack",
+  "license": "MIT",
+  "sha": "33d619309b131c1986d348475c26badc69971367",
+  "url": "https://github.com/epicweb-dev/epic-stack/commit/33d619309b131c1986d348475c26badc69971367",
+  "subject": "fix: improve accessibility of UI elements (#1034)",
+  "split": "held-out",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "role-name-multi-spec",
+  "specPath": "tests/e2e/2fa.test.ts",
+  "specFileCountInCommit": 4,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "20: \t\t.getByLabel(/One-Time Password URI/i)\n21: \t\t.innerText()\n22: \n23: \tconst otpUri = new URL(otpUriString)\n24: \tconst options = Object.fromEntries(otpUri.searchParams)\n25: \n26: \tawait main.getByRole('textbox', { name: /code/i }).fill(\n27: \t\t(\n28: \t\t\tawait generateTOTP({\n29: \t\t\t\t...options,\n30: \t\t\t\t// the algorithm will be \"SHA1\" but we need to generate the OTP with \"SHA-1\"\n31: \t\t\t\talgorithm: 'SHA-1',\n32: \t\t\t})\n33: \t\t).otp,\n34: \t)\n35: \tawait main.getByRole('button', { name: /submit/i }).click()\n36: \n37: \tawait expect(main).toHaveText(/You have enabled two-factor authentication./i)\n38: \tawait expect(main.getByRole('link', { name: /disable 2fa/i })).toBeVisible()\n39: \n40: \tawait page.getByRole('link', { name: user.name ?? user.username }).click()\n41: \tawait page.getByRole('menuitem', { name: /logout/i }).click()\n42: \tawait expect(page).toHaveURL(`/`)\n43: \n44: \tawait navigate('/login')\n45: \tawait expect(page).toHaveURL(`/login`)\n46: \tawait page.getByRole('textbox', { name: /username/i }).fill(user.username)\n47: \tawait page.getByLabel(/^password$/i).fill(password)\n48: \tawait page.getByRole('button', { name: /log in/i }).click()\n49: \n50: \tawait page.getByRole('textbox', { name: /code/i }).fill(\n51: \t\t(\n52: \t\t\tawait generateTOTP({\n53: \t\t\t\t...options,\n54: \t\t\t\t// the algorithm will be \"SHA1\" but we need to generate the OTP with \"SHA-1\"\n55: \t\t\t\talgorithm: 'SHA-1',\n56: \t\t\t})\n57: \t\t).otp,\n58: \t)\n59: \n60: \tawait page.getByRole('button', { name: /submit/i }).click()",
+  "specChange": {
+    "file": "tests/e2e/2fa.test.ts",
+    "removedLine": "await page.getByRole('link', { name: user.name ?? user.username }).click()",
+    "addedLine": "await page.getByRole('link', { name: 'User menu' }).click()",
+    "removedLineNo": 40,
+    "addedLineNo": 40,
+    "kind": "locator",
+    "oldLiterals": [],
+    "newLiterals": [
+      "User menu"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/epicweb-dev__epic-stack--33d61930.patch",
+  "expectedPatch": null,
+  "notes": "4 specs updated from dynamic user.name to aria-label=\"User menu\"."
+}

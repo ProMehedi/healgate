@@ -1,0 +1,38 @@
+{
+  "id": "actualbudget__actual--ea551608",
+  "repo": "actualbudget/actual",
+  "license": "MIT",
+  "sha": "ea551608df1c668b7ed16bc181a365dd8918e1da",
+  "url": "https://github.com/actualbudget/actual/commit/ea551608df1c668b7ed16bc181a365dd8918e1da",
+  "subject": "fix: Keyboard shortcuts modal: Rearrange and add date shortcut \"E\" (#6573)",
+  "split": "tuning",
+  "category": "LITERAL_RENAME",
+  "subCategory": "jsx-text-rename",
+  "specPath": "packages/desktop-client/e2e/help-menu.test.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "41:     });\n42:     await expect(keyboardShortcutsModal).toBeVisible();\n43:     await expect(page).toMatchThemeScreenshots();\n44: \n45:     const searchBox =\n46:       keyboardShortcutsModal.getByPlaceholder('Search shortcuts');\n47:     await expect(searchBox).toHaveValue('');\n48: \n49:     await searchBox.fill('command');\n50:     await expect(\n51:       keyboardShortcutsModal.getByText('Open the Command Palette'),\n52:     ).toBeVisible();\n53:     await expect(page).toMatchThemeScreenshots();\n54: \n55:     const backButton = keyboardShortcutsModal.getByRole('button', {\n56:       name: 'Back',\n57:     });\n58:     await backButton.click();\n59:     await expect(searchBox).toHaveValue('');\n60: \n61:     await keyboardShortcutsModal.getByText('General').click();\n62:     await expect(\n63:       keyboardShortcutsModal.getByText('Open the help menu'),\n64:     ).toBeVisible();\n65:     await expect(page).toMatchThemeScreenshots();\n66:   });\n67: });\n68: ",
+  "specChange": {
+    "file": "packages/desktop-client/e2e/help-menu.test.ts",
+    "removedLine": "await keyboardShortcutsModal.getByText('General').click();",
+    "addedLine": "await keyboardShortcutsModal.getByText('Global').click();",
+    "removedLineNo": 61,
+    "addedLineNo": 61,
+    "kind": "locator",
+    "oldLiterals": [
+      "General"
+    ],
+    "newLiterals": [
+      "Global"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/actualbudget__actual--ea551608.patch",
+  "expectedPatch": {
+    "line": 61,
+    "oldLiteral": "General",
+    "newLiteral": "Global"
+  },
+  "notes": "KeyboardShortcutModal.tsx: name: t('General') -> t('Global'); single spec help-menu.test.ts."
+}

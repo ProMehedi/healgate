@@ -1,0 +1,34 @@
+{
+  "id": "toeverything__AFFiNE--c2490112",
+  "repo": "toeverything/AFFiNE",
+  "license": "MIT",
+  "sha": "c24901123844a0e01e3c423c9f9f4b81a60942e6",
+  "url": "https://github.com/toeverything/AFFiNE/commit/c24901123844a0e01e3c423c9f9f4b81a60942e6",
+  "subject": "fix(editor): note-edgeless-block dimensions mismatch content at non-100% scale (#14577)",
+  "split": "held-out",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "testid-to-attr",
+  "specPath": "tests/blocksuite/e2e/edgeless/note/scale.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".ts"
+  ],
+  "specBefore": "32: }\n33: \n34: async function openScalePanel(page: Page, noteId: string) {\n35:   await selectNoteInEdgeless(page, noteId);\n36:   await triggerComponentToolbarAction(page, 'changeNoteScale');\n37:   await waitNextFrame(page);\n38:   const scalePanel = page.locator('.scale-menu');\n39:   await expect(scalePanel).toBeVisible();\n40:   return scalePanel;\n41: }\n42: \n43: async function checkNoteScale(\n44:   page: Page,\n45:   noteId: string,\n46:   expectedScale: number,\n47:   expectedType: 'equal' | 'greater' | 'less' = 'equal'\n48: ) {\n49:   const edgelessNote = page.locator(\n50:     `affine-edgeless-note[data-block-id=\"${noteId}\"]`\n51:   );\n52:   const noteContainer = edgelessNote.getByTestId('edgeless-note-container');\n53:   const style = await noteContainer.getAttribute('style');\n54: \n55:   if (!style) {\n56:     throw new Error('Style attribute not found');\n57:   }\n58: \n59:   const scaleMatch = style.match(/transform:\\s*scale\\(([\\d.]+)\\)/);\n60:   if (!scaleMatch) {\n61:     throw new Error('Scale transform not found in style');\n62:   }\n63: \n64:   const actualScale = parseFloat(scaleMatch[1]);\n65: \n66:   switch (expectedType) {\n67:     case 'equal':\n68:       expect(actualScale).toBeCloseTo(expectedScale, 2);\n69:       break;\n70:     case 'greater':\n71:       expect(actualScale).toBeGreaterThan(expectedScale);\n72:       break;",
+  "specChange": {
+    "file": "tests/blocksuite/e2e/edgeless/note/scale.spec.ts",
+    "removedLine": "const noteContainer = edgelessNote.getByTestId('edgeless-note-container');",
+    "addedLine": "const style = await edgelessNote.getAttribute('style');",
+    "removedLineNo": 52,
+    "addedLineNo": 52,
+    "kind": "locator",
+    "oldLiterals": [
+      "edgeless-note-container"
+    ],
+    "newLiterals": [
+      "style"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/toeverything__AFFiNE--c2490112.patch",
+  "expectedPatch": null,
+  "notes": "getByTestId('edgeless-note-container') -> getAttribute('style')."
+}

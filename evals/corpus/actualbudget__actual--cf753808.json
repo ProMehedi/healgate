@@ -1,0 +1,35 @@
+{
+  "id": "actualbudget__actual--cf753808",
+  "repo": "actualbudget/actual",
+  "license": "MIT",
+  "sha": "cf7538085db35b860b7c5e16c996d6547c79da09",
+  "url": "https://github.com/actualbudget/actual/commit/cf7538085db35b860b7c5e16c996d6547c79da09",
+  "subject": "[AI] Fill mobile calculator amounts in from the cents (#9721)",
+  "split": "tuning",
+  "category": "VALUE_ASSERTION_ONLY",
+  "subCategory": "value-format-change",
+  "specPath": "packages/desktop-client/e2e/calculator.mobile.test.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "28:     });\n29:     const bounds = await backspace.boundingBox();\n30:     if (!bounds) {\n31:       throw new Error('Expected backspace to have a bounding box');\n32:     }\n33:     const touchPoints = [\n34:       { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },\n35:     ];\n36:     const session = await page.context().newCDPSession(page);\n37:     await page.clock.install();\n38: \n39:     await session.send('Input.dispatchTouchEvent', {\n40:       type: 'touchStart',\n41:       touchPoints,\n42:     });\n43:     await page.clock.runFor(100);\n44:     await session.send('Input.dispatchTouchEvent', {\n45:       type: 'touchEnd',\n46:       touchPoints: [],\n47:     });\n48:     await expect(transaction.amountField).toHaveValue('12345678');\n49: \n50:     await transaction.amountField.fill('123456789');\n51:     await transaction.amountField.press('End');\n52:     await session.send('Input.dispatchTouchEvent', {\n53:       type: 'touchStart',\n54:       touchPoints,\n55:     });\n56:     await page.clock.runFor(600);\n57:     await expect(transaction.amountField).toHaveValue('123456');\n58:     await session.send('Input.dispatchTouchEvent', {\n59:       type: 'touchEnd',\n60:       touchPoints: [],\n61:     });\n62:     await page.clock.runFor(1000);\n63:     await expect(transaction.amountField).toHaveValue('123456');\n64:     await expect(transaction.amountField).toBeFocused();\n65:     await page.screenshot({\n66:       path: testInfo.outputPath('calculator-after.png'),\n67:     });\n68: ",
+  "specChange": {
+    "file": "packages/desktop-client/e2e/calculator.mobile.test.ts",
+    "removedLine": "await expect(transaction.amountField).toHaveValue('12345678');",
+    "addedLine": "await expect(transaction.amountField).toHaveValue('123,456.78');",
+    "removedLineNo": 48,
+    "addedLineNo": 48,
+    "kind": "value-assertion",
+    "oldLiterals": [
+      "12345678"
+    ],
+    "newLiterals": [
+      "123,456.78"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/actualbudget__actual--cf753808.patch",
+  "expectedPatch": null,
+  "notes": "toHaveValue('12345678') -> toHaveValue('123,456.78') after calculator formatting change."
+}

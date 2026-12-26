@@ -1,0 +1,542 @@
+diff --git a/locale/defaultMessages.json b/locale/defaultMessages.json
+index 88d5e084..86c25f84 100644
+--- a/locale/defaultMessages.json
++++ b/locale/defaultMessages.json
+@@ -2704,6 +2704,10 @@
+     "context": "Health check subtitle when product cannot be purchased",
+     "string": "Check the issues above to fix configuration"
+   },
++  "7RGhGL": {
++    "context": "notification after sending the feedback survey",
++    "string": "Feedback sent"
++  },
+   "7U/NPm": {
+     "context": "tax class rates list label when no country is selected",
+     "string": "Add country to access tax classes"
+
+diff --git a/src/components/ProductAnalytics/config.ts b/src/components/ProductAnalytics/config.ts
+index 1fa99d97..bdb8ec4b 100644
+--- a/src/components/ProductAnalytics/config.ts
++++ b/src/components/ProductAnalytics/config.ts
+@@ -17,3 +17,7 @@ export const isProductAnalyticsEnabled = (): boolean =>
+     process.env.POSTHOG_KEY &&
+     !isDomainExcluded(),
+   );
++
++/** The PostHog survey the Dashboard shows in its own feedback dialog. */
++export const getFeedbackSurveyId = (): string | undefined =>
++  process.env.POSTHOG_FEEDBACK_SURVEY_ID || undefined;
+
+diff --git a/src/components/Sidebar/Sidebar.tsx b/src/components/Sidebar/Sidebar.tsx
+index 7af665b6..252d47c3 100644
+--- a/src/components/Sidebar/Sidebar.tsx
++++ b/src/components/Sidebar/Sidebar.tsx
+@@ -11,6 +11,7 @@ import classes from "./Sidebar.module.css";
+ import { SidebarAppBar } from "./SidebarAppBar";
+ import { useSidebarBreakpointContext, useSidebarCollapse } from "./SidebarContext";
+ import { SidebarDrawerContent, useDrawerRemount } from "./SidebarDrawer";
++import { FeedbackSurveyDialog } from "./user/FeedbackSurveyDialog";
+ import { useSidebarCollapseToggle } from "./useSidebarCollapseToggle";
+ import { type SidebarLayout, useSidebarLayout } from "./useSidebarLayout";
+ import { useSidebarLogo } from "./useSidebarLogo";
+@@ -99,6 +100,7 @@ export const Sidebar = () => {
+       <SidebarForLayout layout={layout} />
+       {/* Once per app: the drawer and the rail can both be mounted. */}
+       <AllRipplesModal open={isModalOpen} onChange={setModalState} />
++      <FeedbackSurveyDialog />
+     </>
+   );
+ };
+
+diff --git a/src/components/Sidebar/user/Controls.tsx b/src/components/Sidebar/user/Controls.tsx
+index e4bf6873..ac5da315 100644
+--- a/src/components/Sidebar/user/Controls.tsx
++++ b/src/components/Sidebar/user/Controls.tsx
+@@ -68,7 +68,8 @@ const feedbackMessage = defineMessage({
+ export const FeedbackButton = ({ variant = "button" }: { variant?: "button" | "rail" }) => {
+   const intl = useIntl();
+ 
+-  const { isAvailable } = useFeedbackSurvey();
++  const { isAvailable, openSurvey } = useFeedbackSurvey();
++  const openFromSidebar = (): void => openSurvey({ source: "sidebar" });
+ 
+   if (variant === "rail") {
+     return (
+@@ -83,8 +84,7 @@ export const FeedbackButton = ({ variant = "button" }: { variant?: "button" | "r
+         hidden={!isAvailable}
+       >
+         {content => (
+-          // Same selector contract as the full button: PostHog binds to whichever is mounted.
+-          <button type="button" data-test-id="feedback-button" data-posthog-feedback-trigger="true">
++          <button type="button" data-test-id="feedback-button" onClick={openFromSidebar}>
+             {content}
+           </button>
+         )}
+@@ -92,10 +92,12 @@ export const FeedbackButton = ({ variant = "button" }: { variant?: "button" | "r
+     );
+   }
+ 
++  if (!isAvailable) {
++    return null;
++  }
++
+   return (
+-    // PostHog can require this selector to exist before the survey matches.
+-    // Keep the trigger mounted while hiding it until the survey is ready.
+-    <Box hidden={!isAvailable} position="relative" display={isAvailable ? "inline-flex" : "none"}>
++    <Box position="relative" display="inline-flex">
+       <Tooltip>
+         <Tooltip.Trigger>
+           <Button
+@@ -103,8 +105,8 @@ export const FeedbackButton = ({ variant = "button" }: { variant?: "button" | "r
+             icon={<MessageSquareText {...navigationLucideIconProps} />}
+             aria-label={intl.formatMessage(feedbackMessage)}
+             data-test-id="feedback-button"
+-            data-posthog-feedback-trigger="true"
+             size="medium"
++            onClick={openFromSidebar}
+           />
+         </Tooltip.Trigger>
+         <Tooltip.Content side="top">
+@@ -112,11 +114,9 @@ export const FeedbackButton = ({ variant = "button" }: { variant?: "button" | "r
+           <FormattedMessage {...feedbackMessage} />
+         </Tooltip.Content>
+       </Tooltip>
+-      {isAvailable && (
+-        <Box position="absolute" __top="-4px" __right="-4px" __zIndex="1">
+-          <Ripple model={rippleGlobalFeedback} />
+-        </Box>
+-      )}
++      <Box position="absolute" __top="-4px" __right="-4px" __zIndex="1">
++        <Ripple model={rippleGlobalFeedback} />
++      </Box>
+     </Box>
+   );
+ };
+
+diff --git a/src/components/Sidebar/user/FeedbackSurveyDialog.stories.tsx b/src/components/Sidebar/user/FeedbackSurveyDialog.stories.tsx
+new file mode 100644
+index 00000000..57ff1199
+--- /dev/null
++++ b/src/components/Sidebar/user/FeedbackSurveyDialog.stories.tsx
+@@ -0,0 +1,31 @@
++import type { Meta, StoryObj } from "@storybook/react-vite";
++import { fn } from "storybook/test";
++
++import { FeedbackSurveyDialogView } from "./FeedbackSurveyDialog";
++
++const meta: Meta<typeof FeedbackSurveyDialogView> = {
++  title: "Sidebar/FeedbackSurveyDialog",
++  component: FeedbackSurveyDialogView,
++  args: {
++    open: true,
++    question: "What could we improve in Saleor Dashboard?",
++    description: "Tell us about something confusing, difficult, or missing.",
++    response: "",
++    onResponseChange: fn(),
++    onSend: fn(),
++    onDismiss: fn(),
++  },
++};
++
++export default meta;
++type Story = StoryObj<typeof FeedbackSurveyDialogView>;
++
++export const Empty: Story = {};
++
++export const WithResponse: Story = {
++  args: { response: "Searching for orders by customer email is slow." },
++};
++
++export const WithoutDescription: Story = {
++  args: { description: undefined },
++};
+
+diff --git a/src/components/Sidebar/user/FeedbackSurveyDialog.tsx b/src/components/Sidebar/user/FeedbackSurveyDialog.tsx
+new file mode 100644
+index 00000000..b5a9cf60
+--- /dev/null
++++ b/src/components/Sidebar/user/FeedbackSurveyDialog.tsx
+@@ -0,0 +1,121 @@
++import BackButton from "@dashboard/components/BackButton";
++import { DashboardModal } from "@dashboard/components/Modal";
++import { useNotifier } from "@dashboard/hooks/useNotifier/useNotifier";
++import { buttonMessages } from "@dashboard/intl";
++import { Button, Textarea } from "@saleor/macaw-ui-next";
++import { usePostHog } from "posthog-js/react";
++import { useState } from "react";
++import { defineMessages, FormattedMessage, useIntl } from "react-intl";
++
++import { getFeedbackResponse, surveyDismissedEvent, surveySentEvent } from "./feedbackSurveyEvents";
++import { useFeedbackSurveyDialog } from "./useFeedbackSurvey";
++
++const messages = defineMessages({
++  sent: {
++    id: "7RGhGL",
++    defaultMessage: "Feedback sent",
++    description: "notification after sending the feedback survey",
++  },
++});
++
++interface FeedbackSurveyDialogViewProps {
++  open: boolean;
++  question: string;
++  description?: string;
++  response: string;
++  onResponseChange: (response: string) => void;
++  onSend: () => void;
++  onDismiss: () => void;
++}
++
++export const FeedbackSurveyDialogView = ({
++  open,
++  question,
++  description,
++  response,
++  onResponseChange,
++  onSend,
++  onDismiss,
++}: FeedbackSurveyDialogViewProps): JSX.Element => {
++  const canSend = getFeedbackResponse(response) !== undefined;
++
++  return (
++    <DashboardModal open={open} onChange={isOpen => !isOpen && onDismiss()}>
++      <DashboardModal.Content size="sm">
++        {description ? (
++          <DashboardModal.Header subtitle={description}>{question}</DashboardModal.Header>
++        ) : (
++          <DashboardModal.Header>{question}</DashboardModal.Header>
++        )}
++        <DashboardModal.Body>
++          <DashboardModal.Inset>
++            <Textarea
++              aria-label={question}
++              data-test-id="feedback-survey-response"
++              rows={5}
++              value={response}
++              onChange={event => onResponseChange(event.target.value)}
++              autoFocus
++            />
++          </DashboardModal.Inset>
++        </DashboardModal.Body>
++        <DashboardModal.Actions>
++          <BackButton onClick={onDismiss}>
++            <FormattedMessage {...buttonMessages.cancel} />
++          </BackButton>
++          <Button disabled={!canSend} onClick={onSend} data-test-id="feedback-survey-send">
++            <FormattedMessage {...buttonMessages.send} />
++          </Button>
++        </DashboardModal.Actions>
++      </DashboardModal.Content>
++    </DashboardModal>
++  );
++};
++
++/** The feedback survey from PostHog, drawn as a Dashboard dialog. */
++export const FeedbackSurveyDialog = (): JSX.Element | null => {
++  const { survey, openedFrom, close } = useFeedbackSurveyDialog();
++  const posthog = usePostHog();
++  const notify = useNotifier();
++  const intl = useIntl();
++  const [response, setResponse] = useState("");
++
++  if (!survey) return null;
++
++  const [question] = survey.questions;
++
++  const handleSend = (): void => {
++    const answer = getFeedbackResponse(response);
++
++    if (!openedFrom || !answer) return;
++
++    const { name, properties } = surveySentEvent(survey, openedFrom, answer);
++
++    posthog.capture(name, properties);
++    setResponse("");
++    close();
++    notify({ status: "success", title: intl.formatMessage(messages.sent) });
++  };
++
++  const handleDismiss = (): void => {
++    if (!openedFrom) return;
++
++    const { name, properties } = surveyDismissedEvent(survey, openedFrom);
++
++    posthog.capture(name, properties);
++    setResponse("");
++    close();
++  };
++
++  return (
++    <FeedbackSurveyDialogView
++      open={openedFrom !== null}
++      question={question.question}
++      description={question.description ?? undefined}
++      response={response}
++      onResponseChange={setResponse}
++      onSend={handleSend}
++      onDismiss={handleDismiss}
++    />
++  );
++};
+
+diff --git a/src/components/Sidebar/user/feedbackSurvey.fixture.ts b/src/components/Sidebar/user/feedbackSurvey.fixture.ts
+new file mode 100644
+index 00000000..c31ab98e
+--- /dev/null
++++ b/src/components/Sidebar/user/feedbackSurvey.fixture.ts
+@@ -0,0 +1,27 @@
++import { type Survey, SurveyQuestionType, SurveyType } from "posthog-js";
++
++export const feedbackSurvey: Survey = {
++  id: "feedback-survey",
++  name: "Dashboard feedback",
++  description: "",
++  type: SurveyType.API,
++  questions: [
++    {
++      id: "feedback-question",
++      type: SurveyQuestionType.Open,
++      optional: true,
++      question: "What could we improve in Saleor Dashboard?",
++      description: "Tell us about something confusing, difficult, or missing.",
++    },
++  ],
++  appearance: null,
++  conditions: null,
++  start_date: "2026-09-01",
++  end_date: null,
++  feature_flag_keys: null,
++  linked_flag_key: null,
++  targeting_flag_key: null,
++  internal_targeting_flag_key: null,
++  current_iteration: null,
++  current_iteration_start_date: null,
++};
+
+diff --git a/src/components/Sidebar/user/feedbackSurveyEvents.ts b/src/components/Sidebar/user/feedbackSurveyEvents.ts
+new file mode 100644
+index 00000000..86c38bb7
+--- /dev/null
++++ b/src/components/Sidebar/user/feedbackSurveyEvents.ts
+@@ -0,0 +1,72 @@
++import { type Properties, type Survey, SurveyEventName, SurveyEventProperties } from "posthog-js";
++
++/** Where the survey was opened from, sent as `feedback_source` with every survey event. */
++export type FeedbackSource = "sidebar" | "command_menu";
++
++// The same events and properties PostHog's own survey popup sends, so responses show up in the
++// survey's results. See `sendSurveyEvent` in posthog-js.
++
++interface SurveyEvent {
++  name: SurveyEventName;
++  properties: Properties;
++}
++
++const surveyProperties = (survey: Survey, source: FeedbackSource): Properties => ({
++  [SurveyEventProperties.SURVEY_NAME]: survey.name,
++  [SurveyEventProperties.SURVEY_ID]: survey.id,
++  [SurveyEventProperties.SURVEY_ITERATION]: survey.current_iteration,
++  [SurveyEventProperties.SURVEY_ITERATION_START_DATE]: survey.current_iteration_start_date,
++  feedback_source: source,
++});
++
++/** The person property PostHog uses to remember that someone answered or dismissed a survey. */
++const interactionProperty = (survey: Survey, action: "responded" | "dismissed"): string =>
++  survey.current_iteration
++    ? `$survey_${action}/${survey.id}/${survey.current_iteration}`
++    : `$survey_${action}/${survey.id}`;
++
++// Whitespace and invisible formatting characters such as zero-width spaces.
++const blankEdges = /^[\s\p{Cf}]+|[\s\p{Cf}]+$/gu;
++
++/**
++ * The answer worth sending, or `undefined` when nothing visible was typed. Only the edges are
++ * trimmed: invisible characters inside the text, such as the joiners in some emoji, are kept.
++ */
++export const getFeedbackResponse = (text: string): string | undefined =>
++  text.replace(blankEdges, "") || undefined;
++
++export const surveyShownEvent = (survey: Survey, source: FeedbackSource): SurveyEvent => ({
++  name: SurveyEventName.SHOWN,
++  properties: surveyProperties(survey, source),
++});
++
++export const surveySentEvent = (
++  survey: Survey,
++  source: FeedbackSource,
++  response: string,
++): SurveyEvent => {
++  const [question] = survey.questions;
++
++  return {
++    name: SurveyEventName.SENT,
++    properties: {
++      ...surveyProperties(survey, source),
++      [SurveyEventProperties.SURVEY_QUESTIONS]: [
++        { id: question.id, question: question.question, response },
++      ],
++      [`$survey_response_${question.id}`]: response,
++      [SurveyEventProperties.SURVEY_COMPLETED]: true,
++      $set: { [interactionProperty(survey, "responded")]: true },
++    },
++  };
++};
++
++/** Text typed but not sent stays in the browser. */
++export const surveyDismissedEvent = (survey: Survey, source: FeedbackSource): SurveyEvent => ({
++  name: SurveyEventName.DISMISSED,
++  properties: {
++    ...surveyProperties(survey, source),
++    [SurveyEventProperties.SURVEY_PARTIALLY_COMPLETED]: false,
++    $set: { [interactionProperty(survey, "dismissed")]: true },
++  },
++});
+
+diff --git a/src/components/Sidebar/user/useFeedbackSurvey.ts b/src/components/Sidebar/user/useFeedbackSurvey.ts
+index a9370fdf..97c8d54e 100644
+--- a/src/components/Sidebar/user/useFeedbackSurvey.ts
++++ b/src/components/Sidebar/user/useFeedbackSurvey.ts
+@@ -1,71 +1,65 @@
+-import { isProductAnalyticsEnabled } from "@dashboard/components/ProductAnalytics/config";
+ import {
+-  DisplaySurveyType,
+-  type PostHog,
+-  SurveyPosition,
+-  SurveyType,
+-  SurveyWidgetType,
+-} from "posthog-js";
++  getFeedbackSurveyId,
++  isProductAnalyticsEnabled,
++} from "@dashboard/components/ProductAnalytics/config";
++import { atom, type PrimitiveAtom, useAtom, useSetAtom } from "jotai";
++import { type PostHog, type Survey, SurveyQuestionType, SurveyType } from "posthog-js";
+ import { usePostHog } from "posthog-js/react";
+ import { useCallback, useEffect, useState } from "react";
+ 
+-const feedbackSelector = '[data-posthog-feedback-trigger="true"]';
++import { type FeedbackSource, surveyShownEvent } from "./feedbackSurveyEvents";
+ 
+-/** Where the survey was opened from, sent as `feedback_source` with the response. */
+-type FeedbackSource = "command_menu";
++const openedFromAtom: PrimitiveAtom<FeedbackSource | null> = atom(null as FeedbackSource | null);
+ 
+-interface FeedbackSurvey {
+-  isAvailable: boolean;
+-  /** Opens the feedback survey in the middle of the screen, away from the sidebar button. */
+-  openSurvey: (options: { source: FeedbackSource }) => void;
+-}
++/**
++ * The Dashboard draws the survey itself, so it only takes a PostHog "API" survey with one
++ * free-text question.
++ */
++const isSupportedFeedbackSurvey = (survey: Survey, surveyId: string): boolean =>
++  survey.id === surveyId &&
++  survey.type === SurveyType.API &&
++  survey.questions.length === 1 &&
++  survey.questions[0].type === SurveyQuestionType.Open;
+ 
+-export const useFeedbackSurvey = (): FeedbackSurvey => {
++/** The feedback survey, once PostHog has loaded it and it targets the current user. */
++const useLoadedFeedbackSurvey = (): Survey | undefined => {
+   const posthog = usePostHog();
+-  const [availability, setAvailability] = useState<{
+-    client: PostHog;
+-    surveyId: string | undefined;
+-  }>();
+-  const isDev = process.env.NODE_ENV === "development";
++  const [loaded, setLoaded] = useState<{ client: PostHog; survey: Survey | undefined }>();
+   const enabled = isProductAnalyticsEnabled();
++  const surveyId = getFeedbackSurveyId();
+ 
+   useEffect(
+     function subscribeToFeedbackSurvey() {
+-      if (!enabled || !posthog) {
++      if (!enabled || !posthog || !surveyId) {
+         return;
+       }
+ 
+       let active = true;
+-      let rendererLoaded = false;
+-      const updateAvailability = (): void => {
+-        if (!rendererLoaded) return;
++      let surveysLoaded = false;
++      const updateSurvey = (): void => {
++        if (!surveysLoaded) return;
+ 
+         posthog.getActiveMatchingSurveys(surveys => {
+           if (!active) return;
+ 
+-          setAvailability({
++          setLoaded({
+             client: posthog,
+-            surveyId: surveys.find(
+-              survey =>
+-                survey.type === SurveyType.Widget &&
+-                survey.appearance?.widgetType === SurveyWidgetType.Selector &&
+-                survey.appearance.widgetSelector === feedbackSelector,
+-            )?.id,
++            survey: surveys.find(survey => isSupportedFeedbackSurvey(survey, surveyId)),
+           });
+         });
+       };
+       const unsubscribeSurveys = posthog.onSurveysLoaded((_surveys, context) => {
+-        rendererLoaded = context?.isLoaded === true && !context.error;
++        surveysLoaded = context?.isLoaded === true && !context.error;
+ 
+-        if (!rendererLoaded) {
+-          if (active) setAvailability({ client: posthog, surveyId: undefined });
++        if (!surveysLoaded) {
++          if (active) setLoaded({ client: posthog, survey: undefined });
+ 
+           return;
+         }
+ 
+-        updateAvailability();
++        updateSurvey();
+       });
+-      const unsubscribeFlags = posthog.onFeatureFlags(updateAvailability);
++      const unsubscribeFlags = posthog.onFeatureFlags(updateSurvey);
+ 
+       return () => {
+         active = false;
+@@ -73,29 +67,54 @@ export const useFeedbackSurvey = (): FeedbackSurvey => {
+         unsubscribeFlags();
+       };
+     },
+-    [enabled, posthog],
++    [enabled, posthog, surveyId],
+   );
+ 
+-  const surveyId = enabled && availability?.client === posthog ? availability.surveyId : undefined;
++  return enabled && loaded?.client === posthog ? loaded.survey : undefined;
++};
++
++interface FeedbackSurvey {
++  /** Whether to show feedback entry points. Always true in development, even without a survey. */
++  isAvailable: boolean;
++  /** Opens the feedback dialog. Does nothing while the survey isn't loaded. */
++  openSurvey: (options: { source: FeedbackSource }) => void;
++}
++
++export const useFeedbackSurvey = (): FeedbackSurvey => {
++  const posthog = usePostHog();
++  const survey = useLoadedFeedbackSurvey();
++  const setOpenedFrom = useSetAtom(openedFromAtom);
++  const isDev = process.env.NODE_ENV === "development";
+ 
+   const openSurvey = useCallback(
+     ({ source }: { source: FeedbackSource }) => {
+-      if (!posthog || !surveyId) return;
+-
+-      posthog.displaySurvey(surveyId, {
+-        displayType: DisplaySurveyType.Popover,
+-        // The sidebar button can be anywhere or nowhere on screen, so open where the caller was.
+-        position: SurveyPosition.MiddleCenter,
+-        ignoreConditions: true,
+-        ignoreDelay: true,
+-        properties: { feedback_source: source },
+-      });
++      if (!survey) return;
++
++      const { name, properties } = surveyShownEvent(survey, sour

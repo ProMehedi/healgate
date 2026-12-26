@@ -1,0 +1,34 @@
+{
+  "id": "sanity-io__sanity--89aa947a",
+  "repo": "sanity-io/sanity",
+  "license": "MIT",
+  "sha": "89aa947a2736c3ef4a544615a1d3ce66376969e7",
+  "url": "https://github.com/sanity-io/sanity/commit/89aa947a2736c3ef4a544615a1d3ce66376969e7",
+  "subject": "refactor(test-studio): migrate singleton examples to first-class singletons API (#14442)",
+  "split": "held-out",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "testid-dynamic-id",
+  "specPath": "e2e/tests/navbar/createNewDocumentNav.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".ts"
+  ],
+  "specBefore": "1: import {expect} from '@playwright/test'\n2: \n3: import {test} from '../../studio-test'\n4: \n5: test('create new document from menu button', async ({page, baseURL}) => {\n6:   await page.goto(baseURL ?? '/content')\n7:   await expect(page.getByTestId('new-document-button')).toBeVisible()\n8:   await expect(page.getByTestId('new-document-button')).toBeEnabled()\n9:   await page.getByTestId('new-document-button').click()\n10:   await page.getByTestId('new-document-button-search-input').fill('Author')\n11:   const authorLink = page.getByTestId('create-new-author')\n12: \n13:   await expect(authorLink).toBeVisible()\n14: \n15:   // Forcing due to aria-hidden=true\n16:   // https://github.com/sanity-io/sanity/blob/6d5b4e88c4cb0fbd41fcebbaebabd88e9fac16b5/packages/sanity/src/core/components/commandList/CommandList.tsx#L596\n17:   await page.getByTestId('create-new-author').click({force: true})\n18: \n19:   await expect(page.getByTestId('document-pane')).toBeVisible()\n20: \n21:   expect(page.url()).toMatch(/(chromium|firefox)\\/content\\/author;[0-9a-fA-F-]/)\n22: })\n23: ",
+  "specChange": {
+    "file": "e2e/tests/navbar/createNewDocumentNav.spec.ts",
+    "removedLine": "const authorLink = page.getByTestId('create-new-author')",
+    "addedLine": "const authorLink = page.getByTestId('create-new-author-non-singleton')",
+    "removedLineNo": 11,
+    "addedLineNo": 11,
+    "kind": "locator",
+    "oldLiterals": [
+      "create-new-author"
+    ],
+    "newLiterals": [
+      "create-new-author-non-singleton"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/sanity-io__sanity--89aa947a.patch",
+  "expectedPatch": null,
+  "notes": "getByTestId('create-new-author') -> 'create-new-author-non-singleton' generated dynamically from template IDs."
+}

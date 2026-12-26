@@ -10,7 +10,7 @@
 | :-- | :-- | :-- |
 | Traces yield network bodies, console, `pageerror`, and snapshots on the version floor? | **Yes — on both `1.57.0` (`v8`) and `1.66.1` (`v10`).** | **Keep opt-in fixture deferred.** `trace: 'retain-on-failure'` + `error-context.md` is sufficient. |
 | Parser version-variant complexity | Only **3 format versions (`v8`, `v9`, `v10`)** across ~13 months; diffs are tiny and explicitly documented in Playwright's own `TraceModernizer`. | **Support floor: Playwright `>= 1.57.0` (trace format `v8–v10`).** Earlier versions (`1.4x–1.56`) are untested and out of v1 scope unless community demand justifies adding `v6`/`v7` adapters. |
-| In-scope drift share (Step 0.3) | *Pending* | To be recorded after Step 0.3 corpus mining. |
+| In-scope drift share (Step 0.3) | **`5/47 = 10.6%`** relaxed (`95% CI: 4.6%–22.6%`); **`3/47 = 6.4%`** strict (`95% CI: 2.2%–17.2%`) — see [docs/corpus-findings.md](./corpus-findings.md). | **Triage is the headline product.** Auto-fix stays narrow & secondary; prioritize role changes (`14.9%`) and value assertions (`14.9%`) in v1.1. |
 
 > **Important note on outdated docs:** Playwright's own `trace_system_guide.md` still documents trace format **`v8`** as "latest". Actual Playwright `1.66.1` emits **`v10`**. Relying on that doc without this spike would have broken network body loading completely.
 

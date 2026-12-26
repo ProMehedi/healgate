@@ -1,0 +1,457 @@
+diff --git a/packages/sanity/src/_exports/index.ts b/packages/sanity/src/_exports/index.ts
+index fbd4c35e..62cd1145 100644
+--- a/packages/sanity/src/_exports/index.ts
++++ b/packages/sanity/src/_exports/index.ts
+@@ -396,7 +396,6 @@ export {
+   DocumentGroupInventory,
+   type DocumentGroupInventoryProps,
+ } from '../core/documentGroupInventory/components/DocumentGroupInventory'
+-export {DocumentGroupInventoryAction} from '../core/documentGroupInventory/components/DocumentGroupInventoryAction'
+ export {useDocumentVersionTitle} from '../core/hooks/useDocumentVersionTitle'
+ export {
+   type DocumentGroupInventoryComponents,
+
+diff --git a/packages/sanity/src/core/documentGroupInventory/components/DocumentGroupInventory.tsx b/packages/sanity/src/core/documentGroupInventory/components/DocumentGroupInventory.tsx
+index e516d116..2d008f8b 100644
+--- a/packages/sanity/src/core/documentGroupInventory/components/DocumentGroupInventory.tsx
++++ b/packages/sanity/src/core/documentGroupInventory/components/DocumentGroupInventory.tsx
+@@ -1,7 +1,5 @@
+-import CloseIcon from '@sanity/icons/Close'
+ import {FeedbackIcon} from '@sanity/icons/Feedback'
+ import {TrashIcon} from '@sanity/icons/Trash'
+-import {PortalProvider} from '@sanity/ui'
+ import {useActorRef, useSelector} from '@xstate/react'
+ import {
+   type ChangeEvent,
+@@ -112,10 +110,6 @@ export interface DocumentGroupInventoryManageProps extends DocumentGroupInventor
+    * Observable describing the documents that refer to the inventory document.
+    */
+   referringDocuments$: Observable<ReferringDocuments>
+-  /**
+-   * Request the parent to close the document group inventory.
+-   */
+-  requestClose?: () => void
+   /**
+    * Pane-coupled presentational components injected by the consumer.
+    */
+@@ -151,7 +145,6 @@ export const DocumentGroupInventory: ComponentType<DocumentGroupInventoryProps>
+   const portalElementName = props.mode === 'readOnly' ? undefined : props.portalElementName
+   const perspectiveList = props.mode === 'readOnly' ? undefined : props.perspectiveList
+   const referringDocuments$ = props.mode === 'readOnly' ? undefined : props.referringDocuments$
+-  const requestClose = props.mode === 'readOnly' ? undefined : props.requestClose
+   const components = props.mode === 'readOnly' ? undefined : props.components
+ 
+   const {beta} = useWorkspace()
+@@ -166,7 +159,6 @@ export const DocumentGroupInventory: ComponentType<DocumentGroupInventoryProps>
+   const {state$: variants} = useVariantsStore()
+   const [containerElement, setContainerElement] = useState<HTMLDivElement | null>(null)
+   const filterStringEvent = useMemo(() => new Subject<ChangeEvent<HTMLInputElement>>(), [])
+-  const [menuPortalElement, setMenuPortalElement] = useState<HTMLDivElement | null>(null)
+   const {feedbackDialogOpened} = useFeedbackTelemetry()
+   const setVariant = useSetVariant()
+   const {createVariantDocument} = useVariantDocumentOperations()
+@@ -413,13 +405,6 @@ export const DocumentGroupInventory: ComponentType<DocumentGroupInventoryProps>
+                     >
+                       <Icon icon={FeedbackIcon} size={1} />
+                     </TextButton>
+-                    <TextButton
+-                      onClick={requestClose}
+-                      title={t('document-group-inventory.action.cancel')}
+-                      aria-label={t('document-group-inventory.action.cancel')}
+-                    >
+-                      <Icon icon={CloseIcon} size={1} />
+-                    </TextButton>
+                   </Flex>
+                 )}
+                 <DocumentGroupFilter
+@@ -436,7 +421,6 @@ export const DocumentGroupInventory: ComponentType<DocumentGroupInventoryProps>
+                   selectedId={selectedId}
+                   documentType={documentType}
+                   readOnly={readOnly}
+-                  menuPortalElement={menuPortalElement}
+                   perspectiveList={perspectiveList}
+                   onSelect={onSelect}
+                 />
+@@ -444,12 +428,6 @@ export const DocumentGroupInventory: ComponentType<DocumentGroupInventoryProps>
+             </Body>
+             {!readOnly && (
+               <Footer>
+-                <Button
+-                  text={t('document-group-inventory.action.cancel')}
+-                  size="large"
+-                  mode="bleed"
+-                  onClick={requestClose}
+-                />
+                 {canCreateVariant && (
+                   <Button
+                     text={t('document-group.create-variant')}
+@@ -473,7 +451,6 @@ export const DocumentGroupInventory: ComponentType<DocumentGroupInventoryProps>
+           </>
+         )}
+       </Container>
+-      <div ref={setMenuPortalElement} />
+       {isDeletionActive &&
+         typeof portalElementName !== 'undefined' &&
+         typeof components !== 'undefined' && (
+@@ -506,19 +483,9 @@ const Select: ComponentType<{
+   documentType: string
+   onSelect: (document: VersionInfoDocumentStub) => void
+   readOnly: boolean
+-  menuPortalElement: HTMLElement | null
+   /** Absent in read-only mode, where the version context menu is not rendered. */
+   perspectiveList: DocumentGroupInventoryPerspectiveList | undefined
+-}> = ({
+-  machine,
+-  inventoryRef,
+-  selectedId,
+-  documentType,
+-  onSelect,
+-  readOnly,
+-  menuPortalElement,
+-  perspectiveList,
+-}) => {
++}> = ({machine, inventoryRef, selectedId, documentType, onSelect, readOnly, perspectiveList}) => {
+   const sets = useSelector(inventoryRef, ({context}) => context.sets)
+ 
+   const hasFilterString = useSelector(
+@@ -578,7 +545,6 @@ const Select: ComponentType<{
+                   documentType={documentType}
+                   onSelect={onSelect}
+                   isSelected={selectedId === variant.id}
+-                  menuPortalElement={menuPortalElement}
+                   perspectiveList={perspectiveList}
+                 />
+               ),
+@@ -618,22 +584,12 @@ const ManagedVariantRow: ComponentType<{
+   documentType: string
+   onSelect: (document: VersionInfoDocumentStub) => void
+   isSelected: boolean
+-  menuPortalElement: HTMLElement | null
+   /**
+    * Always supplied by manage mode, where this row is rendered. Optional only
+    * so the caller can pick the row by mode rather than by prop presence.
+    */
+   perspectiveList: DocumentGroupInventoryPerspectiveList | undefined
+-}> = ({
+-  variant,
+-  machine,
+-  inventoryRef,
+-  documentType,
+-  onSelect,
+-  isSelected,
+-  menuPortalElement,
+-  perspectiveList,
+-}) => {
++}> = ({variant, machine, inventoryRef, documentType, onSelect, isSelected, perspectiveList}) => {
+   const releasesToolAvailable = useReleasesToolAvailable()
+   const {loading: releasesLoading} = useActiveReleases()
+   // Derived from `_system` rather than the id, because `_system` is authoritative: it
+@@ -710,29 +666,26 @@ const ManagedVariantRow: ComponentType<{
+           />
+         }
+       />
+-      <PortalProvider element={menuPortalElement}>
+-        <VersionContextMenuPopover
+-          contextMenu={contextMenu}
+-          popoverRef={popoverRef}
+-          referenceElement={referenceElement}
+-          documentGroupId={documentGroupId}
+-          documentType={documentType}
+-          bundleId={bundleId}
+-          releases={pendingReleases}
+-          releasesLoading={releasesLoading}
+-          versionId={versionId}
+-          onDiscard={openDiscardDialog}
+-          onCreateRelease={openCreateReleaseDialog}
+-          onCopyToDrafts={handleCopyToDrafts}
+-          onCreateVersion={handleAddVersion}
+-          disabled={isLocked}
+-          release={release}
+-          isScheduledDraft={isScheduledDraft}
+-          scheduledDraftMenuActions={scheduledDraftMenuActions}
+-          portal={Boolean(menuPortalElement)}
+-          isDiscardable={false}
+-        />
+-      </PortalProvider>
++      <VersionContextMenuPopover
++        contextMenu={contextMenu}
++        popoverRef={popoverRef}
++        referenceElement={referenceElement}
++        documentGroupId={documentGroupId}
++        documentType={documentType}
++        bundleId={bundleId}
++        releases={pendingReleases}
++        releasesLoading={releasesLoading}
++        versionId={versionId}
++        onDiscard={openDiscardDialog}
++        onCreateRelease={openCreateReleaseDialog}
++        onCopyToDrafts={handleCopyToDrafts}
++        onCreateVersion={handleAddVersion}
++        disabled={isLocked}
++        release={release}
++        isScheduledDraft={isScheduledDraft}
++        scheduledDraftMenuActions={scheduledDraftMenuActions}
++        isDiscardable={false}
++      />
+       <VersionContextMenuDialogs
+         dialogState={dialogState}
+         onClose={closeDialog}
+
+diff --git a/packages/sanity/src/core/documentGroupInventory/components/DocumentGroupInventoryAction.tsx b/packages/sanity/src/core/documentGroupInventory/components/DocumentGroupInventoryAction.tsx
+deleted file mode 100644
+index 394d0455..00000000
+--- a/packages/sanity/src/core/documentGroupInventory/components/DocumentGroupInventoryAction.tsx
++++ /dev/null
+@@ -1,88 +0,0 @@
+-import {LayerProvider, useClickOutsideEvent} from '@sanity/ui'
+-import {type ComponentType, type PropsWithChildren, useMemo, useRef} from 'react'
+-import {useObservable} from 'react-rx'
+-import {map} from 'rxjs'
+-import {styled} from 'styled-components'
+-
+-import {Button as BaseButton} from '../../../ui-components/button/Button'
+-import {Popover} from '../../../ui-components/popover/Popover'
+-import {RhombusIcon} from '../../components/temporary-icons/Rhombus'
+-import {useTranslation} from '../../i18n/hooks/useTranslation'
+-import {useDocumentVersionsObservable} from '../../releases/hooks/useDocumentVersions'
+-
+-export const DocumentGroupInventoryAction: ComponentType<
+-  PropsWithChildren<{
+-    documentId: string
+-    portalElementName: string
+-    isDocumentGroupInventoryActive: boolean
+-    setIsDocumentGroupInventoryActive: (active: boolean) => void
+-  }>
+-> = ({
+-  children,
+-  documentId,
+-  portalElementName,
+-  isDocumentGroupInventoryActive,
+-  setIsDocumentGroupInventoryActive,
+-}) => {
+-  const {t} = useTranslation()
+-  const buttonElement = useRef<HTMLButtonElement | null>(null)
+-  const popoverElement = useRef<HTMLDivElement | null>(null)
+-
+-  const versionState = useDocumentVersionsObservable({documentId})
+-
+-  const isAvailable = useObservable(
+-    useMemo(
+-      () => versionState.pipe(map(({loading, versions}) => !loading && versions.length !== 0)),
+-      [versionState],
+-    ),
+-    false,
+-  )
+-
+-  useClickOutsideEvent(
+-    (event) => {
+-      const dialogs = document.querySelectorAll<HTMLElement>('[data-ui="DialogCard"]')
+-
+-      for (const dialog of Array.from(dialogs)) {
+-        if (event.target && dialog.contains(event.target as Node)) {
+-          return
+-        }
+-      }
+-
+-      setIsDocumentGroupInventoryActive(false)
+-    },
+-    () => [buttonElement.current, popoverElement.current],
+-  )
+-
+-  if (!isAvailable) {
+-    return null
+-  }
+-
+-  return (
+-    <LayerProvider>
+-      <Popover
+-        ref={popoverElement}
+-        content={children}
+-        placement="top-end"
+-        padding={0}
+-        open={isDocumentGroupInventoryActive}
+-        portal={portalElementName}
+-      >
+-        <Button
+-          ref={buttonElement}
+-          data-testid="action-document-group-inventory"
+-          text={t('document-group-inventory.action.manage-versions')}
+-          tone="neutral"
+-          onClick={() => setIsDocumentGroupInventoryActive(!isDocumentGroupInventoryActive)}
+-          icon={RhombusIcon}
+-          mode="ghost"
+-        />
+-      </Popover>
+-    </LayerProvider>
+-  )
+-}
+-
+-const Button = styled(BaseButton)`
+-  max-inline-size: 40ch;
+-  overflow: hidden;
+-  text-overflow: ellipsis;
+-`
+
+diff --git a/packages/sanity/src/core/i18n/bundles/studio.ts b/packages/sanity/src/core/i18n/bundles/studio.ts
+index c49e7ef9..61714a63 100644
+--- a/packages/sanity/src/core/i18n/bundles/studio.ts
++++ b/packages/sanity/src/core/i18n/bundles/studio.ts
+@@ -563,8 +563,6 @@ export const studioLocaleStrings = defineLocalesResources('studio', {
+ 
+   /** --- Document inventory --- */
+ 
+-  /** The label shown when dismissing the document group inventory */
+-  'document-group-inventory.action.cancel': 'Cancel',
+   /** The label for the button that opens the document group inventory */
+   'document-group-inventory.action.manage-versions': 'Manage versions',
+   /** The label used in the feedback dialog asking how easy the document group inventory is to use */
+
+diff --git a/packages/sanity/src/structure/panes/document/DocumentPaneContext.ts b/packages/sanity/src/structure/panes/document/DocumentPaneContext.ts
+index a798fdc4..15f2a62c 100644
+--- a/packages/sanity/src/structure/panes/document/DocumentPaneContext.ts
++++ b/packages/sanity/src/structure/panes/document/DocumentPaneContext.ts
+@@ -91,8 +91,6 @@ export interface DocumentPaneContextValue extends Pick<NodeChronologyProps, 'has
+    * The single source in-pane consumers should read instead of resolving the target themselves.
+    */
+   targetDocumentState: TargetDocumentState
+-  isDocumentGroupInventoryActive: boolean
+-  setIsDocumentGroupInventoryActive: (active: boolean) => void
+   timelineError: Error | null
+   /**
+    * @deprecated Use the events API instead. The legacy document timeline will be removed in the next major version.
+
+diff --git a/packages/sanity/src/structure/panes/document/DocumentPaneProvider.tsx b/packages/sanity/src/structure/panes/document/DocumentPaneProvider.tsx
+index a3b21d14..7bc3f1e8 100644
+--- a/packages/sanity/src/structure/panes/document/DocumentPaneProvider.tsx
++++ b/packages/sanity/src/structure/panes/document/DocumentPaneProvider.tsx
+@@ -200,7 +200,6 @@ export function DocumentPaneProvider(props: DocumentPaneProviderProps) {
+   } = useDocumentPaneInspector({documentId, documentType, params, setParams: setPaneParams})
+ 
+   const [isDeleting, setIsDeleting] = useState(false)
+-  const [isDocumentGroupInventoryActive, setIsDocumentGroupInventoryActive] = useState(false)
+   const {lastRevisionDocument} = useDeletedDocumentLastRevision()
+ 
+   /**
+@@ -603,8 +602,6 @@ export function DocumentPaneProvider(props: DocumentPaneProviderProps) {
+         setIsDeleting,
+         targetDocumentState,
+         isDeleting,
+-        isDocumentGroupInventoryActive,
+-        setIsDocumentGroupInventoryActive,
+         isDeleted,
+         timelineError,
+         // oxlint-disable-next-line no-deprecated -- part of the deprecated legacy document timeline
+@@ -673,7 +670,6 @@ export function DocumentPaneProvider(props: DocumentPaneProviderProps) {
+       setTimelineRange,
+       targetDocumentState,
+       isDeleting,
+-      isDocumentGroupInventoryActive,
+       isDeleted,
+       timelineError,
+       timelineStore,
+
+diff --git a/packages/sanity/src/structure/panes/document/constants.ts b/packages/sanity/src/structure/panes/document/constants.ts
+index 90158cd8..305fdaed 100644
+--- a/packages/sanity/src/structure/panes/document/constants.ts
++++ b/packages/sanity/src/structure/panes/document/constants.ts
+@@ -17,6 +17,7 @@ export const DEFAULT_MENU_ITEM_GROUPS: PaneMenuItemGroup[] = [{id: 'inspectors'}
+ export const HISTORY_INSPECTOR_NAME = 'sanity/structure/history'
+ export const VALIDATION_INSPECTOR_NAME = 'sanity/structure/validation'
+ export const INCOMING_REFERENCES_INSPECTOR_NAME = 'sanity/structure/incoming-references'
++export const DOCUMENT_GROUP_INSPECTOR_NAME = 'sanity/structure/document-group'
+ 
+ // timeline
+ export const TIMELINE_LIST_WRAPPER_ID = 'timeline-list-wrapper'
+
+diff --git a/packages/sanity/src/structure/panes/document/documentPanel/DocumentPanel.tsx b/packages/sanity/src/structure/panes/document/documentPanel/DocumentPanel.tsx
+index 68d984ef..50ca7711 100644
+--- a/packages/sanity/src/structure/panes/document/documentPanel/DocumentPanel.tsx
++++ b/packages/sanity/src/structure/panes/document/documentPanel/DocumentPanel.tsx
+@@ -30,6 +30,7 @@ import {PaneContent} from '../../../components/pane/PaneContent'
+ import {usePane} from '../../../components/pane/usePane'
+ import {usePaneLayout} from '../../../components/pane/usePaneLayout'
+ import {usePaneRouter} from '../../../components/paneRouter/usePaneRouter'
++import {DOCUMENT_PANEL_PORTAL_ELEMENT} from '../../../constants'
+ import {hasObsoleteDraft} from '../../../hasObsoleteDraft'
+ import {mustChooseNewDocumentDestination} from '../../../mustChooseNewDocumentDestination'
+ import {useStructureTool} from '../../../useStructureTool'
+@@ -404,6 +405,12 @@ export const DocumentPanel = function DocumentPanel(props: DocumentPanelProps) {
+     () => ({documentScrollElement: documentScrollElement}),
+     [documentScrollElement],
+   )
++
++  const inspectorPortalElements = {
++    ...parentPortal.elements,
++    [DOCUMENT_PANEL_PORTAL_ELEMENT]: showFormView ? portalElement : parentPortal.element,
++  }
++
+   return (
+     <PaneContent>
+       <Flex height="100%">
+@@ -455,11 +462,16 @@ export const DocumentPanel = function DocumentPanel(props: DocumentPanelProps) {
+         </div>
+         {showInspector && (
+           <BoundaryElementProvider element={rootElement}>
+-            <DocumentInspectorPanel
+-              documentId={documentId}
+-              documentType={schemaType.name}
+-              flex={1}
+-            />
++            <PortalProvider
++              element={parentPortal.element}
++              __unstable_elements={inspectorPortalElements}
++            >
++              <DocumentInspectorPanel
++                documentId={documentId}
++                documentType={schemaType.name}
++                flex={1}
++              />
++            </PortalProvider>
+           </BoundaryElementProvider>
+         )}
+       </Flex>
+
+diff --git a/packages/sanity/src/structure/panes/document/documentPanel/header/documentGroupInventoryHint/DocumentGroupInventoryHint.tsx b/packages/sanity/src/structure/panes/document/documentPanel/header/documentGroupInventoryHint/DocumentGroupInventoryHint.tsx
+index 3544437b..96706431 100644
+--- a/packages/sanity/src/structure/panes/document/documentPanel/header/documentGroupInventoryHint/DocumentGroupInventoryHint.tsx
++++ b/packages/sanity/src/structure/panes/document/documentPanel/header/documentGroupInventoryHint/DocumentGroupInventoryHint.tsx
+@@ -7,13 +7,14 @@ import {styled, css} from 'styled-components'
+ import {Text, Flex, Icon} from 'ui5'
+ 
+ import {structureLocaleNamespace} from '../../../../../i18n'
++import {DOCUMENT_GROUP_INSPECTOR_NAME} from '../../../constants'
+ import {useDocumentPane} from '../../../useDocumentPane'
+ import {DocumentGroupInventoryHintPressed} from '../__telemetry__/documentGroupInventoryHint.telemetry'
+ import {browserStorageAdapter, hintStatus, suppressHint} from './hintStatus'
+ 
+ export const DocumentGroupInventoryHint: ComponentType = () => {
+   const {t} = useTranslation(structureLocaleNamespace)
+-  const {setIsDocumentGroupInventoryActive} = useDocumentPane()
++  const {openInspector} = useDocumentPane()
+   const telemetry = useTelemetry()
+   const status = useObservable(
+     useMemo(() => hintStatus(browserStorageAdapter), []),
+@@ -30,7 +31,7 @@ export const DocumentGroupInventoryHint: ComponentType = () => {
+     <TextButton
+       onClick={async () => {
+         telemetry.log(DocumentGroupInventoryHintPressed)
+-        setIsDocumentGroupInventoryActive(true)
++        openInspector(DOCUMENT_GROUP_INSPECTOR_NAME)
+         await suppressHint(browserStorageAdapter)
+       }}
+     >
+
+diff --git a/packages/sanity/src/structure/panes/document/inspectors/documentGroup/DocumentGroupInspector.tsx b/packages/sanity/src/structure/panes/document/inspectors/documentGroup/DocumentGroupInspector.tsx
+new file mode 100644
+index 00000000..1119741d
+--- /dev/null
++++ b/packages/sanity/src/structure/panes/document/inspectors/documentGroup/DocumentGroupInspector.tsx
+@@ -0,0 +1,111 @@
++import {Card} from '@sanity/ui'
++import {useMemo} from 'react'
++import {
++  DEFAULT_STUDIO_CLIENT_OPTIONS,
++  DocumentGroupInventory,
++  type DocumentGroupInventoryComponents,
++  type DocumentInspectorProps,
++  getDocumentVer

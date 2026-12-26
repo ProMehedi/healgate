@@ -1,0 +1,40 @@
+{
+  "id": "mattermost__mattermost--cfff5355",
+  "repo": "mattermost/mattermost",
+  "license": "MIT",
+  "sha": "cfff53559be7961acf1ecb3a7dee0c1cbd4a1d7a",
+  "url": "https://github.com/mattermost/mattermost/commit/cfff53559be7961acf1ecb3a7dee0c1cbd4a1d7a",
+  "subject": "Sequence composer tips: plus → rich-text → burn-on-read (#40963)",
+  "split": "tuning",
+  "category": "I18N_RENAME",
+  "subCategory": "i18n-exact-rename",
+  "specPath": "e2e-tests/playwright/specs/functional/channels/wysiwyg_editor/gating.spec.ts",
+  "specFileCountInCommit": 2,
+  "changedFileKinds": [
+    ".json",
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "70:     // # Un-see the tour tip that test users are created with\n71:     await userClient.deletePreferences(user.id, [\n72:         {user_id: user.id, category: WYSIWYG_EDITOR_TOUR_TIP_CATEGORY, name: user.id, value: '1'},\n73:     ]);\n74: \n75:     // # The tip waits until the plus button tour has been seen\n76:     await userClient.savePreferences(user.id, [\n77:         {user_id: user.id, category: 'composer_plus_tour_tip', name: user.id, value: '1'},\n78:     ]);\n79: \n80:     const {channelsPage, page} = await pw.testBrowser.login(user);\n81:     await channelsPage.goto(team.name, 'off-topic');\n82:     await channelsPage.toBeVisible();\n83: \n84:     // # Open the tip from the pulsating dot on the plus button\n85:     const anchor = page.getByTestId('wysiwyg-editor-tour');\n86:     await anchor.locator('.tour-tip__pulsating-dot-ctr').click();\n87:     await expect(page.getByText('Try the rich text editor')).toBeVisible();\n88: \n89:     // # Try it out\n90:     await page.getByRole('button', {name: 'Try it out'}).click();\n91: \n92:     // * The composer is now the rich text editor and the tip is gone\n93:     await expect(page.locator('.WysiwygEditor .ProseMirror')).toHaveCount(1);\n94:     await expect(anchor).toHaveCount(0);\n95: \n96:     // * The tip is stored as seen, independently of the editor switch hiding it\n97:     await expect\n98:         .poll(async () => {\n99:             const prefs = (await userClient.getMyPreferences()) as unknown as Array<{\n100:                 category: string;\n101:                 name: string;\n102:                 value: string;\n103:             }>;\n104:             return prefs.find((p) => p.category === WYSIWYG_EDITOR_TOUR_TIP_CATEGORY && p.name === user.id)?.value;\n105:         })\n106:         .toBe('1');\n107: \n108:     // * The choice and the dismissal persist across reloads\n109:     await page.reload();\n110:     await expect(page.locator('.WysiwygEditor .ProseMirror')).toHaveCount(1);",
+  "specChange": {
+    "file": "e2e-tests/playwright/specs/functional/channels/wysiwyg_editor/gating.spec.ts",
+    "removedLine": "await page.getByRole('button', {name: 'Try it out'}).click();",
+    "addedLine": "await page.getByRole('button', {name: 'Try now'}).click();",
+    "removedLineNo": 90,
+    "addedLineNo": 90,
+    "kind": "locator",
+    "oldLiterals": [
+      "Try it out"
+    ],
+    "newLiterals": [
+      "Try now"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/mattermost__mattermost--cfff5355.patch",
+  "expectedPatch": {
+    "line": 90,
+    "oldLiteral": "Try it out",
+    "newLiteral": "Try now"
+  },
+  "notes": "en.json wysiwyg_editor.tour_tip.try_it_out: 'Try it out' -> 'Try now'. Note: commit also touched toast_actions.spec.ts (multi-spec commit; single locator rename in gating.spec.ts)."
+}

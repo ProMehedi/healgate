@@ -1,0 +1,36 @@
+{
+  "id": "toeverything__AFFiNE--8006812b",
+  "repo": "toeverything/AFFiNE",
+  "license": "MIT",
+  "sha": "8006812bc0b09b6e388c2b455b50b00acf626fc1",
+  "url": "https://github.com/toeverything/AFFiNE/commit/8006812bc0b09b6e388c2b455b50b00acf626fc1",
+  "subject": "refactor(editor): new icon picker (#13658)",
+  "split": "held-out",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "css-to-testid",
+  "specPath": "tests/affine-local/e2e/blocksuite/callout/callout.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "7: import { openHomePage } from '@affine-test/kit/utils/load-page';\n8: import {\n9:   clickNewPageButton,\n10:   type,\n11:   waitForEmptyEditor,\n12: } from '@affine-test/kit/utils/page-logic';\n13: import { expect, test } from '@playwright/test';\n14: \n15: test.beforeEach(async ({ page }) => {\n16:   await openHomePage(page);\n17:   await clickNewPageButton(page);\n18:   await waitForEmptyEditor(page);\n19:   await page.locator('affine-paragraph v-line div').click();\n20: });\n21: \n22: test('add callout block using slash menu and change emoji', async ({\n23:   page,\n24: }) => {\n25:   await type(page, '/callout\\naaaa\\nbbbb');\n26:   const callout = page.locator('affine-callout');\n27:   const emoji = page.locator('affine-callout .affine-callout-emoji');\n28:   await expect(callout).toBeVisible();\n29:   await expect(emoji).toContainText('😀');\n30: \n31:   const paragraph = page.locator('affine-callout affine-paragraph');\n32:   await expect(paragraph).toHaveCount(2);\n33: \n34:   const vLine = page.locator('affine-callout v-line');\n35:   await expect(vLine).toHaveCount(2);\n36:   expect(await vLine.nth(0).innerText()).toBe('aaaa');\n37:   expect(await vLine.nth(1).innerText()).toBe('bbbb');\n38: \n39:   await emoji.click();\n40:   const emojiMenu = page.locator('affine-emoji-menu');\n41:   await expect(emojiMenu).toBeVisible();\n42:   await page\n43:     .locator('div')\n44:     .filter({ hasText: /^😀😃😄😁😆😅🤣😂🙂$/ })\n45:     .getByLabel('😆')\n46:     .click();\n47:   await page.getByTestId('page-editor-blank').click();",
+  "specChange": {
+    "file": "tests/affine-local/e2e/blocksuite/callout/callout.spec.ts",
+    "removedLine": "const emoji = page.locator('affine-callout .affine-callout-emoji');",
+    "addedLine": "const emoji = page.locator('affine-callout').getByTestId('callout-emoji');",
+    "removedLineNo": 27,
+    "addedLineNo": 27,
+    "kind": "locator",
+    "oldLiterals": [
+      "affine-callout .affine-callout-emoji"
+    ],
+    "newLiterals": [
+      "affine-callout",
+      "callout-emoji"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/toeverything__AFFiNE--8006812b.patch",
+  "expectedPatch": null,
+  "notes": "CSS locator affine-callout .affine-callout-emoji -> getByTestId('callout-emoji') (data-testid added in diff)."
+}

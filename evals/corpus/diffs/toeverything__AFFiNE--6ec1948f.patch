@@ -1,0 +1,102 @@
+diff --git a/blocksuite/affine/blocks/callout/src/configs/slash-menu.ts b/blocksuite/affine/blocks/callout/src/configs/slash-menu.ts
+index 65eb0d0e..567ee390 100644
+--- a/blocksuite/affine/blocks/callout/src/configs/slash-menu.ts
++++ b/blocksuite/affine/blocks/callout/src/configs/slash-menu.ts
+@@ -1,5 +1,4 @@
+ import { focusBlockEnd } from '@blocksuite/affine-shared/commands';
+-import { FeatureFlagService } from '@blocksuite/affine-shared/services';
+ import { isInsideBlockByFlavour } from '@blocksuite/affine-shared/utils';
+ import { type SlashMenuConfig } from '@blocksuite/affine-widget-slash-menu';
+ import { FontIcon } from '@blocksuite/icons/lit';
+@@ -18,10 +17,11 @@ export const calloutSlashMenuConfig: SlashMenuConfig = {
+       },
+       searchAlias: ['callout'],
+       group: '0_Basic@9',
+-      when: ({ std, model }) => {
+-        return (
+-          std.get(FeatureFlagService).getFlag('enable_callout') &&
+-          !isInsideBlockByFlavour(model.store, model, 'affine:edgeless-text')
++      when: ({ model }) => {
++        return !isInsideBlockByFlavour(
++          model.store,
++          model,
++          'affine:edgeless-text'
+         );
+       },
+       action: ({ model, std }) => {
+
+diff --git a/blocksuite/affine/shared/src/services/feature-flag-service.ts b/blocksuite/affine/shared/src/services/feature-flag-service.ts
+index d31050d1..c0ecf548 100644
+--- a/blocksuite/affine/shared/src/services/feature-flag-service.ts
++++ b/blocksuite/affine/shared/src/services/feature-flag-service.ts
+@@ -17,7 +17,6 @@ export interface BlockSuiteFlags {
+   enable_mobile_linked_doc_menu: boolean;
+   enable_mobile_database_editing: boolean;
+   enable_block_meta: boolean;
+-  enable_callout: boolean;
+   enable_edgeless_scribbled_style: boolean;
+   enable_table_virtual_scroll: boolean;
+   enable_turbo_renderer: boolean;
+@@ -43,7 +42,6 @@ export class FeatureFlagService extends StoreExtension {
+     enable_mobile_linked_doc_menu: false,
+     enable_block_meta: true,
+     enable_mobile_database_editing: false,
+-    enable_callout: false,
+     enable_edgeless_scribbled_style: false,
+     enable_table_virtual_scroll: false,
+     enable_turbo_renderer: false,
+
+diff --git a/blocksuite/affine/widgets/keyboard-toolbar/src/config.ts b/blocksuite/affine/widgets/keyboard-toolbar/src/config.ts
+index 9cdf72e5..51aa7df3 100644
+--- a/blocksuite/affine/widgets/keyboard-toolbar/src/config.ts
++++ b/blocksuite/affine/widgets/keyboard-toolbar/src/config.ts
+@@ -47,10 +47,7 @@ import {
+   getTextSelectionCommand,
+ } from '@blocksuite/affine-shared/commands';
+ import { REFERENCE_NODE } from '@blocksuite/affine-shared/consts';
+-import {
+-  FeatureFlagService,
+-  TelemetryProvider,
+-} from '@blocksuite/affine-shared/services';
++import { TelemetryProvider } from '@blocksuite/affine-shared/services';
+ import type { AffineTextStyleAttributes } from '@blocksuite/affine-shared/types';
+ import {
+   createDefaultDoc,
+@@ -290,10 +287,11 @@ const textToolActionItems: KeyboardToolbarActionItem[] = [
+   {
+     name: 'Callout',
+     icon: FontIcon(),
+-    showWhen: ({ std, rootComponent: { model } }) => {
+-      return (
+-        std.get(FeatureFlagService).getFlag('enable_callout') &&
+-        !isInsideBlockByFlavour(model.store, model, 'affine:edgeless-text')
++    showWhen: ({ rootComponent: { model } }) => {
++      return !isInsideBlockByFlavour(
++        model.store,
++        model,
++        'affine:edgeless-text'
+       );
+     },
+     action: ({ rootComponent: { model }, std }) => {
+
+diff --git a/packages/frontend/core/src/modules/feature-flag/constant.ts b/packages/frontend/core/src/modules/feature-flag/constant.ts
+index 162fc7ad..c1a212cb 100644
+--- a/packages/frontend/core/src/modules/feature-flag/constant.ts
++++ b/packages/frontend/core/src/modules/feature-flag/constant.ts
+@@ -95,16 +95,6 @@ export const AFFINE_FLAGS = {
+     configurable: isCanaryBuild,
+     defaultState: true,
+   },
+-  enable_callout: {
+-    category: 'blocksuite',
+-    bsFlag: 'enable_callout',
+-    displayName:
+-      'com.affine.settings.workspace.experimental-features.enable-callout.name',
+-    description:
+-      'com.affine.settings.workspace.experimental-features.enable-callout.description',
+-    configurable: isCanaryBuild,
+-    defaultState: isCanaryBuild,
+-  },
+ 
+   enable_emoji_folder_icon: {
+     category: 'affine',

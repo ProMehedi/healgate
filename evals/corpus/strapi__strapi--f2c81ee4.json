@@ -1,0 +1,33 @@
+{
+  "id": "strapi__strapi--f2c81ee4",
+  "repo": "strapi/strapi",
+  "license": "MIT",
+  "sha": "f2c81ee4b837eb3ccd8e3818e8fec2e983e580e2",
+  "url": "https://github.com/strapi/strapi/commit/f2c81ee4b837eb3ccd8e3818e8fec2e983e580e2",
+  "subject": "fix(cloud): hide deploy menu in production using currentEnvironment (#26733)",
+  "split": "tuning",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "locator-strategy-change",
+  "specPath": "tests/e2e/tests/admin/home.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "269:       await expect(keyStatisticsWidget.getByText('API Tokens').locator('..')).toContainText(\n270:         String(initialApiTokensCount + 1)\n271:       );\n272: \n273:       // Remove the collection type and component to reset the dataset\n274:       page.on('dialog', (dialog) => dialog.accept());\n275:       await navToHeader(page, ['Content-Type Builder'], 'Content-Type Builder');\n276:       await page.getByRole('link', { name: 'NewType' }).click();\n277:       await page.getByRole('button', { name: /edit/i }).click();\n278:       await page.getByRole('button', { name: /delete/i }).click();\n279:       await page.getByRole('link', { name: 'NewComponent' }).click();\n280:       await page.getByRole('button', { name: /edit/i }).click();\n281:       await page.getByRole('button', { name: /delete/i }).click();\n282: \n283:       await page.getByRole('button', { name: /save/i }).click();\n284:       await waitForRestart(page);\n285:     }\n286:   });\n287: \n288:   test('a super admin should see the deploy now widget', async ({ page }) => {\n289:     const deployWidget = page.getByLabel(/Deploy/i, { exact: true });\n290:     await expect(deployWidget).toBeVisible();\n291:     await expect(deployWidget.getByText('Ready to go live')).toBeVisible();\n292:     await expect(deployWidget.getByText('Deploy with Strapi Cloud')).toBeVisible();\n293:     await expect(deployWidget.getByRole('link', { name: /deploy now/i })).toBeVisible();\n294:   });\n295: });\n296: \n297: test.describe('Home as editor', () => {\n298:   test.beforeEach(async ({ page }) => {\n299:     await resetDatabaseAndImportDataFromPath('with-admin');\n300:     await page.goto('/admin');\n301:     await login({ page, username: EDITOR_EMAIL_ADDRESS, password: EDITOR_PASSWORD });\n302:   });\n303: \n304:   test('a user should not see the key statistics widget if they are not a super admin', async ({\n305:     page,\n306:   }) => {\n307:     const keyStatisticsWidget = page.getByLabel(/project statistics/i, { exact: true });\n308:     await expect(keyStatisticsWidget).not.toBeVisible();\n309:   });",
+  "specChange": {
+    "file": "tests/e2e/tests/admin/home.spec.ts",
+    "removedLine": "const deployWidget = page.getByLabel(/Deploy/i, { exact: true });",
+    "addedLine": "const deployWidget = page.locator('[data-strapi-widget-id=\"plugin::admin.deploy-now\"]');",
+    "removedLineNo": 289,
+    "addedLineNo": 289,
+    "kind": "locator",
+    "oldLiterals": [],
+    "newLiterals": [
+      "[data-strapi-widget-id=\"plugin::admin.deploy-now\"]"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/strapi__strapi--f2c81ee4.patch",
+  "expectedPatch": null,
+  "notes": "getByLabel(/Deploy/i) -> locator('[data-strapi-widget-id=\"plugin::admin.deploy-now\"]')."
+}

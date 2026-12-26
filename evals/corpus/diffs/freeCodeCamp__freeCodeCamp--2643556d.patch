@@ -1,0 +1,13 @@
+diff --git a/client/src/components/Map/index.tsx b/client/src/components/Map/index.tsx
+index a3b73c8..29317c5 100644
+--- a/client/src/components/Map/index.tsx
++++ b/client/src/components/Map/index.tsx
+@@ -53,7 +53,7 @@ function MapLi({
+   return (
+     <li
+       data-test-label='curriculum-map-button'
+-      data-playwright-test-label='curriculum-map-button'
++      data-testid='curriculum-map-button'
+     >
+       <ButtonLink
+         block

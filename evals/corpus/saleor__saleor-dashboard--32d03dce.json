@@ -1,0 +1,33 @@
+{
+  "id": "saleor__saleor-dashboard--32d03dce",
+  "repo": "saleor/saleor-dashboard",
+  "license": "BSD",
+  "sha": "32d03dce6e5655f73ca79b04b282c4d71fcd0977",
+  "url": "https://github.com/saleor/saleor-dashboard/commit/32d03dce6e5655f73ca79b04b282c4d71fcd0977",
+  "subject": "Add filtering by code to vouchers in UI, fix e2e (#6409)",
+  "split": "held-out",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "pom-refactor",
+  "specPath": "playwright/tests/giftCards.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "36:     .waitFor({ state: \"attached\", timeout: 30000 });\n37: });\n38: test(\"TC: SALEOR_106 Issue gift card with specific customer and expiry date #e2e #gift\", async () => {\n39:   await giftCardsPage.clickIssueCardButton();\n40: \n41:   await giftCardsPage.issueGiftCardDialog.clickSendExpireDateCheckbox();\n42:   await giftCardsPage.issueGiftCardDialog.typeExpiryPeriodAmount(\"2\");\n43:   await giftCardsPage.issueGiftCardDialog.clickSendToCustomerCheckbox();\n44:   await giftCardsPage.issueGiftCardDialog.selectCustomer(\"e2e-customer to-be-activated\");\n45:   await giftCardsPage.issueGiftCardDialog.clickIssueButton();\n46:   await giftCardsPage.expectSuccessBanner({ message: \"Gift card created\" });\n47:   await expect(giftCardsPage.issueGiftCardDialog.cardCode).toBeVisible();\n48: \n49:   const fullCode = await giftCardsPage.issueGiftCardDialog.cardCode.innerText();\n50: \n51:   await giftCardsPage.issueGiftCardDialog.clickOkButton();\n52:   await giftCardsPage.giftCardDialog.waitFor({ state: \"hidden\" });\n53:   await giftCardsPage.gotoGiftCardsListView();\n54:   await giftCardsPage.searchAndFindRowIndexes(fullCode);\n55:   expect(\n56:     await giftCardsPage.gridCanvas.locator(\"table tbody tr\").count(),\n57:     \"There should be only one gift card visible on list\",\n58:   ).toEqual(1);\n59: });\n60: test(\"TC: SALEOR_107 Resend code #e2e #gift\", async () => {\n61:   await giftCardsPage.clickListRowBasedOnContainingText(GIFT_CARDS.giftCardToResendCode.name);\n62:   await giftCardsPage.clickResendCodeButton();\n63:   // This is a workaround for the issue with the dropdown focusing on dialog open\n64:   // Dropdown can cover the resend button and cause test to fail\n65:   await giftCardsPage.resendGiftCardCodeDialog.blur();\n66:   await giftCardsPage.resendGiftCardCodeDialog.clickResendButton();\n67:   await giftCardsPage.expectSuccessBanner();\n68: });\n69: test(\"TC: SALEOR_108 Deactivate gift card #e2e #gift\", async () => {\n70:   await giftCardsPage.gotoExistingGiftCardView(GIFT_CARDS.giftCardToBeDeactivated.id);\n71:   await giftCardsPage.clickDeactivateButton();\n72:   await giftCardsPage.expectSuccessBanner();\n73:   await expect(giftCardsPage.pageHeader).toContainText(\"Disabled\");\n74: });\n75: test(\"TC: SALEOR_109 Activate gift card #e2e #gift\", async () => {\n76:   await giftCardsPage.gotoExistingGiftCardView(GIFT_CARDS.giftCardToBeActivated.id);",
+  "specChange": {
+    "file": "playwright/tests/giftCards.spec.ts",
+    "removedLine": "await giftCardsPage.gridCanvas.locator(\"table tbody tr\").count(),",
+    "addedLine": "await giftCardsPage.getNumberOfGridRowsWithText(`Code ending with ${last4}`),",
+    "removedLineNo": 56,
+    "addedLineNo": 62,
+    "kind": "locator",
+    "oldLiterals": [
+      "table tbody tr"
+    ],
+    "newLiterals": []
+  },
+  "appDiffPath": "evals/corpus/diffs/saleor__saleor-dashboard--32d03dce.patch",
+  "expectedPatch": null,
+  "notes": "Replaced inline table selector with giftCardsPage.getNumberOfGridRowsWithText()."
+}

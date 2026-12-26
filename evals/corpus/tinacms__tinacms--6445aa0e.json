@@ -1,0 +1,34 @@
+{
+  "id": "tinacms__tinacms--6445aa0e",
+  "repo": "tinacms/tinacms",
+  "license": "Apache-2.0",
+  "sha": "6445aa0eda45c62fa849944c60675f39e323e647",
+  "url": "https://github.com/tinacms/tinacms/commit/6445aa0eda45c62fa849944c60675f39e323e647",
+  "subject": "feat(v4): add a preview toolbar and frame to view the page at other sizes (#8071)",
+  "split": "tuning",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "regex-case-multi-spec",
+  "specPath": "packages/v4/@tinacms/tinacms/e2e/rich-text-proof.spec.ts",
+  "specFileCountInCommit": 5,
+  "changedFileKinds": [
+    ".html",
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "80: test('AC9: Highlight Yellow saves the stored value', async ({ page }) => {\n81:   await page.goto(POST('hello-world.mdx'));\n82:   await body(page).getByText('prose').first().dblclick();\n83:   await toolbar(page).getByRole('button', { name: 'More formatting' }).click();\n84:   await page.getByRole('menuitem', { name: 'Highlight color' }).click();\n85:   await page.getByRole('menuitem', { name: 'Yellow' }).click();\n86:   await save(page).click();\n87:   await expect(status(page)).toHaveText('Saved');\n88:   const saved = await fs.readFile(\n89:     path.join(PLAYGROUND, 'posts/hello-world.mdx'),\n90:     'utf8'\n91:   );\n92:   expect(saved.toUpperCase()).toContain('#FEF08A');\n93: });\n94: \n95: test('AC18: focusing then blurring the body leaves the form clean', async ({\n96:   page,\n97: }) => {\n98:   await page.goto(POST('hello-world.mdx'));\n99:   await body(page).click();\n100:   await page.getByRole('textbox', { name: 'title' }).click();\n101:   await expect(status(page)).toHaveText('No changes');\n102:   await expect(save(page)).toBeDisabled();\n103: });\n104: \n105: test('AC13: a link in a table cell shows the link bar and the handles without overlap', async ({\n106:   page,\n107: }) => {\n108:   await page.goto(POST('long-post.mdx'));\n109:   await body(page).getByText('Ada').first().scrollIntoViewIfNeeded();\n110:   await body(page).getByText('Ada').first().dblclick();\n111:   await openTool(page, 'Link');\n112:   await page.getByRole('textbox', { name: 'Link' }).fill('https://tina.io');\n113:   await page.getByRole('button', { name: 'OK' }).click();\n114:   await body(page).getByText('Ada').first().click();\n115: \n116:   const bar = page.getByRole('toolbar', { name: 'Link' });\n117:   await expect(bar).toBeVisible();\n118:   const row = page.getByRole('button', { name: /^Row \\d+ actions$/ });\n119:   const column = page.getByRole('button', { name: /^Column \\d+ actions$/ });\n120:   await expect(row).toBeVisible();",
+  "specChange": {
+    "file": "packages/v4/@tinacms/tinacms/e2e/rich-text-proof.spec.ts",
+    "removedLine": "await page.getByRole('textbox', { name: 'title' }).click();",
+    "addedLine": "await page.getByRole('textbox', { name: /^Title/ }).click();",
+    "removedLineNo": 100,
+    "addedLineNo": 99,
+    "kind": "locator",
+    "oldLiterals": [
+      "title"
+    ],
+    "newLiterals": []
+  },
+  "appDiffPath": "evals/corpus/diffs/tinacms__tinacms--6445aa0e.patch",
+  "expectedPatch": null,
+  "notes": "5 specs updated getByRole('textbox', { name: 'title' }) -> /^Title/."
+}

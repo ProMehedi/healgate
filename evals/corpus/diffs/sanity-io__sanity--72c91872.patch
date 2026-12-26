@@ -1,0 +1,367 @@
+diff --git a/packages/sanity/src/structure/panes/document/documentPanel/documentViews/FormHeader.tsx b/packages/sanity/src/structure/panes/document/documentPanel/documentViews/FormHeader.tsx
+index 9a06e5cc..9cf75f97 100644
+--- a/packages/sanity/src/structure/panes/document/documentPanel/documentViews/FormHeader.tsx
++++ b/packages/sanity/src/structure/panes/document/documentPanel/documentViews/FormHeader.tsx
+@@ -1,9 +1,10 @@
+ import {InfoOutlineIcon} from '@sanity/icons/InfoOutline'
+ import {type ObjectSchemaType} from '@sanity/types'
+ import {Heading, Inline, Text} from '@sanity/ui'
++import {type MouseEvent} from 'react'
+ import {useTranslation} from 'sanity'
+ import {css, styled} from 'styled-components'
+-import {VStack} from 'ui5'
++import {Box, PressArea, VStack} from 'ui5'
+ 
+ import {Tooltip} from '../../../../../ui-components/tooltip/Tooltip'
+ import {structureLocaleNamespace} from '../../../../i18n'
+@@ -12,8 +13,16 @@ interface DocumentHeaderProps {
+   documentId: string
+   schemaType: ObjectSchemaType
+   title?: string
++  /**
++   * When given, the title is a button that calls this. Left out when no
++   * single field sets the title or the form is read-only.
++   */
++  onTitleClick?: () => void
+ }
+ 
++// Leave focus where it is until the title field mounts and takes it.
++const preventDefault = (event: MouseEvent<HTMLButtonElement>) => event.preventDefault()
++
+ /**
+  * Use CSS container queries to conditionally render headings at different sizes.
+  * We hide this entire container (including the document type) if container queries
+@@ -62,7 +71,7 @@ const TitleContainer = styled(VStack)`
+  * Document type is hidden if the document `_id` matches the current document `_type`.
+  * The entire header is hidden if container queries are not supported.
+  */
+-export const FormHeader = ({documentId, schemaType, title}: DocumentHeaderProps) => {
++export const FormHeader = ({documentId, schemaType, title, onTitleClick}: DocumentHeaderProps) => {
+   const isSingleton = documentId === schemaType.name
+   const description = schemaType.description
+   const {t} = useTranslation(structureLocaleNamespace)
+@@ -70,6 +79,9 @@ export const FormHeader = ({documentId, schemaType, title}: DocumentHeaderProps)
+   if (schemaType.__experimental_formPreviewTitle === false) {
+     return null
+   }
++
++  const titleText = title ?? t('document-view.form-view.form-title-fallback')
++
+   return (
+     <TitleContainer marginBottom={6} gap={4}>
+       {!isSingleton && (
+@@ -85,7 +97,23 @@ export const FormHeader = ({documentId, schemaType, title}: DocumentHeaderProps)
+         </Inline>
+       )}
+       <Heading as="h2" data-heading muted={!title} data-testid="document-panel-document-title">
+-        {title ?? t('document-view.form-view.form-title-fallback')}
++        {onTitleClick ? (
++          // The heading wraps the button rather than sitting inside it: a button's children are
++          // presentational, so a heading inside one loses its role. The text keeps the heading's
++          // container-query sizes, which a v5 Text would override.
++          <Box as="span" width="fit-content">
++            <PressArea
++              data-testid="document-panel-document-title-field"
++              onClick={onTitleClick}
++              onMouseDown={preventDefault}
++              type="button"
++            >
++              {titleText}
++            </PressArea>
++          </Box>
++        ) : (
++          titleText
++        )}
+       </Heading>
+     </TitleContainer>
+   )
+
+diff --git a/packages/sanity/src/structure/panes/document/documentPanel/documentViews/FormView.tsx b/packages/sanity/src/structure/panes/document/documentPanel/documentViews/FormView.tsx
+index f8fcd36c..0521c843 100644
+--- a/packages/sanity/src/structure/panes/document/documentPanel/documentViews/FormView.tsx
++++ b/packages/sanity/src/structure/panes/document/documentPanel/documentViews/FormView.tsx
+@@ -26,6 +26,7 @@ import {useEffectEvent} from 'use-effect-event'
+ import {structureLocaleNamespace} from '../../../../i18n'
+ import {useDocumentPane} from '../../useDocumentPane'
+ import {useDocumentTitle} from '../../useDocumentTitle'
++import {useDocumentTitleField} from '../useDocumentTitleField'
+ import {FormHeader} from './FormHeader'
+ 
+ interface FormViewProps {
+@@ -73,6 +74,7 @@ export function FormView(props: FormViewProps & RefAttributes<HTMLFormElement>)
+   const scopeId = getTargetScopeId(targetDocumentState)
+   const presence = useDocumentPresence(documentId)
+   const {title} = useDocumentTitle()
++  const titleField = useDocumentTitleField()
+   // The `patchChannel` is an INTERNAL publish/subscribe channel that we use to notify form-builder
+   // nodes about both remote and local patches.
+   // - Used by the Portable Text input to modify selections.
+@@ -274,6 +276,7 @@ export function FormView(props: FormViewProps & RefAttributes<HTMLFormElement>)
+                   documentId={documentId}
+                   schemaType={formState.schemaType}
+                   title={title}
++                  onTitleClick={titleField.editable && !isReadOnly ? titleField.focus : undefined}
+                 />
+               </FormRow>
+               <FormBuilder
+
+diff --git a/packages/sanity/src/structure/panes/document/documentPanel/getDocumentTitleFieldPath.ts b/packages/sanity/src/structure/panes/document/documentPanel/getDocumentTitleFieldPath.ts
+new file mode 100644
+index 00000000..175e0c27
+--- /dev/null
++++ b/packages/sanity/src/structure/panes/document/documentPanel/getDocumentTitleFieldPath.ts
+@@ -0,0 +1,65 @@
++import {
++  isObjectSchemaType,
++  isReferenceSchemaType,
++  type ObjectField,
++  type ObjectSchemaType,
++  type Path,
++  type SchemaType,
++} from '@sanity/types'
++import {fromString} from '@sanity/util/paths'
++
++/**
++ * Field path behind the document pane title, when `preview.select.title` addresses one
++ * field on this document.
++ *
++ * Titles built in `prepare()` from several selected values have no `select.title` path,
++ * and a `select.title` that leaves this document (a reference, an array item, a missing
++ * field) is not a field the form can focus. Both return `undefined`.
++ */
++export function getDocumentTitleFieldPath(
++  schemaType: ObjectSchemaType | undefined,
++): Path | undefined {
++  const selectTitle = schemaType?.preview?.select?.title
++  if (typeof selectTitle !== 'string' || selectTitle.length === 0 || !schemaType) {
++    return undefined
++  }
++
++  let path: Path
++  try {
++    path = fromString(selectTitle)
++  } catch {
++    return undefined
++  }
++
++  if (!isDirectDocumentFieldPath(schemaType, path)) {
++    return undefined
++  }
++
++  return path
++}
++
++/**
++ * True when every segment is a field name on this document. Array indices and
++ * `_key` segments are not a stable field, and a reference's target fields live
++ * on another document.
++ */
++function isDirectDocumentFieldPath(schemaType: ObjectSchemaType, path: Path): boolean {
++  if (path.length === 0) return false
++
++  let current: SchemaType = schemaType
++  for (let index = 0; index < path.length; index++) {
++    const segment = path[index]
++    if (typeof segment !== 'string') return false
++    if (isReferenceSchemaType(current) || !isObjectSchemaType(current)) return false
++
++    const field: ObjectField | undefined = current.fields.find((entry) => entry.name === segment)
++    // `hidden` is compiled onto the field type, not the field entry. A callback
++    // can still reveal the field, so only a static `true` is skipped.
++    if (!field || field.type.hidden === true) return false
++    if (index === path.length - 1) return true
++
++    current = field.type
++  }
++
++  return false
++}
+
+diff --git a/packages/sanity/src/structure/panes/document/documentPanel/header/DocumentHeaderTitle.tsx b/packages/sanity/src/structure/panes/document/documentPanel/header/DocumentHeaderTitle.tsx
+index ef3f9843..b0ece5f2 100644
+--- a/packages/sanity/src/structure/panes/document/documentPanel/header/DocumentHeaderTitle.tsx
++++ b/packages/sanity/src/structure/panes/document/documentPanel/header/DocumentHeaderTitle.tsx
+@@ -1,10 +1,14 @@
+-import {useMemo} from 'react'
++import {useCallback, useMemo, type MouseEvent, type ReactNode} from 'react'
+ import {useTranslation} from 'sanity'
++import {Box, PressArea, Text} from 'ui5'
+ 
++import {usePane} from '../../../../components/pane/usePane'
++import {usePaneRouter} from '../../../../components/paneRouter/usePaneRouter'
+ import {structureLocaleNamespace} from '../../../../i18n'
+ import {useResolvedPanesList} from '../../../../structureResolvers/useResolvedPanesList'
+ import {useDocumentPane} from '../../useDocumentPane'
+ import {useDocumentTitle} from '../../useDocumentTitle'
++import {type DocumentTitleField, useDocumentTitleField} from '../useDocumentTitleField'
+ import {DocumentHeaderBreadcrumb} from './DocumentHeaderBreadcrumb'
+ 
+ export function DocumentHeaderTitle(): React.JSX.Element {
+@@ -12,6 +16,7 @@ export function DocumentHeaderTitle(): React.JSX.Element {
+   const {paneDataItems} = useResolvedPanesList()
+   const {title: documentTitle, error} = useDocumentTitle()
+   const subscribed = Boolean(documentValue)
++  const titleField = useDocumentTitleField()
+ 
+   const {t} = useTranslation(structureLocaleNamespace)
+ 
+@@ -24,17 +29,18 @@ export function DocumentHeaderTitle(): React.JSX.Element {
+     return <></>
+   }
+ 
++  // A structure-builder pane title is not the document preview title.
+   if (title) {
+     return <>{title}</>
+   }
+ 
+   if (!documentValue) {
+     return (
+-      <>
++      <FocusableDocumentTitle titleField={titleField}>
+         {t('panes.document-header-title.new.text', {
+           schemaType: schemaType?.title || schemaType?.name,
+         })}
+-      </>
++      </FocusableDocumentTitle>
+     )
+   }
+ 
+@@ -47,12 +53,81 @@ export function DocumentHeaderTitle(): React.JSX.Element {
+       {hasMaximizedPane ? (
+         <DocumentHeaderBreadcrumb paneDataItems={paneDataItems} currentPaneIndex={index} />
+       ) : (
+-        documentTitle || (
+-          <span style={{color: 'var(--card-muted-fg-color)'}}>
+-            {t('panes.document-header-title.untitled.text')}
+-          </span>
+-        )
++        <FocusableDocumentTitle titleField={titleField}>
++          {documentTitle || (
++            <span style={{color: 'var(--card-muted-fg-color)'}}>
++              {t('panes.document-header-title.untitled.text')}
++            </span>
++          )}
++        </FocusableDocumentTitle>
+       )}
+     </>
+   )
+ }
++
++/**
++ * Without an editable title field (no single field sets the title, or the
++ * form is read-only) the header title stays plain text.
++ */
++function FocusableDocumentTitle(props: {titleField: DocumentTitleField; children: ReactNode}) {
++  const {titleField, children} = props
++  if (!titleField.editable) return children
++  return <TitleFieldButton focus={titleField.focus}>{children}</TitleFieldButton>
++}
++
++/**
++ * Wraps the title in a real button so it is keyboard operable, drawn as text:
++ * the header title is not a toolbar control. A collapsed pane still uses the
++ * title click to expand, so the button is only rendered while the pane is open.
++ */
++function TitleFieldButton(props: {focus: () => void; children: ReactNode}) {
++  const {focus, children} = props
++  const {activeViewId, views} = useDocumentPane()
++  const {collapsed} = usePane()
++  const {setView} = usePaneRouter()
++
++  const handleClick = useCallback(
++    (event: MouseEvent<HTMLButtonElement>) => {
++      // The pane header collapses when its title card is clicked.
++      event.stopPropagation()
++
++      const activeView = views.find((view) => view.id === activeViewId) ?? views[0]
++      const formViewIndex = views.findIndex((view) => view.type === 'form')
++      if (activeView && activeView.type !== 'form' && formViewIndex !== -1) {
++        const formViewId = views[formViewIndex]?.id
++        setView(formViewIndex === 0 ? null : (formViewId ?? null))
++      }
++
++      focus()
++    },
++    [activeViewId, focus, setView, views],
++  )
++
++  const handleMouseDown = useCallback((event: MouseEvent<HTMLButtonElement>) => {
++    // Leave focus where it is until the title field mounts and takes it.
++    event.preventDefault()
++  }, [])
++
++  if (collapsed) {
++    return children
++  }
++
++  // Sized to the title, so a click beside it still collapses the pane.
++  return (
++    // oxlint-disable-next-line @sanity/i18n/no-attribute-string-literals -- a CSS length, not copy
++    <Box as="span" maxWidth="100%" width="fit-content">
++      <PressArea
++        data-testid="document-pane-title-field"
++        onClick={handleClick}
++        onMouseDown={handleMouseDown}
++        type="button"
++      >
++        {/* A button is an atomic inline box, so the header's own ellipsis cannot reach into
++        it. `trim` keeps the line box as short as the header's own trimmed title text. */}
++        <Text as="span" size={1} trim truncate={1} weight="semibold">
++          {children}
++        </Text>
++      </PressArea>
++    </Box>
++  )
++}
+
+diff --git a/packages/sanity/src/structure/panes/document/documentPanel/useDocumentTitleField.ts b/packages/sanity/src/structure/panes/document/documentPanel/useDocumentTitleField.ts
+new file mode 100644
+index 00000000..93a96d15
+--- /dev/null
++++ b/packages/sanity/src/structure/panes/document/documentPanel/useDocumentTitleField.ts
+@@ -0,0 +1,45 @@
++import {type Path} from '@sanity/types'
++import {useCallback, useMemo} from 'react'
++
++import {useDocumentPane} from '../useDocumentPane'
++import {getDocumentTitleFieldPath} from './getDocumentTitleFieldPath'
++
++export interface DocumentTitleField {
++  /** The `preview.select.title` path, when it names a field on this document. */
++  path: Path | undefined
++  /** Whether clicking the title can put the cursor in that field. */
++  editable: boolean
++  /**
++   * Opens and focuses the title field through the document pane.
++   *
++   * A `<label htmlFor>` is the wrong control here. Form input ids are only in
++   * the DOM once the field is mounted, so a label cannot open a field that sits
++   * in a collapsed object, fieldset, or inactive field group, and a second
++   * label would compete with the field's own label. `onPathOpen` runs the
++   * form's expand operations (ancestors, fieldsets, field groups) and
++   * `onFocus` moves focus onto the field once it is mounted. The same pair is
++   * how validation markers jump to a field.
++   */
++  focus: () => void
++}
++
++/**
++ * The document title is rendered in two places, the pane header and the form's
++ * own heading. Both resolve the field behind it the same way.
++ */
++export function useDocumentTitleField(): DocumentTitleField {
++  const {formState, onFocus, onPathOpen, schemaType} = useDocumentPane()
++  const path = useMemo(() => getDocumentTitleFieldPath(schemaType), [schemaType])
++
++  // Read-only forms (history, permissions, published perspective, …) cannot
++  // edit the field.
++  const editable = Boolean(path && formState && !formState.readOnly)
++
++  const focus = useCallback(() => {
++    if (!path) return
++    onPathOpen(path)
++    onFocus(path)
++  }, [onFocus, onPathOpen, path])
++
++  return {path, editable, focus}
++}

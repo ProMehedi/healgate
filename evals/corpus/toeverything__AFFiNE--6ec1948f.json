@@ -1,0 +1,34 @@
+{
+  "id": "toeverything__AFFiNE--6ec1948f",
+  "repo": "toeverything/AFFiNE",
+  "license": "MIT",
+  "sha": "6ec1948f62cbc3eb165ef63a300b4d2e48be62c6",
+  "url": "https://github.com/toeverything/AFFiNE/commit/6ec1948f62cbc3eb165ef63a300b4d2e48be62c6",
+  "subject": "feat(editor): release callout (#13896)",
+  "split": "held-out",
+  "category": "VALUE_ASSERTION_ONLY",
+  "subCategory": "menu-order-change",
+  "specPath": "tests/blocksuite/e2e/slash-menu.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".ts"
+  ],
+  "specBefore": "592:     await expect(slashItems.nth(0).locator('.text')).toHaveText(['Copy']);\n593:     await expect(slashItems.nth(1).locator('.text')).toHaveText(['Code Block']);\n594:     await expect(slashItems.nth(0)).toHaveAttribute('hover', 'true');\n595:   });\n596: \n597:   test('slash menu supports fuzzy search', async ({ page }) => {\n598:     await enterPlaygroundRoom(page);\n599:     await initEmptyParagraphState(page);\n600:     await focusRichText(page);\n601: \n602:     const slashMenu = page.locator(`.slash-menu`);\n603:     const slashItems = slashMenu.locator('icon-button');\n604: \n605:     await type(page, '/');\n606:     await expect(slashMenu).toBeVisible();\n607: \n608:     await type(page, 'c');\n609:     await expect(slashItems).toHaveCount(9);\n610:     await expect(slashItems.nth(0).locator('.text')).toHaveText(['Copy']);\n611:     await expect(slashItems.nth(1).locator('.text')).toHaveText(['Italic']);\n612:     await expect(slashItems.nth(2).locator('.text')).toHaveText(['New Doc']);\n613:     await expect(slashItems.nth(3).locator('.text')).toHaveText(['Duplicate']);\n614:     await expect(slashItems.nth(4).locator('.text')).toHaveText(['Code Block']);\n615:     await expect(slashItems.nth(5).locator('.text')).toHaveText(['Linked Doc']);\n616:     await expect(slashItems.nth(6).locator('.text')).toHaveText(['Attachment']);\n617:     await type(page, 'b');\n618:     await expect(slashItems.nth(0).locator('.text')).toHaveText(['Code Block']);\n619:   });\n620: \n621:   test('slash menu supports alias search', async ({ page }) => {\n622:     await enterPlaygroundRoom(page);\n623:     await initEmptyParagraphState(page);\n624:     await focusRichText(page);\n625: \n626:     await type(page, '/');\n627:     const slashMenu = page.locator(`.slash-menu`);\n628:     await expect(slashMenu).toBeVisible();\n629: \n630:     const slashItems = slashMenu.locator('icon-button');\n631:     await type(page, 'database');\n632:     await expect(slashItems).toHaveCount(2);",
+  "specChange": {
+    "file": "tests/blocksuite/e2e/slash-menu.spec.ts",
+    "removedLine": "await expect(slashItems.nth(2).locator('.text')).toHaveText(['New Doc']);",
+    "addedLine": "await expect(slashItems.nth(2).locator('.text')).toHaveText(['Callout']);",
+    "removedLineNo": 612,
+    "addedLineNo": 614,
+    "kind": "both",
+    "oldLiterals": [
+      "New Doc"
+    ],
+    "newLiterals": [
+      "Callout"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/toeverything__AFFiNE--6ec1948f.patch",
+  "expectedPatch": null,
+  "notes": "slashItems.nth(2) toHaveText(['New Doc']) -> ['Callout'] after releasing callout feature."
+}

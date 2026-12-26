@@ -1,0 +1,33 @@
+{
+  "id": "payloadcms__payload--7fcee336",
+  "repo": "payloadcms/payload",
+  "license": "MIT",
+  "sha": "7fcee336b729812845c7282d1a3428e26be9d2d7",
+  "url": "https://github.com/payloadcms/payload/commit/7fcee336b729812845c7282d1a3428e26be9d2d7",
+  "subject": "feat(ui): drop files on upload list views and the bulk upload modal (#19866)",
+  "split": "tuning",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "ui-redesign-multi-spec",
+  "specPath": "test/dashboard/e2e.spec.ts",
+  "specFileCountInCommit": 3,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "1443:     ).not.toHaveAttribute('aria-disabled', 'true')\n1444:     await modal.locator('.dialog-title').click()\n1445: \n1446:     await modal.locator('#field-description').fill('Uploaded from the dashboard')\n1447:     try {\n1448:       await modal.locator('.bulk-upload--actions-bar__saveButtons button').click()\n1449:       await expect(modal).toBeHidden()\n1450:       const uploadedMedia = await page.request.get(`${serverURL}/api/media-alt?limit=10`)\n1451:       expect(uploadedMedia.ok()).toBe(true)\n1452:       expect((await uploadedMedia.json()).docs).toEqual(\n1453:         expect.arrayContaining([\n1454:           expect.objectContaining({\n1455:             description: 'Uploaded from the dashboard',\n1456:             filename: 'image.png',\n1457:           }),\n1458:         ]),\n1459:       )\n1460: \n1461:       await dropzone.dispatchEvent('dragenter')\n1462:       await expect(dropzone).toHaveClass(/dragging/)\n1463:       await expect(dropzone.getByText('Drop files to upload')).toBeVisible()\n1464: \n1465:       await dropzone.evaluate((element) => {\n1466:         const transfer = new DataTransfer()\n1467:         transfer.items.add(new File(['pdf'], 'dashboard.pdf', { type: 'application/pdf' }))\n1468:         element.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: transfer }))\n1469:       })\n1470: \n1471:       await expect(modal).toBeVisible()\n1472:       await expect(modal.getByText('dashboard.pdf')).toBeVisible()\n1473:       await expect(fileDestination).toBeVisible()\n1474:       await openSelectMenu({ page, selectLocator: fileDestination })\n1475:       await expect(\n1476:         getSelectMenu({ page }).getByRole('option', {\n1477:           name: 'Media (Accepts: image/*)',\n1478:           exact: true,\n1479:         }),\n1480:       ).toHaveAttribute('aria-disabled', 'true')\n1481:     } finally {\n1482:       const uploadDirectory = path.resolve(dirname, 'media-alt')\n1483:       await rm(path.join(uploadDirectory, 'image.png'), { force: true })",
+  "specChange": {
+    "file": "test/dashboard/e2e.spec.ts",
+    "removedLine": "await expect(dropzone.getByText('Drop files to upload')).toBeVisible()",
+    "addedLine": "await expect(icon).toBeVisible()",
+    "removedLineNo": 1463,
+    "addedLineNo": 1467,
+    "kind": "locator",
+    "oldLiterals": [
+      "Drop files to upload"
+    ],
+    "newLiterals": []
+  },
+  "appDiffPath": "evals/corpus/diffs/payloadcms__payload--7fcee336.patch",
+  "expectedPatch": null,
+  "notes": "3 specs updated dropzone assertion during upload modal redesign."
+}

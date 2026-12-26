@@ -1,0 +1,36 @@
+{
+  "id": "toeverything__AFFiNE--38110de1",
+  "repo": "toeverything/AFFiNE",
+  "license": "MIT",
+  "sha": "38110de134f4a15ee0bbe37be82100922f9b5a5d",
+  "url": "https://github.com/toeverything/AFFiNE/commit/38110de134f4a15ee0bbe37be82100922f9b5a5d",
+  "subject": "fix(core): desktop e2e (#15062)",
+  "split": "held-out",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "text-to-testid",
+  "specPath": "tests/affine-local/e2e/links.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".json",
+    ".ts"
+  ],
+  "specBefore": "25: import {\n26:   confirmExperimentalPrompt,\n27:   openEditorSetting,\n28:   openExperimentalFeaturesPanel,\n29: } from '@affine-test/kit/utils/setting';\n30: import { expect, type Locator, type Page } from '@playwright/test';\n31: \n32: test.beforeEach(async ({ page }) => {\n33:   await openHomePage(page);\n34:   await clickNewPageButton(page);\n35:   await waitForEmptyEditor(page);\n36: });\n37: \n38: async function enableEmojiDocIcon(page: Page) {\n39:   // Opens settings panel\n40:   await openEditorSetting(page);\n41:   await openExperimentalFeaturesPanel(page);\n42:   await confirmExperimentalPrompt(page);\n43: \n44:   const settingModal = page.locator('[data-testid=setting-modal-content]');\n45:   const item = settingModal.locator('div').getByText('Emoji Doc Icon');\n46:   await item.waitFor({ state: 'attached' });\n47:   await expect(item).toBeVisible();\n48:   const button = item.locator('label');\n49:   const isChecked = await button.locator('input').isChecked();\n50:   if (!isChecked) {\n51:     await button.click();\n52:   }\n53: \n54:   // Closes settings panel\n55:   await page.keyboard.press('Escape');\n56: }\n57: \n58: async function notClickable(locator: Locator) {\n59:   await expect(locator).toHaveAttribute('disabled', '');\n60: }\n61: \n62: async function clickable(locator: Locator) {\n63:   await expect(locator).not.toHaveAttribute('disabled', '');\n64: }\n65: ",
+  "specChange": {
+    "file": "tests/affine-local/e2e/links.spec.ts",
+    "removedLine": "const item = settingModal.locator('div').getByText('Emoji Doc Icon');",
+    "addedLine": "const button = settingModal.getByTestId('enable_emoji_doc_icon');",
+    "removedLineNo": 45,
+    "addedLineNo": 45,
+    "kind": "locator",
+    "oldLiterals": [
+      "div",
+      "Emoji Doc Icon"
+    ],
+    "newLiterals": [
+      "enable_emoji_doc_icon"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/toeverything__AFFiNE--38110de1.patch",
+  "expectedPatch": null,
+  "notes": "getByText('Emoji Doc Icon') -> getByTestId('enable_emoji_doc_icon')."
+}

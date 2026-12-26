@@ -1,0 +1,39 @@
+{
+  "id": "supabase__supabase--2400e953",
+  "repo": "supabase/supabase",
+  "license": "Apache-2.0",
+  "sha": "2400e9537ab4c73e77a63e1b5e505fd0d844fb2f",
+  "url": "https://github.com/supabase/supabase/commit/2400e9537ab4c73e77a63e1b5e505fd0d844fb2f",
+  "subject": "Joshenlim/fe 4679 inconsistency with integrations that arent installed create (#52141)",
+  "split": "held-out",
+  "category": "LITERAL_RENAME",
+  "subCategory": "jsx-button-rename",
+  "specPath": "e2e/studio/features/database-webhooks.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "10:   // webhooks page was migrated to the new integrations UI (PR #44277). Wait\n11:   // on the page-header heading instead — it's rendered whether or not the\n12:   // supabase_functions extension is enabled.\n13:   await expect(page.getByRole('heading', { name: 'Database Webhooks' })).toBeVisible({\n14:     timeout: 30000,\n15:   })\n16: \n17:   const enableButton = page.getByRole('button', { name: 'Enable webhooks' })\n18:   if ((await enableButton.count()) > 0) {\n19:     await enableButton.click()\n20:     await expect(page.getByText('Successfully enabled webhooks')).toBeVisible({ timeout: 15000 })\n21:   }\n22: }\n23: \n24: const navigateToWebhooksList = async (page: Page, ref: string) => {\n25:   await page.goto(toUrl(`/project/${ref}/integrations/webhooks/webhooks`))\n26:   await expect(page.getByPlaceholder('Search for a webhook')).toBeVisible({ timeout: 30000 })\n27: }\n28: \n29: const createWebhookViaUI = async (page: Page, hookName: string, tableName: string) => {\n30:   await page.getByRole('button', { name: 'Create a new hook' }).click()\n31:   await expect(page.getByText('Create a new database webhook')).toBeVisible({ timeout: 10000 })\n32: \n33:   await page.locator('input[name=\"name\"]').fill(hookName)\n34: \n35:   await page.getByRole('combobox').filter({ hasText: 'Select a table' }).click()\n36:   await page.getByRole('option', { name: new RegExp(tableName) }).click()\n37: \n38:   await page.locator('#event-INSERT').click()\n39: \n40:   await page\n41:     .getByPlaceholder('http://api.com/path/resource')\n42:     .fill('http://localhost:3000/test-webhook')\n43: \n44:   await page.getByRole('button', { name: 'Create webhook' }).click()\n45:   await expect(page.getByText(`Successfully created new webhook \"${hookName}\"`)).toBeVisible({\n46:     timeout: 10000,\n47:   })\n48: }\n49: \n50: const openWebhookEditor = async (page: Page, hookName: string) => {",
+  "specChange": {
+    "file": "e2e/studio/features/database-webhooks.spec.ts",
+    "removedLine": "await page.getByRole('button', { name: 'Create a new hook' }).click()",
+    "addedLine": "await page.getByRole('button', { name: 'Create webhook', exact: true }).click()",
+    "removedLineNo": 30,
+    "addedLineNo": 30,
+    "kind": "locator",
+    "oldLiterals": [
+      "Create a new hook"
+    ],
+    "newLiterals": [
+      "Create webhook"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/supabase__supabase--2400e953.patch",
+  "expectedPatch": {
+    "line": 30,
+    "oldLiteral": "Create a new hook",
+    "newLiteral": "Create webhook"
+  },
+  "notes": "Single spec database-webhooks.spec.ts: getByRole('button', { name: 'Create a new hook' }) -> { name: 'Create webhook', exact: true }; HooksList.tsx renamed literal text directly (note: exact: true also added to disambiguate)."
+}

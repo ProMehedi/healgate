@@ -1,0 +1,32 @@
+{
+  "id": "payloadcms__payload--a68c2d36",
+  "repo": "payloadcms/payload",
+  "license": "MIT",
+  "sha": "a68c2d3613310a6380d3f9a721c61893fb9bb40b",
+  "url": "https://github.com/payloadcms/payload/commit/a68c2d3613310a6380d3f9a721c61893fb9bb40b",
+  "subject": "fix(ui): show accessible em dash placeholders in empty table cells (#19734)",
+  "split": "tuning",
+  "category": "VALUE_ASSERTION_ONLY",
+  "subCategory": "empty-cell-placeholder",
+  "specPath": "test/admin/e2e/list-view/e2e.spec.ts",
+  "specFileCountInCommit": 4,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "1884:       )\n1885: \n1886:       await expect(page.locator('.row-2 .cell-namedGroup__someTextField')).toHaveText(\n1887:         '<No Some Text Field>',\n1888:       )\n1889:     })\n1890: \n1891:     test('should allow sorting by nested field within tab in separate column', async () => {\n1892:       await page.goto(postsUrl.list)\n1893:       await openColumnControls(page)\n1894:       await clickColumnSelectorItem({\n1895:         container: page,\n1896:         label: 'Named Tab > Nested Text Field In Named Tab',\n1897:       })\n1898: \n1899:       await sortColumn(page, {\n1900:         fieldPath: 'namedTab.nestedTextFieldInNamedTab',\n1901:         targetState: 'asc',\n1902:       })\n1903: \n1904:       await expect(page.locator('.row-1 .cell-namedTab__nestedTextFieldInNamedTab')).toHaveText(\n1905:         '<No Nested Text Field In Named Tab>',\n1906:       )\n1907: \n1908:       await expect(page.locator('.row-2 .cell-namedTab__nestedTextFieldInNamedTab')).toHaveText(\n1909:         'nested text in named tab',\n1910:       )\n1911: \n1912:       await sortColumn(page, {\n1913:         fieldPath: 'namedTab.nestedTextFieldInNamedTab',\n1914:         targetState: 'desc',\n1915:       })\n1916: \n1917:       await expect(page.locator('.row-1 .cell-namedTab__nestedTextFieldInNamedTab')).toHaveText(\n1918:         'nested text in named tab',\n1919:       )\n1920: \n1921:       await expect(page.locator('.row-2 .cell-namedTab__nestedTextFieldInNamedTab')).toHaveText(\n1922:         '<No Nested Text Field In Named Tab>',\n1923:       )\n1924:     })",
+  "specChange": {
+    "file": "test/admin/e2e/list-view/e2e.spec.ts",
+    "removedLine": "await expect(page.locator('.row-1 .cell-namedTab__nestedTextFieldInNamedTab')).toHaveText(",
+    "addedLine": "await expect(",
+    "removedLineNo": 1904,
+    "addedLineNo": 1904,
+    "kind": "both",
+    "oldLiterals": [
+      ".row-1 .cell-namedTab__nestedTextFieldInNamedTab"
+    ],
+    "newLiterals": []
+  },
+  "appDiffPath": "evals/corpus/diffs/payloadcms__payload--a68c2d36.patch",
+  "expectedPatch": null,
+  "notes": "toHaveText updated across 4 specs for accessible em-dash placeholders."
+}

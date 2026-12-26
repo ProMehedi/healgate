@@ -1,0 +1,39 @@
+{
+  "id": "mattermost__mattermost--80e24d42",
+  "repo": "mattermost/mattermost",
+  "license": "MIT",
+  "sha": "80e24d42c7691124448016e92f069f93996465f9",
+  "url": "https://github.com/mattermost/mattermost/commit/80e24d42c7691124448016e92f069f93996465f9",
+  "subject": "Fix English source strings and descriptions that translators flagged (#39204)",
+  "split": "held-out",
+  "category": "I18N_RENAME",
+  "subCategory": "i18n-substring-rename",
+  "specPath": "e2e-tests/playwright/specs/functional/system_console/ldap/user_attributes_sync.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".json",
+    ".tsx"
+  ],
+  "specBefore": "197:         const linked = await createLinkedField(adminClient, 'sync_ldap', 'rank', [\n198:             {name: 'Low', rank: 1},\n199:             {name: 'High', rank: 2},\n200:         ]);\n201: \n202:         try {\n203:             const {adminUser} = await pw.getAdminClient();\n204:             const {systemConsolePage} = await pw.testBrowser.login(adminUser!);\n205: \n206:             await systemConsolePage.gotoAdLdap();\n207:             const input = systemConsolePage.page.getByTestId(`custom_profile_attribute-${linked.name}input`);\n208:             await expect(input).toBeVisible();\n209: \n210:             // * Input is disabled - cannot be typed into\n211:             await expect(input).toBeDisabled();\n212: \n213:             // * Tooltip explains this is a management attribute (scoped to avoid matching other linked fields on the page)\n214:             await expect(\n215:                 systemConsolePage.page\n216:                     .getByTestId(`custom_profile_attribute-${linked.name}help-text`)\n217:                     .getByText('management attribute of type rank'),\n218:             ).toBeVisible();\n219:         } finally {\n220:             await deleteLinkedFieldQuietly(adminClient, linked);\n221:         }\n222:     });\n223: });\n224: \n225: test.describe('User attributes sync — SAML settings page', () => {\n226:     let adminClient: Client4;\n227:     let fieldId: string;\n228:     let fieldName: string;\n229: \n230:     test.beforeEach(async ({pw}) => {\n231:         await pw.ensureLicense();\n232:         await pw.skipIfNoLicense();\n233: \n234:         const clientInfo = await pw.getAdminClient();\n235:         adminClient = clientInfo.adminClient;\n236: \n237:         fieldName = `sync_saml_${getRandomId()}`;",
+  "specChange": {
+    "file": "e2e-tests/playwright/specs/functional/system_console/ldap/user_attributes_sync.spec.ts",
+    "removedLine": ".getByText('management attribute of type rank'),",
+    "addedLine": ".getByText('linked to an attribute of type rank'),",
+    "removedLineNo": 217,
+    "addedLineNo": 217,
+    "kind": "locator",
+    "oldLiterals": [
+      "management attribute of type rank"
+    ],
+    "newLiterals": [
+      "linked to an attribute of type rank"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/mattermost__mattermost--80e24d42.patch",
+  "expectedPatch": {
+    "line": 217,
+    "oldLiteral": "management attribute of type rank",
+    "newLiteral": "linked to an attribute of type rank"
+  },
+  "notes": "Single spec user_attributes_sync.spec.ts; substring change inside en.json defaultMessage around {type} interpolation."
+}

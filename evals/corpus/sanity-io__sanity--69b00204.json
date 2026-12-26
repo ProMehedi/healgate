@@ -1,0 +1,33 @@
+{
+  "id": "sanity-io__sanity--69b00204",
+  "repo": "sanity-io/sanity",
+  "license": "MIT",
+  "sha": "69b00204bb73ae1df2c32ad3ea4590ac0e30d309",
+  "url": "https://github.com/sanity-io/sanity/commit/69b00204bb73ae1df2c32ad3ea4590ac0e30d309",
+  "subject": "feat(sanity): add document group inventory inspector",
+  "split": "tuning",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "helper-extraction-multi-spec",
+  "specPath": "e2e/tests/document-actions/unpublish.spec.ts",
+  "specFileCountInCommit": 2,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "14:   const documentStatus = page.getByTestId('pane-footer-document-status')\n15:   const publishButton = page.getByTestId('action-publish')\n16:   const unpublishButton = page.getByTestId('action-unpublish')\n17:   const titleInput = page.getByTestId('field-title').getByTestId('string-input')\n18: \n19:   const unpublishModal = page\n20:     .getByTestId('document-panel-portal')\n21:     .locator('div')\n22:     .filter({hasText: 'Unpublish document?Are you'})\n23:     .nth(1)\n24: \n25:   await createDraftDocument('/content/book')\n26:   await titleInput.fill(titleA)\n27:   // Wait for the document to finish saving (may show Created or Edited depending on timing)\n28:   await expectCreatedOrEditedStatus(documentStatus)\n29: \n30:   // Wait for the document to be published.\n31:   await publishButton.click()\n32:   await expectPublishedStatus(documentStatus)\n33: \n34:   const inventoryButton = page.getByTestId('action-document-group-inventory')\n35:   const inventory = page.getByTestId('document-group-inventory')\n36: \n37:   const publishedVariant = inventory\n38:     .locator('[data-variant-set=\"Published\"]')\n39:     .getByRole('button', {name: 'All users (Default)', exact: true})\n40: \n41:   const draftVariant = inventory\n42:     .locator('[data-variant-set=\"Draft\"]')\n43:     .getByRole('button', {name: 'All users (Default)', exact: true})\n44: \n45:   // Open the inventory and switch to the published variant.\n46:   await inventoryButton.click()\n47:   await expect(publishedVariant).toBeVisible()\n48:   await publishedVariant.click()\n49: \n50:   // Close the inventory so the unpublish action is interactable.\n51:   await inventoryButton.click()\n52: \n53:   await expect(unpublishButton).toBeVisible()\n54:   await unpublishButton.click()",
+  "specChange": {
+    "file": "e2e/tests/document-actions/unpublish.spec.ts",
+    "removedLine": "const inventoryButton = page.getByTestId('action-document-group-inventory')",
+    "addedLine": "const inventory = getDocumentGroupInventory(page)",
+    "removedLineNo": 34,
+    "addedLineNo": 39,
+    "kind": "locator",
+    "oldLiterals": [
+      "action-document-group-inventory"
+    ],
+    "newLiterals": []
+  },
+  "appDiffPath": "evals/corpus/diffs/sanity-io__sanity--69b00204.patch",
+  "expectedPatch": null,
+  "notes": "2 specs replaced getByTestId('action-document-group-inventory') with getDocumentGroupInventory(page)."
+}

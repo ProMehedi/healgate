@@ -1,0 +1,35 @@
+{
+  "id": "payloadcms__payload--f743abfa",
+  "repo": "payloadcms/payload",
+  "license": "MIT",
+  "sha": "f743abfa2f888921f29fbca36e67bed5cb8fc05a",
+  "url": "https://github.com/payloadcms/payload/commit/f743abfa2f888921f29fbca36e67bed5cb8fc05a",
+  "subject": "feat: add order option to admin sidebar tabs (#20522)",
+  "split": "tuning",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "helper-extraction-multi-spec",
+  "specPath": "test/admin/e2e/sidebar-tabs/e2e.spec.ts",
+  "specFileCountInCommit": 3,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "25: describe('Sidebar Tabs', () => {\n26:   beforeAll(async ({ browser }, testInfo) => {\n27:     const prebuild = false // Boolean(process.env.CI)\n28:     testInfo.setTimeout(TEST_TIMEOUT_LONG)\n29: \n30:     const config = await initPayloadE2ENoConfig<Config>({ dirname, prebuild })\n31:     serverURL = config.serverURL\n32: \n33:     adminUrl = new AdminUrlUtil(serverURL, 'admin')\n34: \n35:     const context = await browser.newContext()\n36:     ;({ page } = await initPage({ context, serverURL }))\n37:   })\n38: \n39:   describe('Custom Tabs', () => {\n40:     test('should render custom sidebar tabs', async () => {\n41:       await page.goto(adminUrl.admin)\n42:       await page.waitForURL(adminUrl.admin)\n43:       await openNav(page)\n44: \n45:       const foldersTabButton = page.locator('button[title=\"Folders\"]')\n46:       const settingsTabButton = page.locator('button[title=\"Settings\"]')\n47: \n48:       await expect(foldersTabButton).toBeVisible()\n49:       await expect(settingsTabButton).toBeVisible()\n50:     })\n51: \n52:     test('should switch to custom tab when clicked', async () => {\n53:       await page.goto(adminUrl.admin)\n54:       await page.waitForURL(adminUrl.admin)\n55:       await openNav(page)\n56: \n57:       const customTabButton = page.locator('button[title=\"Folders\"]').first()\n58: \n59:       await customTabButton.click()\n60: \n61:       const customTabContent = page.locator('text=Example folders tab content.')\n62: \n63:       await expect(customTabContent).toBeVisible()\n64:     })\n65: ",
+  "specChange": {
+    "file": "test/admin/e2e/sidebar-tabs/e2e.spec.ts",
+    "removedLine": "const foldersTabButton = page.locator('button[title=\"Folders\"]')",
+    "addedLine": "const foldersTabButton = getSidebarTab('Folders')",
+    "removedLineNo": 45,
+    "addedLineNo": 47,
+    "kind": "locator",
+    "oldLiterals": [
+      "button[title=\"Folders\"]"
+    ],
+    "newLiterals": [
+      "Folders"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/payloadcms__payload--f743abfa.patch",
+  "expectedPatch": null,
+  "notes": "3 specs replaced button[title=\"Folders\"] with getSidebarTab('Folders')."
+}

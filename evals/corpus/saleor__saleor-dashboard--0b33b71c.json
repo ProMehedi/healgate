@@ -1,0 +1,34 @@
+{
+  "id": "saleor__saleor-dashboard--0b33b71c",
+  "repo": "saleor/saleor-dashboard",
+  "license": "BSD",
+  "sha": "0b33b71cda3d1a5f7724ce5c8de5a4102ec5a869",
+  "url": "https://github.com/saleor/saleor-dashboard/commit/0b33b71cda3d1a5f7724ce5c8de5a4102ec5a869",
+  "subject": "Fix SALEOR_119 and SALEOR_120 tests after release installed extensions (#5548)",
+  "split": "held-out",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "pom-assertion-change",
+  "specPath": "playwright/tests/apps.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "25:   page,\n26: }) => {\n27:   await appsPage.gotoExtensionsList();\n28:   await appsPage.installExternalAppButton.click();\n29:   await appsPage.typeManifestUrl(\"https://klaviyo.saleor.app/api/manifest\");\n30:   await appsPage.installAppFromManifestButton.click();\n31:   await expect(installationPage.appInstallationPageHeader).toHaveText(\n32:     \"You are about to install Klaviyo\",\n33:     {\n34:       // Klaviyo app can take a while to respond with manifest if it's\n35:       // cold-starting\n36:       timeout: PRE_INSTALLATION_TIMEOUT,\n37:     },\n38:   );\n39:   await installationPage.installAppButton.click();\n40: \n41:   await appsPage.expectSuccessBanner({ timeout: INSTALLATION_PENDING_TIMEOUT });\n42:   await expect(appsPage.installedAppRow.first()).toBeVisible();\n43:   await expect(appsPage.installationPendingLabel).not.toBeVisible();\n44: \n45:   await expect(appsPage.appKlaviyo).toContainText(\"Klaviyo\");\n46:   await expect(appsPage.installedAppRow.filter({ hasText: \"Klaviyo\" }).first()).toBeVisible();\n47:   await appsPage.appKlaviyo.click();\n48: \n49:   const iframeLocator = page.frameLocator(\"iframe\");\n50: \n51:   await expect(iframeLocator.getByLabel(\"PUBLIC_TOKEN\")).toBeVisible({\n52:     // Klavyio's UI can take a while to load initially\n53:     timeout: APP_EXPECT_UI_TIMEOUT,\n54:   });\n55:   await iframeLocator.getByLabel(\"PUBLIC_TOKEN\").fill(\"test_token\");\n56:   await iframeLocator.getByText(\"Save\").click();\n57:   await appsPage.expectSuccessBanner({ timeout: INSTALLATION_PENDING_TIMEOUT });\n58: });\n59: test(\"TC: SALEOR_120 User should be able to delete thirdparty app #e2e\", async () => {\n60:   await appPage.waitForNetworkIdleAfterAction(() =>\n61:     appPage.goToExistingAppPage(APPS.appToBeDeleted.id),\n62:   );\n63:   await appPage.pageHeader.waitFor({ state: \"visible\", timeout: 10000 });\n64:   await expect(appPage.pageHeader).toContainText(\"Saleor QA App\");\n65:   await appPage.deleteButton.click();",
+  "specChange": {
+    "file": "playwright/tests/apps.spec.ts",
+    "removedLine": "await expect(appsPage.appKlaviyo).toContainText(\"Klaviyo\");",
+    "addedLine": "await expect(appsPage.appKlaviyoViewDetailsButton).toContainText(\"View details\");",
+    "removedLineNo": 45,
+    "addedLineNo": 45,
+    "kind": "value-assertion",
+    "oldLiterals": [
+      "Klaviyo"
+    ],
+    "newLiterals": [
+      "View details"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/saleor__saleor-dashboard--0b33b71c.patch",
+  "expectedPatch": null,
+  "notes": "POM property changed from appKlaviyo to appKlaviyoViewDetailsButton."
+}

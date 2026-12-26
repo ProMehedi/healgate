@@ -1,0 +1,40 @@
+{
+  "id": "actualbudget__actual--9ab36c24",
+  "repo": "actualbudget/actual",
+  "license": "MIT",
+  "sha": "9ab36c243329d60b66716e211c053e6ff212613f",
+  "url": "https://github.com/actualbudget/actual/commit/9ab36c243329d60b66716e211c053e6ff212613f",
+  "subject": "💾  OPFS - Phase 5 - Make the new browser storage engine the default (#9274)",
+  "split": "tuning",
+  "category": "LITERAL_RENAME",
+  "subCategory": "jsx-label-rename",
+  "specPath": "packages/desktop-client/e2e/storage.test.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".js",
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "262:     await expect(report.getByRole('alert')).toHaveText(/Switching back failed/);\n263: \n264:     // Back on the previous engine the budget opens as it did before, even\n265:     // where the choice cannot be stored: the address carries it too\n266:     await page.evaluate(() => {\n267:       Storage.prototype.setItem = () => {\n268:         throw new DOMException('full', 'QuotaExceededError');\n269:       };\n270:     });\n271:     const reloaded = page.waitForEvent('load', { timeout: 60_000 });\n272:     await goBack.click();\n273:     await reloaded;\n274:     await expect(page.getByTestId('budget-table')).toBeVisible({\n275:       timeout: 60_000,\n276:     });\n277:     await expectAllySavingsBalance(page, balance);\n278:     expectStorageLayout(await inspectStorage(page), 'legacy');\n279:     const settingsPage = await new Navigation(page).goToSettingsPage();\n280:     await settingsPage.goToSection('Experimental');\n281:     await expect(\n282:       page.getByRole('checkbox', { name: 'New browser storage engine' }),\n283:     ).not.toBeChecked();\n284:   });\n285: \n286:   test('moves a budget when it is opened again after a failed move', async ({\n287:     browser,\n288:   }) => {\n289:     test.skip(!usesNewStorage, 'only meaningful for the new storage');\n290: \n291:     page = await browser.newPage();\n292:     const balance = await createLegacyBudgetThenSwitch(page);\n293:     await setLegacyCopyUnreadable(page, true);\n294:     await page.getByText('Test Budget').click();\n295:     const report = failedMoveReport(page);\n296:     await expect(report).toBeVisible({ timeout: 60_000 });\n297:     await report.getByRole('button', { name: 'OK' }).click();\n298:     await expect(report).toBeHidden();\n299: \n300:     await setLegacyCopyUnreadable(page, false);\n301:     await page.getByText('Test Budget').click();\n302:     await expect(page.getByTestId('budget-table')).toBeVisible({",
+  "specChange": {
+    "file": "packages/desktop-client/e2e/storage.test.ts",
+    "removedLine": "page.getByRole('checkbox', { name: 'New browser storage engine' }),",
+    "addedLine": "page.getByRole('checkbox', { name: 'Browser storage engine' }),",
+    "removedLineNo": 282,
+    "addedLineNo": 283,
+    "kind": "locator",
+    "oldLiterals": [
+      "New browser storage engine"
+    ],
+    "newLiterals": [
+      "Browser storage engine"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/actualbudget__actual--9ab36c24.patch",
+  "expectedPatch": {
+    "line": 282,
+    "oldLiteral": "New browser storage engine",
+    "newLiteral": "Browser storage engine"
+  },
+  "notes": "title={<Trans>New browser storage engine</Trans>} -> <Trans>Browser storage engine</Trans>; single spec storage.test.ts (unrelated helper touched in same PR)."
+}

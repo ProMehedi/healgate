@@ -1,0 +1,33 @@
+diff --git a/app/components/user-dropdown.tsx b/app/components/user-dropdown.tsx
+index 2782c0b..e3766d2 100644
+--- a/app/components/user-dropdown.tsx
++++ b/app/components/user-dropdown.tsx
+@@ -25,6 +25,7 @@ export function UserDropdown() {
+ 						// this is for progressive enhancement
+ 						onClick={(e) => e.preventDefault()}
+ 						className="flex items-center gap-2"
++						aria-label="User menu"
+ 					>
+ 						<Img
+ 							className="size-8 rounded-full object-cover"
+@@ -32,6 +33,7 @@ export function UserDropdown() {
+ 							src={getUserImgSrc(user.image?.objectKey)}
+ 							width={256}
+ 							height={256}
++							aria-hidden="true"
+ 						/>
+ 						<span className="text-body-sm font-bold">
+ 							{user.name ?? user.username}
+
+diff --git a/app/routes/users+/index.tsx b/app/routes/users+/index.tsx
+index 038dadb..d6a5e12 100644
+--- a/app/routes/users+/index.tsx
++++ b/app/routes/users+/index.tsx
+@@ -45,6 +45,7 @@ export default function UsersRoute({ loaderData }: Route.ComponentProps) {
+ 									<Link
+ 										to={user.username}
+ 										className="bg-muted flex h-36 w-44 flex-col items-center justify-center rounded-lg px-5 py-3"
++										aria-label={`${user.name || user.username} profile`}
+ 									>
+ 										<Img
+ 											alt={user.name ?? user.username}

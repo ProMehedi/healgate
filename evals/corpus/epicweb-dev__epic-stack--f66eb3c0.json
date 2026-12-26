@@ -1,0 +1,35 @@
+{
+  "id": "epicweb-dev__epic-stack--f66eb3c0",
+  "repo": "epicweb-dev/epic-stack",
+  "license": "MIT",
+  "sha": "f66eb3c0150e108a3b0039b78024c91f48a785d7",
+  "url": "https://github.com/epicweb-dev/epic-stack/commit/f66eb3c0150e108a3b0039b78024c91f48a785d7",
+  "subject": "Upgrade conform version (#382)",
+  "split": "tuning",
+  "category": "DYNAMIC_OR_COMPONENT_PROP",
+  "subCategory": "library-validation-copy",
+  "specPath": "tests/e2e/notes.test.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "1: import { faker } from '@faker-js/faker'\n2: import { expect, test } from '../playwright-utils.ts'\n3: \n4: test('Users can create notes', async ({ login, page }) => {\n5: \tconst user = await login()\n6: \tawait page.goto(`/users/${user.username}/notes`)\n7: \n8: \tconst newNote = createNewNote()\n9: \tawait page.getByRole('link', { name: /New Note/i }).click()\n10: \n11: \t// blank form submission should result in errors\n12: \tawait page.getByRole('button', { name: /submit/i }).click()\n13: \t// count errors\n14: \tawait expect(\n15: \t\tpage.getByText('String must contain at least 1 character(s)'),\n16: \t).toHaveCount(2)\n17: \n18: \t// fill in form and submit\n19: \tawait page.getByRole('textbox', { name: /title/i }).fill(newNote.title)\n20: \tawait page.getByRole('textbox', { name: /content/i }).fill(newNote.content)\n21: \n22: \tawait page.getByRole('button', { name: /submit/i }).click()\n23: \tawait expect(page.getByText('Note created', { exact: true })).toBeVisible()\n24: \tawait expect(page).toHaveURL(new RegExp(`/users/${user.username}/notes/.*`))\n25: })\n26: \n27: test('Users can edit notes', async ({ login, page }) => {\n28: \tconst user = await login()\n29: \tawait page.goto(`/users/${user.username}/notes`)\n30: \n31: \t// create a note\n32: \tconst newNote = createNewNote()\n33: \tawait page.getByRole('link', { name: /New Note/i }).click()\n34: \n35: \tawait page.getByRole('textbox', { name: /title/i }).fill(newNote.title)",
+  "specChange": {
+    "file": "tests/e2e/notes.test.ts",
+    "removedLine": "page.getByText('String must contain at least 1 character(s)'),",
+    "addedLine": "page.getByText('Required'),",
+    "removedLineNo": 15,
+    "addedLineNo": 15,
+    "kind": "locator",
+    "oldLiterals": [
+      "String must contain at least 1 character(s)"
+    ],
+    "newLiterals": [
+      "Required"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/epicweb-dev__epic-stack--f66eb3c0.patch",
+  "expectedPatch": null,
+  "notes": "getByText('String must contain at least 1 character(s)') -> getByText('Required') from Conform/Zod upgrade (not verbatim in app diff)."
+}

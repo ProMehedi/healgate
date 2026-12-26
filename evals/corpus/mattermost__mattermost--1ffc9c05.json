@@ -1,0 +1,33 @@
+{
+  "id": "mattermost__mattermost--1ffc9c05",
+  "repo": "mattermost/mattermost",
+  "license": "MIT",
+  "sha": "1ffc9c05d7636e91fe06465efd1cedf3e750a8e7",
+  "url": "https://github.com/mattermost/mattermost/commit/1ffc9c05d7636e91fe06465efd1cedf3e750a8e7",
+  "subject": "MM-72686 Make theme settings selection, code preview and color picker accessible (#41100)",
+  "split": "held-out",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "locator-strategy-multi-spec",
+  "specPath": "e2e-tests/playwright/specs/accessibility/channels/theme_settings.spec.ts",
+  "specFileCountInCommit": 3,
+  "changedFileKinds": [
+    ".json",
+    ".tsx"
+  ],
+  "specBefore": "40:     await displaySettings.toBeVisible();\n41: \n42:     // * The display tab should have no accessibility violations\n43:     accessibilityScanResults = await ab.analyze();\n44:     expect(accessibilityScanResults.violations).toHaveLength(0);\n45: \n46:     // # Open the theme section\n47:     await page.keyboard.press('Tab');\n48:     await page.keyboard.press('Space');\n49: \n50:     // * The theme section should be open\n51:     await displaySettings.verifySectionIsExpanded('theme');\n52: \n53:     // # Turn off OS sync using the keyboard to reach the manual theme picker\n54:     const sync = page.getByLabel('Sync with OS appearance');\n55:     await expect(sync).toBeFocused();\n56:     await expect(sync).toBeChecked();\n57:     await page.keyboard.press('Space');\n58:     await expect(sync).not.toBeChecked();\n59:     await page.keyboard.press('Tab');\n60:     await expect(page.getByLabel('Premade themes')).toBeFocused();\n61: \n62:     // * The theme section for premade themes should have no accessibility violations\n63:     accessibilityScanResults = await ab.analyze();\n64:     expect(accessibilityScanResults.violations).toHaveLength(0);\n65: \n66:     // * Should be able to tab through the options\n67:     await page.keyboard.press('Tab');\n68:     await expect(page.getByRole('button', {name: 'Denim'})).toBeFocused();\n69:     await page.keyboard.press('Tab');\n70:     await expect(page.getByRole('button', {name: 'Sapphire'})).toBeFocused();\n71:     await page.keyboard.press('Tab');\n72:     await expect(page.getByRole('button', {name: 'Quartz'})).toBeFocused();\n73:     await page.keyboard.press('Tab');\n74:     await expect(page.getByRole('button', {name: 'Indigo'})).toBeFocused();\n75:     await page.keyboard.press('Tab');\n76:     await expect(page.getByRole('button', {name: 'Onyx'})).toBeFocused();\n77:     await page.keyboard.press('Tab');\n78: \n79:     // Note: There's no \"Apply to all your teams\" option because this user is only on one team\n80:     await expect(page.getByRole('button', {name: 'Save'})).toBeFocused();",
+  "specChange": {
+    "file": "e2e-tests/playwright/specs/accessibility/channels/theme_settings.spec.ts",
+    "removedLine": "await expect(page.getByLabel('Premade themes')).toBeFocused();",
+    "addedLine": "await expect(page.getByRole('radio', {name: 'Premade themes'})).toBeFocused();",
+    "removedLineNo": 60,
+    "addedLineNo": 60,
+    "kind": "locator",
+    "oldLiterals": [],
+    "newLiterals": [
+      "radio"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/mattermost__mattermost--1ffc9c05.patch",
+  "expectedPatch": null,
+  "notes": "3 specs changed getByLabel('Premade themes') -> getByRole('radio', {name: 'Premade themes'})."
+}

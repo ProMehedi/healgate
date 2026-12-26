@@ -1,0 +1,33 @@
+{
+  "id": "mattermost__mattermost--4b32c6f0",
+  "repo": "mattermost/mattermost",
+  "license": "MIT",
+  "sha": "4b32c6f092d84602989d78a5eda768d2b1856c76",
+  "url": "https://github.com/mattermost/mattermost/commit/4b32c6f092d84602989d78a5eda768d2b1856c76",
+  "subject": "MM-70921: Fix rich text editor parity with posted messages (#38852)",
+  "split": "held-out",
+  "category": "VALUE_ASSERTION_ONLY",
+  "subCategory": "value-assertion-selector",
+  "specPath": "e2e-tests/playwright/specs/functional/channels/wysiwyg_editor/autocomplete.spec.ts",
+  "specFileCountInCommit": 1,
+  "changedFileKinds": [
+    ".ts",
+    ".tsx"
+  ],
+  "specBefore": "49:         // is order-dependent (recency, username collisions), so avoid pressing Enter.\n50:         await list.getByText(created.username, {exact: false}).first().click();\n51:         await expect(editor.input).toContainText(`@${created.username}`);\n52:     });\n53: \n54:     test('~channel autocomplete opens and completes', async ({pw}) => {\n55:         const {adminClient, user, userClient, team} = await pw.initSetup();\n56:         await setWysiwygUserPreference(userClient, user.id, true);\n57:         const linked = await adminClient.createPublicChannel(team.id, 'Wysiwyg Target');\n58:         await adminClient.addToChannel(user.id, linked.id);\n59: \n60:         const {channelsPage, page} = await pw.testBrowser.login(user);\n61:         await channelsPage.goto(team.name, 'off-topic');\n62: \n63:         const editor = new WysiwygEditor(page.getByTestId('post-create'));\n64:         await editor.toBeVisible();\n65:         await editor.type(`~${linked.name.slice(0, 5)}`);\n66: \n67:         await expect(editor.suggestionList()).toBeVisible();\n68:         await editor.press('Enter');\n69:         await expect(editor.input).toContainText(`~${linked.name}`);\n70:     });\n71: \n72:     /**\n73:      * @objective Verify that WYSIWYG channel autocomplete renders the channels already known locally while a search\n74:      * for more channels is still in flight.\n75:      *\n76:      * The post_textbox equivalent goes on to verify that the search response is merged into what is already\n77:      * rendered. The WYSIWYG editor never applies that response — the searched group keeps its loading indicator\n78:      * indefinitely — so this test asserts only what the editor does today.\n79:      */\n80:     test('~channel autocomplete shows local results while a search is in flight', async ({pw}) => {\n81:         const {adminClient, user, userClient, team} = await pw.initSetup();\n82:         await setWysiwygUserPreference(userClient, user.id, true);\n83: \n84:         const localChannel = await adminClient.createPublicChannel(team.id, 'AC Z WYSIWYG Local', 'ac-wysiwyg-local');\n85:         await adminClient.addToChannel(user.id, localChannel.id);\n86: \n87:         const {channelsPage, page} = await pw.testBrowser.login(user);\n88:         await channelsPage.goto(team.name, 'off-topic');\n89: ",
+  "specChange": {
+    "file": "e2e-tests/playwright/specs/functional/channels/wysiwyg_editor/autocomplete.spec.ts",
+    "removedLine": "await expect(editor.input).toContainText(`~${linked.name}`);",
+    "addedLine": "await expect(editor.input.locator('.mention-link')).toHaveText(`~${linked.display_name}`);",
+    "removedLineNo": 69,
+    "addedLineNo": 69,
+    "kind": "value-assertion",
+    "oldLiterals": [],
+    "newLiterals": [
+      ".mention-link"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/mattermost__mattermost--4b32c6f0.patch",
+  "expectedPatch": null,
+  "notes": "toContainText(`~${linked.name}`) -> locator('.mention-link').toHaveText(`~${linked.display_name}`)."
+}

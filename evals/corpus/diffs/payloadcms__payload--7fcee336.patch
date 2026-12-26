@@ -1,0 +1,523 @@
+diff --git a/packages/ui/src/elements/BulkUpload/AddingFilesView/index.tsx b/packages/ui/src/elements/BulkUpload/AddingFilesView/index.tsx
+index e5c24f01..710e4e70 100644
+--- a/packages/ui/src/elements/BulkUpload/AddingFilesView/index.tsx
++++ b/packages/ui/src/elements/BulkUpload/AddingFilesView/index.tsx
+@@ -13,6 +13,7 @@ import { Button } from '../../Button/index.js'
+ import { DialogHeader } from '../../Dialog/DialogHeader/index.js'
+ import { DialogModal } from '../../Dialog/DialogModal/index.js'
+ import { DialogTitle } from '../../Dialog/DialogTitle/index.js'
++import { Dropzone } from '../../Dropzone/index.js'
+ import { ErrorPill } from '../../ErrorPill/index.js'
+ import { LoadingOverlay } from '../../Loading/index.js'
+ import { ActionsBar } from '../ActionsBar/index.js'
+@@ -71,72 +72,84 @@ export function AddingFilesView({ modalSlug }: Props) {
+   const totalFileCount = isInitializing
+     ? (initialFiles?.length ?? initialForms?.length)
+     : forms.length
+-  const canAddMoreFiles = typeof maxFiles === 'number' ? totalFileCount < maxFiles : true
++  const isBelowMaxFiles = typeof maxFiles === 'number' ? totalFileCount < maxFiles : true
++  const canAddFiles = isBelowMaxFiles && !isInitializing
+ 
+   const collectionConfig = getEntityConfig({ collectionSlug })
+ 
+   return (
+     <>
+       <DialogModal className={baseClass} size="large" slug={modalSlug}>
+-        <DialogHeader
+-          onClose={() => openModal(discardBulkUploadModalSlug)}
+-          showClose={true}
+-          title={
+-            <div className={`${baseClass}__header-title-section`}>
+-              <DialogTitle title={t('upload:bulkUpload')} />
+-              {totalErrorCount > 0 && <ErrorPill count={totalErrorCount} i18n={i18n} withMessage />}
+-            </div>
+-          }
++        <Dropzone
++          className={`${baseClass}__dropzone`}
++          disabled={!canAddFiles}
++          dropzoneStyle="outline"
++          isPasteEnabled={false}
++          multipleFiles
++          onChange={handleAddFiles}
+         >
+-          {canAddMoreFiles && !isInitializing ? (
+-            <Button
+-              buttonStyle="secondary"
+-              icon={<PlusIcon size={24} />}
+-              iconPosition="left"
+-              onClick={() => openModal(addMoreFilesModalSlug)}
+-            >
+-              {t('upload:addFiles')}
+-            </Button>
+-          ) : null}
+-
+-          <EditManyBulkUploads collection={collectionConfig} />
+-        </DialogHeader>
+-
+-        <div className={`${baseClass}__body`}>
+-          <FileSidebar />
+-
+-          <div className={`${baseClass}__editView`}>
+-            {activeForm && !isInitializing ? (
+-              <DocumentInfoProvider
+-                collectionSlug={collectionSlug}
+-                currentEditor={user}
+-                docPermissions={docPermissions}
+-                hasPublishedDoc={false}
+-                hasPublishPermission={hasPublishPermission}
+-                hasSavePermission={hasSavePermission}
+-                id={null}
+-                initialData={getDataFromFormState(activeForm.formState, true)}
+-                initialState={activeForm.formState}
+-                isLocked={false}
+-                key={`${collectionSlug}-${activeIndex}-${forms.length}`}
+-                lastUpdateTime={0}
+-                mostRecentVersionIsAutosaved={false}
+-                unpublishedVersionCount={0}
+-                Upload={documentSlots.Upload}
+-                versionCount={0}
++          <DialogHeader
++            onClose={() => openModal(discardBulkUploadModalSlug)}
++            showClose={true}
++            title={
++              <div className={`${baseClass}__header-title-section`}>
++                <DialogTitle title={t('upload:bulkUpload')} />
++                {totalErrorCount > 0 && (
++                  <ErrorPill count={totalErrorCount} i18n={i18n} withMessage />
++                )}
++              </div>
++            }
++          >
++            {canAddFiles ? (
++              <Button
++                buttonStyle="secondary"
++                icon={<PlusIcon size={24} />}
++                iconPosition="left"
++                onClick={() => openModal(addMoreFilesModalSlug)}
+               >
+-                <EditForm
+-                  resetUploadEdits={resetUploadEdits}
+-                  submitted={hasSubmitted}
+-                  updateUploadEdits={updateUploadEdits}
+-                  uploadEdits={activeForm?.uploadEdits}
+-                />
+-              </DocumentInfoProvider>
++                {t('upload:addFiles')}
++              </Button>
+             ) : null}
++
++            <EditManyBulkUploads collection={collectionConfig} />
++          </DialogHeader>
++
++          <div className={`${baseClass}__body`}>
++            <FileSidebar />
++
++            <div className={`${baseClass}__editView`}>
++              {activeForm && !isInitializing ? (
++                <DocumentInfoProvider
++                  collectionSlug={collectionSlug}
++                  currentEditor={user}
++                  docPermissions={docPermissions}
++                  hasPublishedDoc={false}
++                  hasPublishPermission={hasPublishPermission}
++                  hasSavePermission={hasSavePermission}
++                  id={null}
++                  initialData={getDataFromFormState(activeForm.formState, true)}
++                  initialState={activeForm.formState}
++                  isLocked={false}
++                  key={`${collectionSlug}-${activeIndex}-${forms.length}`}
++                  lastUpdateTime={0}
++                  mostRecentVersionIsAutosaved={false}
++                  unpublishedVersionCount={0}
++                  Upload={documentSlots.Upload}
++                  versionCount={0}
++                >
++                  <EditForm
++                    resetUploadEdits={resetUploadEdits}
++                    submitted={hasSubmitted}
++                    updateUploadEdits={updateUploadEdits}
++                    uploadEdits={activeForm?.uploadEdits}
++                  />
++                </DocumentInfoProvider>
++              ) : null}
++            </div>
+           </div>
+-        </div>
+ 
+-        <ActionsBar />
++          <ActionsBar />
++        </Dropzone>
+ 
+         {/* Inside the dialog, so the upload progress toast, which moves into it, stays on top. */}
+         {isUploading && <LoadingOverlay animationDuration="250ms" overlayType="fullscreen" show />}
+
+diff --git a/packages/ui/src/elements/BulkUpload/FormsManager/index.tsx b/packages/ui/src/elements/BulkUpload/FormsManager/index.tsx
+index d539d1c7..48e3ed86 100644
+--- a/packages/ui/src/elements/BulkUpload/FormsManager/index.tsx
++++ b/packages/ui/src/elements/BulkUpload/FormsManager/index.tsx
+@@ -12,7 +12,7 @@ import type {
+ 
+ import { useModal } from '@faceless-ui/modal'
+ import { getTranslation } from '@payloadcms/translations'
+-import { formatAdminURL, parseErrorResponse, validateMimeType } from 'payload/shared'
++import { formatAdminURL, parseErrorResponse } from 'payload/shared'
+ import * as qs from 'qs-esm'
+ import React from 'react'
+ import { toast } from 'sonner'
+@@ -35,6 +35,7 @@ import {
+   getUploadProgressMessage,
+ } from '../../../providers/UploadSessions/browser.js'
+ import { hasSavePermission as getHasSavePermission } from '../../../utilities/hasSavePermission.js'
++import { isFileTypeAccepted } from '../../../utilities/isFileTypeAccepted.js'
+ import { isSameOriginURL, uploadRequest } from '../../../utilities/uploadRequest.js'
+ import { useLoadingOverlay } from '../../LoadingOverlay/index.js'
+ import { FieldErrorsToast } from '../../Toasts/fieldErrors.js'
+@@ -193,10 +194,9 @@ export function FormsManagerProvider({ children }: FormsManagerProps) {
+ 
+       const mimeTypes = getEntityConfig({ collectionSlug: slug })?.upload?.mimeTypes
+       if (
+-        mimeTypes?.length &&
+         forms.some(({ formState }) => {
+           const file = formState?.file?.value
+-          return file instanceof File && !validateMimeType(file.type, mimeTypes)
++          return file instanceof File && !isFileTypeAccepted({ file, mimeTypes })
+         })
+       ) {
+         toast.error(t('error:invalidFileType'))
+@@ -365,8 +365,8 @@ export function FormsManagerProvider({ children }: FormsManagerProps) {
+   const addFiles = React.useCallback(
+     async (files: FileList) => {
+       const mimeTypes = getEntityConfig({ collectionSlug })?.upload?.mimeTypes
+-      const acceptedFiles = Array.from(files).filter(
+-        (file) => !mimeTypes?.length || validateMimeType(file.type, mimeTypes),
++      const acceptedFiles = Array.from(files).filter((file) =>
++        isFileTypeAccepted({ file, mimeTypes }),
+       )
+       if (acceptedFiles.length !== files.length) {
+         toast.error(t('error:invalidFileType'))
+
+diff --git a/packages/ui/src/elements/BulkUpload/index.tsx b/packages/ui/src/elements/BulkUpload/index.tsx
+index b669c53b..b9f4f135 100644
+--- a/packages/ui/src/elements/BulkUpload/index.tsx
++++ b/packages/ui/src/elements/BulkUpload/index.tsx
+@@ -3,7 +3,6 @@
+ import type { CollectionSlug, JsonObject } from 'payload'
+ 
+ import { useModal } from '@faceless-ui/modal'
+-import { validateMimeType } from 'payload/shared'
+ import React, { useEffect } from 'react'
+ import { toast } from 'sonner'
+ 
+@@ -14,6 +13,7 @@ import { useConfig } from '../../providers/Config/index.js'
+ import { EditDepthProvider } from '../../providers/EditDepth/index.js'
+ import { useTranslation } from '../../providers/Translation/index.js'
+ import { UploadControlsProvider } from '../../providers/UploadControls/index.js'
++import { isFileTypeAccepted } from '../../utilities/isFileTypeAccepted.js'
+ import { useDrawerDepth } from '../Drawer/index.js'
+ import { AddFilesView } from './AddFilesView/index.js'
+ import { AddingFilesView } from './AddingFilesView/index.js'
+@@ -37,11 +37,7 @@ function DrawerContent() {
+     (acceptedFiles: FileList) => {
+       const fileTransfer = new DataTransfer()
+       for (const candidateFile of acceptedFiles) {
+-        if (
+-          uploadMimeTypes === undefined ||
+-          uploadMimeTypes.length === 0 ||
+-          validateMimeType(candidateFile.type, uploadMimeTypes)
+-        ) {
++        if (isFileTypeAccepted({ file: candidateFile, mimeTypes: uploadMimeTypes })) {
+           fileTransfer.items.add(candidateFile)
+         }
+       }
+
+diff --git a/packages/ui/src/elements/BulkUpload/useOpenListBulkUpload.ts b/packages/ui/src/elements/BulkUpload/useOpenListBulkUpload.ts
+new file mode 100644
+index 00000000..12dfa51b
+--- /dev/null
++++ b/packages/ui/src/elements/BulkUpload/useOpenListBulkUpload.ts
+@@ -0,0 +1,60 @@
++'use client'
++import type { CollectionSlug } from 'payload'
++
++import { useModal } from '@faceless-ui/modal'
++import React from 'react'
++
++import { useHierarchy } from '../../providers/Hierarchy/index.js'
++import { useRouter } from '../../providers/RouterAdapter/index.js'
++import { useBulkUpload } from './index.js'
++
++/**
++ * Returns a function that opens the bulk upload modal for a list view.
++ * New documents go into the current hierarchy parent, and the list refreshes after a successful upload.
++ */
++export function useOpenListBulkUpload({
++  collectionSlug,
++  onBulkUploadSuccess,
++}: {
++  collectionSlug: CollectionSlug
++  onBulkUploadSuccess?: () => void
++}): (args?: { files?: FileList }) => void {
++  const {
++    modalSlug: bulkUploadModalSlug,
++    setCollectionSlug,
++    setInitialFiles,
++    setOnSuccess,
++    setParentID,
++  } = useBulkUpload()
++  const { parent } = useHierarchy()
++  const { openModal } = useModal()
++  const router = useRouter()
++
++  return React.useCallback(
++    ({ files }: { files?: FileList } = {}) => {
++      setCollectionSlug(collectionSlug)
++      setParentID(parent?.id)
++      setInitialFiles(files)
++      openModal(bulkUploadModalSlug)
++      setOnSuccess(() => {
++        if (typeof onBulkUploadSuccess === 'function') {
++          onBulkUploadSuccess()
++        } else {
++          router.refresh()
++        }
++      })
++    },
++    [
++      router,
++      collectionSlug,
++      bulkUploadModalSlug,
++      parent,
++      openModal,
++      setCollectionSlug,
++      setInitialFiles,
++      setParentID,
++      setOnSuccess,
++      onBulkUploadSuccess,
++    ],
++  )
++}
+
+diff --git a/packages/ui/src/elements/BulkUpload/useUploadCollectionOptions.ts b/packages/ui/src/elements/BulkUpload/useUploadCollectionOptions.ts
+index 341db281..8b356d36 100644
+--- a/packages/ui/src/elements/BulkUpload/useUploadCollectionOptions.ts
++++ b/packages/ui/src/elements/BulkUpload/useUploadCollectionOptions.ts
+@@ -1,11 +1,11 @@
+ 'use client'
+ 
+ import { getTranslation } from '@payloadcms/translations'
+-import { validateMimeType } from 'payload/shared'
+ import { useMemo } from 'react'
+ 
+ import { useConfig } from '../../providers/Config/index.js'
+ import { useTranslation } from '../../providers/Translation/index.js'
++import { isFileTypeAccepted } from '../../utilities/isFileTypeAccepted.js'
+ import { useFormsManager } from './FormsManager/index.js'
+ import { useBulkUpload } from './index.js'
+ 
+@@ -29,9 +29,7 @@ export function useUploadCollectionOptions() {
+     return (selectableCollections ?? []).map((slug) => {
+       const config = getEntityConfig({ collectionSlug: slug })
+       const mimeTypes = config.upload?.mimeTypes
+-      const isCompatible = files.every(
+-        (file) => !mimeTypes?.length || validateMimeType(file.type, mimeTypes),
+-      )
++      const isCompatible = files.every((file) => isFileTypeAccepted({ file, mimeTypes }))
+       const label = getTranslation(config.labels.singular, i18n)
+ 
+       return {
+
+diff --git a/packages/ui/src/elements/Dropzone/index.tsx b/packages/ui/src/elements/Dropzone/index.tsx
+index f7068167..5d3b1731 100644
+--- a/packages/ui/src/elements/Dropzone/index.tsx
++++ b/packages/ui/src/elements/Dropzone/index.tsx
+@@ -3,20 +3,48 @@ import React from 'react'
+ 
+ import './index.css'
+ 
++const baseClass = 'dropzone'
++
++/**
++ * Dropzones handle only file drags, so other drags, such as a rich text block, reach the page.
++ */
++const isFileDrag = (e: DragEvent) => Boolean(e.dataTransfer?.types.includes('Files'))
++
+ const handleDragOver = (e: DragEvent) => {
++  if (!isFileDrag(e)) {
++    return
++  }
++
+   e.preventDefault()
+   e.stopPropagation()
+ }
+ 
+-const baseClass = 'dropzone'
+-
+ export type Props = {
+   readonly children?: React.ReactNode
+   readonly className?: string
+   readonly disabled?: boolean
+-  readonly dropzoneStyle?: 'default' | 'none'
++  /**
++   * - `default`: a dashed box with a background
++   * - `none`: no styles
++   * - `outline`: no styles until files are dragged over it. Dropzones nested inside it still get
++   *   the drag.
++   *
++   * While files are dragged over it, `default` and `outline` show a solid border and a tint over
++   * the content.
++   * @default 'default'
++   */
++  readonly dropzoneStyle?: 'default' | 'none' | 'outline'
+   readonly hasError?: boolean
++  /**
++   * Only a `default` style dropzone can take focus.
++   * @default true
++   */
+   readonly isFocusable?: boolean
++  /**
++   * When false, the dropzone does not take files pasted into it, so paste works as normal in inputs inside it.
++   * @default true
++   */
++  readonly isPasteEnabled?: boolean
+   readonly multipleFiles?: boolean
+   readonly onChange: (e: FileList) => void
+ }
+@@ -28,6 +56,7 @@ export function Dropzone({
+   dropzoneStyle = 'default',
+   hasError = false,
+   isFocusable = true,
++  isPasteEnabled = true,
+   multipleFiles,
+   onChange,
+ }: Props) {
+@@ -59,27 +88,61 @@ export function Dropzone({
+     [addFiles],
+   )
+ 
++  /**
++   * The elements the current drag has entered. The browser fires `dragleave` on a child when the
++   * drag moves to its parent or a sibling, so `dragging` turns off only when no entered element is left.
++   */
++  const enteredTargetsRef = React.useRef<EventTarget[]>([])
++
+   const handleDragEnter = React.useCallback((e: DragEvent) => {
++    if (!isFileDrag(e)) {
++      return
++    }
++
+     e.preventDefault()
+     e.stopPropagation()
++    enteredTargetsRef.current = [...enteredTargetsRef.current, e.target]
+     setDragging(true)
+   }, [])
+ 
+   const handleDragLeave = React.useCallback((e: DragEvent) => {
++    if (!isFileDrag(e)) {
++      return
++    }
++
+     e.preventDefault()
+     e.stopPropagation()
++
++    const div = dropRef.current
++    enteredTargetsRef.current = enteredTargetsRef.current.filter(
++      (target) => target !== e.target && target instanceof Node && div?.contains(target),
++    )
++
++    if (enteredTargetsRef.current.length === 0) {
++      setDragging(false)
++    }
++  }, [])
++
++  /**
++   * Runs in the capture phase, before an element inside the dropzone can stop the drop. The browser
++   * sends no `dragleave` after a drop, so without this the drag state would stay on.
++   */
++  const resetDragState = React.useCallback(() => {
++    enteredTargetsRef.current = []
+     setDragging(false)
+   }, [])
+ 
+   const handleDrop = React.useCallback(
+     (e: DragEvent) => {
++      if (!isFileDrag(e)) {
++        return
++      }
++
+       e.preventDefault()
+       e.stopPropagation()
+-      setDragging(false)
+ 
+       if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+         addFiles(e.dataTransfer.files)
+-        setDragging(false)
+ 
+         try {
+           e.dataTransfer.clearData()
+@@ -99,20 +162,32 @@ export function Dropzone({
+       div.addEventListener('dragenter', handleDragEnter)
+       div.addEventListener('dragleave', handleDragLeave)
+       div.addEventListener('dragover', handleDragOver)
++      div.addEventListener('drop', resetDragState, { capture: true })
+       div.addEventListener('drop', handleDrop)
+-      div.addEventListener('paste', handlePaste)
++      if (isPasteEnabled) {
++        div.addEventListener('paste', handlePaste)
++      }
+ 
+       return () => {
+         div.removeEventListener('dragenter', handleDragEnter)
+         div.removeEventListener('dragleave', handleDragLeave)
+         div.removeEventListener('dragover', handleDragOver)
++        div.removeEventListener('drop', resetDragState, { capture: true })
+         div.removeEventListener('drop', handleDrop)
+         div.removeEventListener('paste', handlePaste)
+       }
+     }
+ 
+     return () => null
+-  }, [disabled, handleDragEnter, handleDragLeave, handleDrop, handlePaste])
++  }, [
++    disabled,
++    handleDragEnter,
++    handleDragLeave,
++    handleDrop,
++    handlePaste,
++    isPasteEnabled,
++    resetDragState,
++  ])
+ 
+   const classes = [
+     baseClass,
+@@ -129,7 +204,7 @@ export function Dropzone({
+     <div
+       className={classes}
+       ref={dropRef}
+-      tabIndex={isFocusable && dropzoneStyle !== 'none' ? 0 : undefined}
++      tabIndex={isFocusable && dropzoneStyle === 'default' ? 0 : undefined}
+     >
+       {children}
+     </div>
+
+diff --git a/packages/ui/src/elements/FileManager/index.tsx b/packages/ui/src/elements/FileManager/index.tsx
+index d5759466..8f50f2e9 100644
+--- a/packages/ui/src/elements/FileManager/index.tsx
++++ b/packages/ui/src/elements/FileManager/index.tsx
+@@ -2,7 +2,7 @@
+ import type { SanitizedCollectionConfig, UploadEdits } from 'payload'
+ 
+ import { useModal } from '@faceless-ui/modal'
+-import { formatFilesize, isImage, validateMimeType } from 'payload/shared'
++import { formatFilesize, isImage } from 'payload/shared'
+ import React, { Fragment, useCallback, useEffect, useState } from 'react'
+ import { toast } from 'sonner'
+ 
+@@ -17,6 +17,7 @@ import { useTranslation } from '../../providers/Translation/index.js'
+ import { useUploadControls } from '../../providers/UploadControls/index.js'
+ import { useUploadEdits } from '../../providers/UploadEdits/index.js'
+ import { useFileFieldUploadSession } from '../../providers/UploadSessions/useFileFieldUploadSession.js'
++import { isFileTypeAccepted } from '../../utilities/isFileTypeAccepted.js'
+ import { Button } from '../Button/index.js'
+ import { Drawer } from '../Drawer/index.js'
+ import { Dropzone } from '../Dropzone/index.js'
+@@ -86,8 +87,7 @@ export const FileManager: React.FC<FileMana

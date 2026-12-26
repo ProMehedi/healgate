@@ -1,0 +1,567 @@
+diff --git a/packages/v4/@tinacms/tinacms/playground/plain.html b/packages/v4/@tinacms/tinacms/playground/plain.html
+new file mode 100644
+index 000000000..bc48c4683
+--- /dev/null
++++ b/packages/v4/@tinacms/tinacms/playground/plain.html
+@@ -0,0 +1,29 @@
++<!doctype html>
++<html lang="en">
++  <head>
++    <meta charset="UTF-8" />
++    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
++    <title>Plain page</title>
++    <style>
++      body { margin: 0; padding: 16px; font-family: Georgia, serif; }
++      #inner-width { font-size: 32px; }
++    </style>
++  </head>
++  <body>
++    <h1 data-testid="plain-title">Plain page without Tina</h1>
++    <p>Layout width: <span id="inner-width" data-testid="inner-width"></span></p>
++    <p data-testid="query"></p>
++    <p><a href="/plain.html?second=1" data-testid="plain-link">Second plain page</a></p>
++    <p><a href="/plain.html#anchor" data-testid="plain-anchor">Anchor</a></p>
++    <script>
++      const width = document.getElementById('inner-width');
++      const query = document.querySelector('[data-testid=query]');
++      const show = () => {
++        width.textContent = String(window.innerWidth);
++        query.textContent = location.search;
++      };
++      show();
++      window.addEventListener('resize', show);
++    </script>
++  </body>
++</html>
+
+diff --git a/packages/v4/@tinacms/tinacms/playground/src/app.tsx b/packages/v4/@tinacms/tinacms/playground/src/app.tsx
+index 625b2ff8b..b48647307 100644
+--- a/packages/v4/@tinacms/tinacms/playground/src/app.tsx
++++ b/packages/v4/@tinacms/tinacms/playground/src/app.tsx
+@@ -1,9 +1,13 @@
+ import { TinaAdmin } from '@tinacms/tinacms/admin';
+ import config from '../tina/config';
+ 
+-/** `?preview=/declared.html?post=...` points the preview pane at another playground page. */
+-const previewUrl = (): string => {
++/**
++ * `?preview=/declared.html?post=...` points the preview pane at another playground page.
++ * `?preview=none` mounts the admin with no preview.
++ */
++const previewUrl = (): string | undefined => {
+   const requested = new URLSearchParams(location.search).get('preview');
++  if (requested === 'none') return undefined;
+   return requested?.startsWith('/') && !requested.startsWith('//')
+     ? requested
+     : '/preview.html';
+
+diff --git a/packages/v4/@tinacms/tinacms/playground/vite.config.ts b/packages/v4/@tinacms/tinacms/playground/vite.config.ts
+index 2d4d552ec..10393cfa6 100644
+--- a/packages/v4/@tinacms/tinacms/playground/vite.config.ts
++++ b/packages/v4/@tinacms/tinacms/playground/vite.config.ts
+@@ -24,8 +24,69 @@ const restartOnTinaConfigChange = (): Plugin => ({
+   },
+ });
+ 
++// Pages the preview toolbar's tests need: a slow one, other statuses, and a site that is down.
++const previewFixtures = (): Plugin => {
++  const up = new Set<string>();
++  const stalled = new Map<string, () => void>();
++  const released = new Set<string>();
++  return {
++    name: 'tina-playground-preview-fixtures',
++    configureServer(server) {
++      server.middlewares.use((req, res, next) => {
++        const url = new URL(req.url ?? '/', 'http://localhost');
++        if (url.pathname === '/slow.html') {
++          const wait = Number(url.searchParams.get('ms') ?? 1500);
++          setTimeout(() => {
++            res.setHeader('content-type', 'text/html');
++            res.end('<h1 data-testid="slow-title">Slow page</h1>');
++          }, wait);
++        } else if (
++          url.pathname === '/status/404' ||
++          url.pathname === '/status/500'
++        ) {
++          res.statusCode = Number(url.pathname.split('/').pop());
++          res.setHeader('content-type', 'text/html');
++          res.end(
++            `<h1 data-testid="status-title">Site says ${res.statusCode}</h1>`
++          );
++        } else if (url.pathname === '/down.html') {
++          const key = url.searchParams.get('key') ?? '';
++          if (up.has(key)) {
++            res.setHeader('content-type', 'text/html');
++            res.end('<h1 data-testid="down-title">Site is up</h1>');
++          } else {
++            req.socket.destroy();
++          }
++        } else if (url.pathname === '/hang.html') {
++          // Accepts the request and never answers.
++        } else if (url.pathname === '/stall.html') {
++          // Holds the request until /__release, then drops the connection, as a dev server that dies does.
++          const key = url.searchParams.get('key') ?? '';
++          if (released.has(key)) req.socket.destroy();
++          else stalled.set(key, () => req.socket.destroy());
++        } else if (url.pathname === '/__release') {
++          const key = url.searchParams.get('key') ?? '';
++          released.add(key);
++          stalled.get(key)?.();
++          res.end('ok');
++        } else if (url.pathname === '/redir.html') {
++          res.statusCode = 302;
++          res.setHeader('location', '/plain.html?second=1');
++          res.end();
++        } else if (url.pathname === '/__up') {
++          up.add(url.searchParams.get('key') ?? '');
++          res.end('ok');
++        } else {
++          next();
++        }
++      });
++    },
++  };
++};
++
+ export default defineConfig({
+   plugins: [
++    previewFixtures(),
+     react({ babel: { plugins: ['babel-plugin-react-compiler'] } }),
+     tailwindcss(),
+     tinaLocalDataLayerVitePlugin({
+
+diff --git a/packages/v4/@tinacms/tinacms/src/admin/admin.tsx b/packages/v4/@tinacms/tinacms/src/admin/admin.tsx
+index 9c40d8de2..0cb410803 100644
+--- a/packages/v4/@tinacms/tinacms/src/admin/admin.tsx
++++ b/packages/v4/@tinacms/tinacms/src/admin/admin.tsx
+@@ -11,6 +11,7 @@ import {
+ } from '@tinacms/ui/components/sidebar';
+ import { Skeleton } from '@tinacms/ui/components/skeleton';
+ import { Toaster } from '@tinacms/ui/components/sonner';
++import { cn } from '@tinacms/ui/lib/utils';
+ import { useKeyboardOpen } from '@tinacms/ui/hooks/use-keyboard-open';
+ import { toast } from '@tinacms/ui/components/toast';
+ import {
+@@ -31,11 +32,7 @@ import type { CollectionSchema } from '../core/schema/types';
+ import type { AdminScreen } from '../core/screen/contract';
+ import { folderOfDocument } from '../editor/collection-documents';
+ import { useCurrentBranch, useDocument } from '../editor/content-queries';
+-import {
+-  type DocumentRef,
+-  type ReferenceStep,
+-  usePreviewConnection,
+-} from '../editor/preview-connection';
++import type { DocumentRef, ReferenceStep } from '../editor/preview-connection';
+ import { toFormId, useFormStore, useHasNewDocument } from '../form/form-store';
+ import { documentTitle } from './document-title';
+ import { TinaProvider } from '../editor/provider';
+@@ -70,6 +67,8 @@ import { useKeptEditsNotice } from './use-kept-edits-notice';
+ import { useAdminRoute } from './use-admin-route';
+ import type { PreviewConnectionOptions } from '../editor/preview-connection';
+ import { useFormColumnWidth } from './use-form-column-width';
++import { NoPreview, PreviewSlot } from './preview-slot';
++import { useTier } from '@tinacms/ui/hooks/use-tier';
+ import { useUnsavedChangesGuard } from './use-unsaved-changes-guard';
+ 
+ const SHELL_WIDTH = { '--sidebar-width': '15rem' } as CSSProperties;
+@@ -149,49 +148,12 @@ function HomeOutlet({
+   );
+ }
+ 
+-function PreviewFrame({
+-  src,
+-  connection,
+-}: {
+-  src: string;
+-  connection: PreviewConnectionOptions;
+-}) {
+-  const iframeRef = useRef<HTMLIFrameElement>(null);
+-  usePreviewConnection(iframeRef, connection);
+-  return (
+-    <iframe
+-      ref={iframeRef}
+-      src={src}
+-      title='Preview'
+-      className='size-full border-none'
+-    />
+-  );
+-}
+-
+-// The string-URL iframe, kept outside DocumentScope so it never remounts.
+-function PreviewSlot({
+-  preview,
+-  connection,
+-}: {
+-  preview?: ReactNode;
+-  connection: PreviewConnectionOptions;
+-}) {
+-  if (typeof preview === 'string') {
+-    return (
+-      <div data-preview-slot='' className='min-w-0 flex-1'>
+-        <PreviewFrame src={preview} connection={connection} />
+-      </div>
+-    );
+-  }
+-  return <PreviewNodeSlot preview={preview} />;
+-}
+-
+ function PreviewNodeSlot({ preview }: { preview?: ReactNode }) {
+   const hasForm = use(FormScopeContext) !== null;
+   return (
+     <div data-preview-slot='' className='min-w-0 flex-1'>
+       {hasForm ? (
+-        (preview ?? <Placeholder>No preview configured.</Placeholder>)
++        (preview ?? <NoPreview />)
+       ) : (
+         <Placeholder>Select a document to edit.</Placeholder>
+       )}
+@@ -738,6 +700,37 @@ function AdminShell({
+     if (showsPreviewRoute) setPreviewMounted(true);
+   }, [showsPreviewRoute]);
+ 
++  // A page click or any move off the preview brings the form back. `focus` says the
++  // change came from a control, so focus follows it to the other toggle.
++  const [expansion, setExpansion] = useState({ on: false, focus: false });
++  const previewExpanded = expansion.on;
++  const setPreviewExpanded = useCallback((on: boolean, focus = true) => {
++    setExpansion((current) => (current.on === on ? current : { on, focus }));
++  }, []);
++  const tier = useTier();
++  useEffect(() => {
++    if (!previewVisible || isMediaRoute || tier === 'phone') {
++      setPreviewExpanded(false, false);
++    }
++  }, [previewVisible, isMediaRoute, tier, setPreviewExpanded]);
++  useEffect(() => {
++    if (!previewExpanded) return;
++    const onKeyDown = (event: KeyboardEvent) => {
++      if (event.key !== 'Escape' || event.defaultPrevented) return;
++      if (
++        event.target instanceof Element &&
++        event.target.closest(
++          '[role=menu],[role=dialog],[role=alertdialog],[data-slot=save-progress]'
++        )
++      ) {
++        return;
++      }
++      setPreviewExpanded(false);
++    };
++    window.addEventListener('keydown', onKeyDown);
++    return () => window.removeEventListener('keydown', onKeyDown);
++  }, [previewExpanded, setPreviewExpanded]);
++
+   const connection: PreviewConnectionOptions = {
+     open:
+       collection && openPath
+@@ -748,6 +741,7 @@ function AdminShell({
+     onPage: mainRoute.view === 'page',
+     onOpen: openDocument,
+     onNothingToEdit: () => navigate({ view: 'page' }),
++    onActivate: () => setPreviewExpanded(false, false),
+   };
+ 
+   const maximiseNavigator = () =>
+@@ -769,7 +763,12 @@ function AdminShell({
+       <ShellTopBar projectName={projectName} />
+       <UploadHost primary />
+ 
+-      <div className='flex min-h-0 flex-1'>
++      <div
++        className={cn(
++          'flex min-h-0 flex-1',
++          previewExpanded && '[&>:not([data-main-region])]:hidden'
++        )}
++      >
+         <Sidebar
+           aria-label='Content'
+           role='navigation'
+@@ -818,6 +817,7 @@ function AdminShell({
+         {route.view === 'settings' ? <SettingsPane onClose={goHome} /> : null}
+ 
+         <div
++          data-main-region=''
+           className={
+             isMediaRoute
+               ? maximised
+@@ -876,9 +876,10 @@ function AdminShell({
+ 
+           {showsPreviewRoute || previewMounted ? (
+             <SidebarInset
+-              className={
+-                previewVisible ? 'relative min-w-0 flex-row' : 'hidden'
+-              }
++              className={cn(
++                previewVisible ? 'relative min-w-0 flex-row' : 'hidden',
++                previewExpanded && '[&>:not([data-preview-slot])]:hidden'
++              )}
+             >
+               {mainRoute.view === 'document' ? (
+                 <DocumentScope
+@@ -903,9 +904,16 @@ function AdminShell({
+               ) : mainRoute.view === 'page' ? (
+                 <NothingToEditColumn onOpenCollections={goToCollections} />
+               ) : null}
+-              {mainRoute.view === 'document' &&
+-              typeof preview !== 'string' ? null : (
+-                <PreviewSlot preview={preview} connection={connection} />
++              {typeof preview === 'string' ? (
++                <PreviewSlot
++                  src={preview}
++                  connection={connection}
++                  expanded={previewExpanded}
++                  moveFocus={expansion.focus}
++                  onExpandedChange={setPreviewExpanded}
++                />
++              ) : mainRoute.view === 'document' ? null : (
++                <PreviewNodeSlot preview={preview} />
+               )}
+             </SidebarInset>
+           ) : null}
+
+diff --git a/packages/v4/@tinacms/tinacms/src/admin/preview-address.ts b/packages/v4/@tinacms/tinacms/src/admin/preview-address.ts
+new file mode 100644
+index 000000000..5bb46335f
+--- /dev/null
++++ b/packages/v4/@tinacms/tinacms/src/admin/preview-address.ts
+@@ -0,0 +1,86 @@
++/** The address a preview shows: host, path, search and hash, with no scheme. */
++export const displayAddress = (href: string): string => {
++  try {
++    const url = new URL(href);
++    return `${url.host}${url.pathname}${url.search}${url.hash}`;
++  } catch {
++    return href;
++  }
++};
++
++export type ParsedAddress = { ok: true; url: URL } | { ok: false };
++
++const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
++const AFTER_HOST = /^[/?#]|^$/;
++
++/**
++ * Reads the text an editor typed in the address box as an address on the preview's origin.
++ * An address on another origin, or with a scheme other than http or https, is refused.
++ */
++export function parseAddress(
++  typed: string,
++  previewOrigin: string
++): ParsedAddress | null {
++  const text = typed.trim();
++  if (text === '') return null;
++  const origin = new URL(previewOrigin);
++
++  let href: string;
++  if (
++    text.toLowerCase().startsWith(origin.host) &&
++    AFTER_HOST.test(text.slice(origin.host.length))
++  ) {
++    href = `${origin.protocol}//${text}`;
++  } else if (/^https?:\/\//i.test(text)) {
++    href = text;
++  } else if (text.startsWith('/') && !text.startsWith('//')) {
++    href = `${origin.origin}${text}`;
++  } else if (text.startsWith('//') || HAS_SCHEME.test(text)) {
++    return { ok: false };
++  } else {
++    href = `${origin.origin}/${text}`;
++  }
++
++  try {
++    const url = new URL(href);
++    const web = url.protocol === 'http:' || url.protocol === 'https:';
++    return web && url.origin === origin.origin
++      ? { ok: true, url }
++      : { ok: false };
++  } catch {
++    return { ok: false };
++  }
++}
++
++/** True when `next` differs from `current` only by a hash, and has one. */
++export const isHashOnlyChange = (current: string, next: string): boolean => {
++  try {
++    const a = new URL(current);
++    const b = new URL(next);
++    if (b.hash === '' || a.hash === b.hash) return false;
++    a.hash = '';
++    b.hash = '';
++    return a.href === b.href;
++  } catch {
++    return false;
++  }
++};
++
++/**
++ * The address the preview frame loads. It resolves `address` against `base`, then returns it
++ * only when it is an http(s) address on the origin of `startHref`. Any other address gives `startHref`.
++ */
++export function frameAddress(
++  address: string,
++  base: string,
++  startHref: string
++): string {
++  try {
++    const url = new URL(address, base);
++    const web = url.protocol === 'http:' || url.protocol === 'https:';
++    if (web && url.origin === new URL(startHref).origin) return url.href;
++  } catch {
++    // An address that does not parse falls through to the start address.
++  }
++  return startHref;
++}
+
+diff --git a/packages/v4/@tinacms/tinacms/src/admin/preview-load.ts b/packages/v4/@tinacms/tinacms/src/admin/preview-load.ts
+new file mode 100644
+index 000000000..7b6801ae2
+--- /dev/null
++++ b/packages/v4/@tinacms/tinacms/src/admin/preview-load.ts
+@@ -0,0 +1,115 @@
++export type LoadCondition = 'loading' | 'reloading' | 'failed' | undefined;
++
++/** What the probe of an address found: a response, a refusal, or no answer within its timeout. */
++export type ProbeResult = 'reached' | 'rejected' | 'timeout';
++
++export const LOAD_CAP_MS = 30_000;
++
++interface PreviewLoadDeps {
++  probe: (url: string) => Promise<ProbeResult>;
++  /** True when the frame's own location can be read: a real same-origin page, not the browser's error page. */
++  frameReadable: () => boolean;
++  onCondition: (condition: LoadCondition) => void;
++  capMs?: number;
++}
++
++/**
++ * The state of one admin-started load. The condition ends when the iframe's `load` and the probe
++ * have both settled. A rejected probe is a failure. A timed-out probe is unknown: the machine
++ * shows the page once `load` arrives if the frame is readable, and otherwise probes again; a second
++ * timeout counts as shown only when the frame is readable. With no answer by the cap, the condition is `failed`; a later `load` re-checks it.
++ *
++ * The machine starts active, so a `load` that fires before the first `start` still counts.
++ */
++export function createPreviewLoad({
++  probe,
++  frameReadable,
++  onCondition,
++  capMs = LOAD_CAP_MS,
++}: PreviewLoadDeps) {
++  let token = 0;
++  let active = true;
++  let loaded = false;
++  let capped = false;
++  let url = '';
++  let result: ProbeResult | 'pending' = 'pending';
++  let second = false;
++  let capTimer: ReturnType<typeof setTimeout> | null = null;
++
++  const finish = (condition: LoadCondition) => {
++    active = false;
++    capped = false;
++    if (capTimer) clearTimeout(capTimer);
++    capTimer = null;
++    onCondition(condition);
++  };
++
++  const run = (mine: number) => {
++    result = 'pending';
++    void probe(url).then((found) => {
++      if (mine !== token) return;
++      result = found;
++      evaluate();
++    });
++  };
++
++  function evaluate() {
++    if (!active || !loaded || result === 'pending') return;
++    if (result === 'reached') {
++      if (capped && !frameReadable()) return;
++      finish(undefined);
++    } else if (result === 'rejected') {
++      finish('failed');
++    } else if (second) {
++      finish(frameReadable() ? undefined : 'failed');
++    } else {
++      probeAgain();
++    }
++  }
++
++  // After a timed-out probe and a `load`, a readable frame is a real page: show it at once
++  // instead of waiting for another probe to time out.
++  function probeAgain() {
++    second = true;
++    if (frameReadable()) {
++      finish(undefined);
++      return;
++    }
++    run(token);
++  }
++
++  return {
++    /** Starts a load of `target`. The first start keeps a `load` that came before it. */
++    start(kind: 'loading' | 'reloading', target: string, first = false) {
++      const mine = ++token;
++      active = true;
++      capped = false;
++      second = false;
++      url = target;
++      if (!first) loaded = false;
++      if (capTimer) clearTimeout(capTimer);
++      capTimer = setTimeout(() => {
++        if (mine !== token || !active) return;
++        capped = true;
++        onCondition('failed');
++      }, capMs);
++      onCondition(kind);
++      run(mine);
++    },
++    /** The iframe fired `load`. */
++    loaded() {
++      loaded = true;
++      if (capped && result !== 'rejected') {
++        // A late load shows the page only when the frame is readable; the browser's error page is not.
++        if (frameReadable()) finish(undefined);
++        return;
++      }
++      evaluate();
++    },
++    dispose() {
++      token += 1;
++      active = false;
++      if (capTimer) clearTimeout(capTimer);
++    },
++  };
++}
+
+diff --git a/packages/v4/@tinacms/tinacms/src/admin/preview-slot.tsx b/packages/v4/@tinacms/tinacms/src/admin/preview-slot.tsx
+new file mode 100644
+index 000000000..51fe8baaa
+--- /dev/null
++++ b/packages/v4/@tinacms/tinacms/src/admin/preview-slot.tsx
+@@ -0,0 +1,303 @@
++import {
++  PreviewFrame,
++  type PreviewScale,
++} from '@tinacms/ui/components/preview-frame';
++import { PreviewToolbar } from '@tinacms/ui/components/preview-toolbar';
++import { useTier } from '@tinacms/ui/hooks/use-tier';
++import { useEffect, useLayoutEffect, useRef, useState } from 'react';
++import {
++  type PreviewConnectionOptions,
++  usePreviewConnection,
++} from '../editor/preview-connection';
++import {
++  displayAddress,
++  frameAddress,
++  isHashOnlyChange,
++  parseAddress,
++} from './preview-address';
++import {
++  type LoadCondition,
++  type ProbeResult,
++  createPreviewLoad,
++} from './preview-load';
++import { usePreviewDevice } from './use-preview-device';
++
++const PROBE_TIMEOUT_MS = 10_000;
++co

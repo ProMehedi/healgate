@@ -1,0 +1,131 @@
+diff --git a/dev/test-studio/initialValueTemplates/index.ts b/dev/test-studio/initialValueTemplates/index.ts
+index 0c493391..0f1c19b9 100644
+--- a/dev/test-studio/initialValueTemplates/index.ts
++++ b/dev/test-studio/initialValueTemplates/index.ts
+@@ -3,7 +3,26 @@ import {CogIcon} from '@sanity/icons/Cog'
+ import {RocketIcon} from '@sanity/icons/Rocket'
+ import {type Template} from 'sanity'
+ 
++import author from '../schema/author'
++
+ export const resolveInitialValueTemplates: Template[] = [
++  // `author` and `referenceTest` back singleton definitions, so their
++  // plain per-type templates are replaced by singleton-tagged templates,
++  // which are never offered as "create new" options. These explicit untagged
++  // templates utilise the documented escape hatch: they allow non-signleton
++  // documents of the shared schema types to be created.
++  {
++    id: 'author-non-singleton',
++    title: 'Author',
++    schemaType: 'author',
++    value: author.initialValue,
++  },
++  {
++    id: 'referenceTest-non-singleton',
++    title: 'Reference test',
++    schemaType: 'referenceTest',
++    value: {},
++  },
+   {
+     id: 'author-developer',
+     title: 'Developer',
+
+diff --git a/dev/test-studio/structure/resolveSingletons.ts b/dev/test-studio/structure/resolveSingletons.ts
+index 952aa940..b390985e 100644
+--- a/dev/test-studio/structure/resolveSingletons.ts
++++ b/dev/test-studio/structure/resolveSingletons.ts
+@@ -21,4 +21,26 @@ export const singletons: UnresolvedSingletonDefinition[] = [
+       headline: 'Summer 🌞',
+     },
+   }),
++  defineSingleton({
++    id: 'validation',
++    documentId: 'validation',
++    schemaType: 'allTypes',
++    // Without a title, the list item would inherit the schema type's
++    // ("All schema types").
++    title: 'Validation',
++  }),
++  defineSingleton({
++    documentId: 'circular',
++    schemaType: 'referenceTest',
++  }),
++  defineSingleton({
++    documentId: 'grrm',
++    schemaType: 'author',
++    title: 'GRRM',
++  }),
++  defineSingleton({
++    documentId: 'jrr-tolkien',
++    schemaType: 'author',
++    title: 'JRR Tolkien',
++  }),
+ ]
+
+diff --git a/dev/test-studio/structure/resolveStructure.ts b/dev/test-studio/structure/resolveStructure.ts
+index 159e50e6..3f565828 100644
+--- a/dev/test-studio/structure/resolveStructure.ts
++++ b/dev/test-studio/structure/resolveStructure.ts
+@@ -62,7 +62,11 @@ export const structure: StructureResolver = (
+             .title('Campaigns')
+             .singletons(['springCampaign', 'summerCampaign']),
+         ),
+-      S.documentListItem().id('validation').schemaType('allTypes'),
++      S.listItem().singleton('validation'),
++      S.listItem()
++        .id('singletons')
++        .title('Singletons')
++        .child(S.list().id('singletons').title('Singletons').singletons()),
+       S.listItem()
+         .title('Sections by perspective')
+         .id('sections-by-perspective')
+@@ -282,24 +286,19 @@ export const structure: StructureResolver = (
+                   }).apiVersion('2023-07-28'),
+                 ),
+ 
+-              // A singleton not using `documentListItem`, eg no built-in preview
++              // A singleton not using `documentListItem`, e.g. no built-in preview.
+               S.listItem()
+                 .title('Singleton?')
+                 .child(
+                   delayValue(
+-                    S.editor({
+-                      id: 'editor',
+-                      options: {id: 'circular', type: 'referenceTest'},
+-                    }).title('Specific title!'),
++                    S.document().singleton('circular').id('editor').title('Specific title!'),
+                   ) as any,
+                 )
+                 .showIcon(false),
+ 
+-              // A "singleton" which overrides the title, and provides a custom child
+-              S.documentListItem()
+-                .id('grrm')
+-                .title('GRRM')
+-                .schemaType('author')
++              // A singleton that overrides the title, and provides a custom child.
++              S.listItem()
++                .singleton('grrm')
+                 .child(
+                   // @ts-expect-error -- pre-existing, fix later
+                   S.component(JsonDocumentDump)
+@@ -315,8 +314,8 @@ export const structure: StructureResolver = (
+                     ]),
+                 ),
+ 
+-              // A "singleton" which should use a default preview
+-              S.documentListItem().id('jrr-tolkien').schemaType('author'),
++              // A singleton that uses a built-in document preview.
++              S.documentListItem().singleton('jrr-tolkien'),
+               S.listItem()
+                 .id('field-groups-test-1')
+                 .title('Field groups test 1')
+@@ -560,6 +559,8 @@ export const structure: StructureResolver = (
+               ]),
+             )
+         }),
++      S.documentTypeListItem('author'),
++      S.documentTypeListItem('referenceTest'),
+       S.divider(),
+       S.documentTypeListItem('sanity.imageAsset').icon(ImagesIcon),
+       S.documentTypeListItem('sanity.fileAsset').icon(BinaryDocumentIcon),

@@ -1,0 +1,370 @@
+diff --git a/webapp/channels/src/components/color_input.tsx b/webapp/channels/src/components/color_input.tsx
+index a02d9250..b383bebd 100644
+--- a/webapp/channels/src/components/color_input.tsx
++++ b/webapp/channels/src/components/color_input.tsx
+@@ -4,6 +4,7 @@
+ import React, {useCallback, useEffect, useRef, useState} from 'react';
+ import {ChromePicker} from 'react-color';
+ import type {ColorResult} from 'react-color';
++import {useIntl} from 'react-intl';
+ import tinycolor from 'tinycolor2';
+ 
+ export interface ColorInputProps {
+@@ -11,6 +12,7 @@ export interface ColorInputProps {
+     onChange: (color: string) => void;
+     value: string;
+     isDisabled?: boolean;
++    label?: string;
+ }
+ 
+ const ColorInput = ({
+@@ -18,9 +20,13 @@ const ColorInput = ({
+     onChange: onChangeFromProps,
+     value: valueFromProps,
+     isDisabled,
++    label,
+ }: ColorInputProps) => {
++    const {formatMessage} = useIntl();
+     const container = useRef<HTMLDivElement>(null);
+     const colorInput = useRef<HTMLInputElement>(null);
++    const toggleButton = useRef<HTMLButtonElement>(null);
++    const popover = useRef<HTMLDivElement>(null);
+ 
+     const [isFocused, setIsFocused] = useState(false);
+     const [isOpened, setIsOpened] = useState(false);
+@@ -48,11 +54,28 @@ const ColorInput = ({
+         };
+     }, [isOpened]);
+ 
+-    const togglePicker = () => {
++    const openPicker = () => {
+         colorInput.current?.focus();
+         setIsOpened(true);
+     };
+ 
++    const togglePicker = () => {
++        setIsOpened((opened) => !opened);
++    };
++
++    const onContainerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
++        if (!isOpened || event.key !== 'Escape') {
++            return;
++        }
++
++        // Keep the Escape from also closing a surrounding modal
++        event.stopPropagation();
++        setIsOpened(false);
++        if (popover.current?.contains(document.activeElement)) {
++            toggleButton.current?.focus();
++        }
++    };
++
+     const handleColorChange = useCallback((newColorData: ColorResult) => {
+         setIsFocused(false);
+         onChangeFromProps(newColorData.hex);
+@@ -99,14 +122,25 @@ const ColorInput = ({
+     const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+         // open picker on enter or space
+         if (event.key === 'Enter' || event.key === ' ') {
+-            togglePicker();
++            openPicker();
+         }
+     };
+ 
++    const toggleLabel = label ? formatMessage({
++        id: 'color_input.toggle.labelled',
++        defaultMessage: 'Choose {label} color, current {color}',
++        description: 'Accessible name of the swatch button that opens a color picker. {label} is the setting name, such as Sidebar BG; {color} is the current hex value.',
++    }, {label, color: valueFromState}) : formatMessage({
++        id: 'color_input.toggle',
++        defaultMessage: 'Choose color, current {color}',
++        description: 'Accessible name of the swatch button that opens a color picker when the setting has no name. {color} is the current hex value.',
++    }, {color: valueFromState});
++
+     return (
+         <div
+             className='color-input input-group'
+             ref={container}
++            onKeyDown={onContainerKeyDown}
+         >
+             <input
+                 id={`${id}-inputColorValue`}
+@@ -122,10 +156,15 @@ const ColorInput = ({
+                 disabled={isDisabled}
+                 data-testid='color-inputColorValue'
+             />
+-            <span
++            <button
++                ref={toggleButton}
++                type='button'
+                 id={`${id}-squareColorIcon`}
+                 className={`input-group-addon color-pad${isDisabled ? ' color-pad--disabled' : ''}`}
+-                onClick={isDisabled ? undefined : togglePicker}
++                onClick={togglePicker}
++                disabled={isDisabled}
++                aria-label={toggleLabel}
++                aria-expanded={isOpened}
+                 data-testid='color-togglerButton'
+             >
+                 <i
+@@ -136,9 +175,10 @@ const ColorInput = ({
+                         backgroundColor: valueFromState,
+                     }}
+                 />
+-            </span>
++            </button>
+             {isOpened && (
+                 <div
++                    ref={popover}
+                     className='color-popover'
+                     id={`${id}-ChromePickerModal`}
+                     data-testid='color-popover'
+
+diff --git a/webapp/channels/src/components/user_settings/display/user_settings_theme/color_chooser/color_chooser.tsx b/webapp/channels/src/components/user_settings/display/user_settings_theme/color_chooser/color_chooser.tsx
+index f227ae9e..3655596e 100644
+--- a/webapp/channels/src/components/user_settings/display/user_settings_theme/color_chooser/color_chooser.tsx
++++ b/webapp/channels/src/components/user_settings/display/user_settings_theme/color_chooser/color_chooser.tsx
+@@ -8,7 +8,7 @@ import ColorInput from 'components/color_input';
+ type Props = {
+     id: string;
+     idPrefix: string;
+-    label: React.ReactNode;
++    label: string;
+     value: string;
+     onChange?: (id: string, newColor: string) => void;
+ };
+@@ -30,6 +30,7 @@ export default function ColorChooser(props: Props) {
+                 id={props.idPrefix + props.id}
+                 value={props.value}
+                 onChange={handleChange}
++                label={props.label}
+             />
+         </>
+     );
+
+diff --git a/webapp/channels/src/components/user_settings/display/user_settings_theme/custom_theme_chooser/custom_theme_chooser.tsx b/webapp/channels/src/components/user_settings/display/user_settings_theme/custom_theme_chooser/custom_theme_chooser.tsx
+index d368fa12..222bac88 100644
+--- a/webapp/channels/src/components/user_settings/display/user_settings_theme/custom_theme_chooser/custom_theme_chooser.tsx
++++ b/webapp/channels/src/components/user_settings/display/user_settings_theme/custom_theme_chooser/custom_theme_chooser.tsx
+@@ -116,6 +116,11 @@ const messages: Record<string, MessageDescriptor> = defineMessages({
+         id: 'user.settings.custom_theme.codeTheme',
+         defaultMessage: 'Code Theme',
+     },
++    codeThemePreview: {
++        id: 'user.settings.custom_theme.codeThemePreview',
++        defaultMessage: '{theme} code theme preview',
++        description: 'Alt text for the sample image of a syntax highlighting theme in the custom theme editor. {theme} is the code theme name, such as GitHub.',
++    },
+ });
+ 
+ type Props = {
+@@ -287,10 +292,12 @@ export class CustomThemeChooser extends React.PureComponent<Props> {
+             if (element.id === 'codeTheme') {
+                 const codeThemeOptions: JSX.Element[] = [];
+                 let codeThemeURL = '';
++                let codeThemeName = '';
+ 
+                 element.themes?.forEach((codeTheme, codeThemeIndex) => {
+                     if (codeTheme.id === theme[element.id]) {
+                         codeThemeURL = codeTheme.iconURL;
++                        codeThemeName = codeTheme.uiName;
+                     }
+                     codeThemeOptions.push(
+                         <option
+@@ -313,37 +320,37 @@ export class CustomThemeChooser extends React.PureComponent<Props> {
+                         >
+                             <FormattedMessage {...messages[element.id]}/>
+                         </label>
+-                        <div
+-                            className='input-group theme-group group--code dropdown'
+-                            id={idPrefix + element.id}
++                        <WithTooltip
++                            title={
++                                <div className='code-popover'>
++                                    <img
++                                        width='200'
++                                        alt={intl.formatMessage(messages.codeThemePreview, {theme: codeThemeName})}
++                                        src={codeThemeURL}
++                                    />
++                                </div>
++                            }
+                         >
+-                            <select
+-                                id={`${idPrefix}codeThemeSelect`}
+-                                className='form-control'
+-                                value={theme[element.id]}
+-                                onChange={this.onCodeThemeChange}
+-                            >
+-                                {codeThemeOptions}
+-                            </select>
+-                            <WithTooltip
+-                                title={
+-                                    <div className='code-popover'>
+-                                        <img
+-                                            width='200'
+-                                            alt={'code theme image'}
+-                                            src={codeThemeURL}
+-                                        />
+-                                    </div>
+-                                }
++                            <div
++                                className='input-group theme-group group--code dropdown'
++                                id={idPrefix + element.id}
+                             >
++                                <select
++                                    id={`${idPrefix}codeThemeSelect`}
++                                    className='form-control'
++                                    value={theme[element.id]}
++                                    onChange={this.onCodeThemeChange}
++                                >
++                                    {codeThemeOptions}
++                                </select>
+                                 <span className='input-group-addon'>
+                                     <img
+-                                        alt={'code theme image'}
++                                        alt=''
+                                         src={codeThemeURL}
+                                     />
+                                 </span>
+-                            </WithTooltip>
+-                        </div>
++                            </div>
++                        </WithTooltip>
+                     </div>,
+                 );
+             } else {
+@@ -357,7 +364,7 @@ export class CustomThemeChooser extends React.PureComponent<Props> {
+                         <ColorChooser
+                             id={element.id}
+                             idPrefix={idPrefix}
+-                            label={<FormattedMessage {...messages[element.id]}/>}
++                            label={intl.formatMessage(messages[element.id])}
+                             value={color || ''}
+                             onChange={this.handleColorChange}
+                         />
+
+diff --git a/webapp/channels/src/components/user_settings/display/user_settings_theme/premade_theme_chooser/premade_theme_chooser.tsx b/webapp/channels/src/components/user_settings/display/user_settings_theme/premade_theme_chooser/premade_theme_chooser.tsx
+index d8b822c8..38153ab0 100644
+--- a/webapp/channels/src/components/user_settings/display/user_settings_theme/premade_theme_chooser/premade_theme_chooser.tsx
++++ b/webapp/channels/src/components/user_settings/display/user_settings_theme/premade_theme_chooser/premade_theme_chooser.tsx
+@@ -1,7 +1,8 @@
+ // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
+ // See LICENSE.txt for license information.
+ 
+-import React from 'react';
++import React, {useRef} from 'react';
++import {useIntl} from 'react-intl';
+ 
+ import {Preferences} from 'mattermost-redux/constants';
+ import {filterThemeKeysForScheme} from 'mattermost-redux/selectors/entities/preferences';
+@@ -22,21 +23,48 @@ type Props = {
+ };
+ 
+ const PremadeThemeChooser = ({idPrefix = '', labelledBy, theme, updateTheme, allowedThemes, scheme}: Props) => {
++    const {formatMessage} = useIntl();
++    const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+     const visibleThemes = scheme ? filterThemeKeysForScheme(allowedThemes, scheme) : allowedThemes;
+-    const premadeThemes = visibleThemes.map((k) => {
++    const checkedIndex = visibleThemes.findIndex((k) => Preferences.THEMES[k].type === theme.type);
++    const focusableIndex = Math.max(checkedIndex, 0);
++
++    const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
++        let step;
++        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
++            step = 1;
++        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
++            step = -1;
++        } else {
++            return;
++        }
++
++        e.preventDefault();
++        const nextIndex = (index + step + visibleThemes.length) % visibleThemes.length;
++        updateTheme(Preferences.THEMES[visibleThemes[nextIndex]]);
++        buttonRefs.current[nextIndex]?.focus();
++    };
++
++    const premadeThemes = visibleThemes.map((k, index) => {
+         const premadeTheme = Preferences.THEMES[k];
+-        const activeClass = premadeTheme.type === theme.type ? 'active' : '';
++        const isChecked = index === checkedIndex;
+         return (
+             <div
+                 className='premade-themes'
+                 key={'premade-theme-key' + k}
+             >
+                 <button
++                    ref={(button) => {
++                        buttonRefs.current[index] = button;
++                    }}
+                     id={`${idPrefix}premadeTheme${premadeTheme.type?.replace(' ', '')}`}
+-                    className={`premadeThemeButton ${activeClass}`}
++                    className={`premadeThemeButton ${isChecked ? 'active' : ''}`}
++                    role='radio'
+                     aria-label={premadeTheme.type}
+-                    aria-pressed={premadeTheme.type === theme.type}
++                    aria-checked={isChecked}
++                    tabIndex={index === focusableIndex ? 0 : -1}
+                     onClick={() => updateTheme(premadeTheme)}
++                    onKeyDown={(e) => handleKeyDown(e, index)}
+                 >
+                     <label>
+                         <ThemeThumbnail
+@@ -53,7 +81,15 @@ const PremadeThemeChooser = ({idPrefix = '', labelledBy, theme, updateTheme, all
+                             newMessageSeparator={premadeTheme.newMessageSeparator}
+                             buttonBg={premadeTheme.buttonBg}
+                         />
+-                        <div className='theme-label'>{toTitleCase(premadeTheme.type || '')}</div>
++                        <div className='theme-label'>
++                            <span className='theme-label__name'>{toTitleCase(premadeTheme.type || '')}</span>
++                            {isChecked && (
++                                <i
++                                    className='icon icon-check-circle theme-label__check'
++                                    aria-hidden={true}
++                                />
++                            )}
++                        </div>
+                     </label>
+                 </button>
+             </div>
+@@ -64,7 +100,9 @@ const PremadeThemeChooser = ({idPrefix = '', labelledBy, theme, updateTheme, all
+         <div
+             id={`${idPrefix}premadeThemesSection`}
+             className='row appearance-section'
++            role='radiogroup'
+             aria-labelledby={labelledBy}
++            aria-label={labelledBy ? undefined : formatMessage({id: 'user.settings.display.theme.premadeThemes', defaultMessage: 'Premade themes'})}
+         >
+             <div className='premade-themes-grid'>
+                 {premadeThemes}
+
+diff --git a/webapp/channels/src/i18n/en.json b/webapp/channels/src/i18n/en.json
+index 491fc861..5b627042 100644
+--- a/webapp/channels/src/i18n/en.json
++++ b/webapp/channels/src/i18n/en.json
+@@ -22943,6 +22943,14 @@
+     "defaultMessage": "Got it",
+     "description": "Acknowledgement button label ('Got it') used to dismiss informational dialogs, including the onboarding completion screen."
+   },
++  "color_input.toggle": {
++    "defaultMessage": "Choose color, current {color}",
++    "description": "Accessible name of the swatch button that opens a color picker when the setting has no name. {color} is the current hex value."
++  },
++  "color_input.toggle.labelled": {
++    "defaultMessage": "Choose {label} color, current {color}",
++    "description": "Accessible name of the swatch button that opens a color picker. {label} is the setting name, such as Sidebar BG; {color} is the current hex value."
++  },
+   "combined_system_message.added_to_channel.many_expanded": {
+     "defaultMessage": "{users} and {lastUser} were **added to the channel** by {actor}.",
+     "description": "System message in the channel when several users were added; {users} is a comma-separated list of usernames, {lastUser} the final username, {actor} the username of who added them; ** renders bold markdown."
+@@ -34899,6 +34907,10 @@
+     "defaultMessage": "Code Theme",
+     "description": "Dropdown label in the custom theme editor for the syntax highlighting theme used in code blocks."
+   },
++  "user.settings.custom_theme.codeThemePreview": {
++    "defaultMessage": "{theme} code theme preview",
++    "description": "Alt text for the sample image of a syntax highlighting theme in the custom theme editor. {theme} is the code theme name, such as GitHub."
++  },
+   "user.settings.custom_theme.copied": {
+     "defaultMessage": "✔ Copied",
+     "description": "Momentary button feedback after theme colors are copied to the clipboard; starts with a checkmark character."

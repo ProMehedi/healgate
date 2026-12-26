@@ -1,0 +1,674 @@
+diff --git a/app/components/ui/dialog.tsx b/app/components/ui/dialog.tsx
+deleted file mode 100644
+index 20f7294..0000000
+--- a/app/components/ui/dialog.tsx
++++ /dev/null
+@@ -1,148 +0,0 @@
+-import * as React from 'react'
+-import * as DialogPrimitive from '@radix-ui/react-dialog'
+-
+-import { cn } from '~/utils/misc.ts'
+-import { Icon } from './icon.tsx'
+-
+-const Dialog = DialogPrimitive.Root
+-
+-const DialogTrigger = DialogPrimitive.Trigger
+-
+-const DialogPortal = ({
+-	className,
+-	...props
+-}: DialogPrimitive.DialogPortalProps) => (
+-	<DialogPrimitive.Portal className={cn(className)} {...props} />
+-)
+-DialogPortal.displayName = DialogPrimitive.Portal.displayName
+-
+-const DialogOverlay = React.forwardRef<
+-	React.ElementRef<typeof DialogPrimitive.Overlay>,
+-	React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
+->(({ className, ...props }, ref) => (
+-	<DialogPrimitive.Overlay
+-		ref={ref}
+-		className={cn(
+-			'fixed inset-0 z-50 bg-background/80 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+-			className,
+-		)}
+-		{...props}
+-	/>
+-))
+-DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
+-
+-const DialogContent = React.forwardRef<
+-	React.ElementRef<typeof DialogPrimitive.Content>,
+-	React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
+->(({ className, children, ...props }, ref) => (
+-	<DialogPortal>
+-		<DialogOverlay />
+-		<DialogPrimitive.Content
+-			ref={ref}
+-			className={cn(
+-				'fixed left-[50%] top-[50%] z-50 grid max-h-[90%] w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg md:w-full',
+-				className,
+-			)}
+-			{...props}
+-		>
+-			{children}
+-		</DialogPrimitive.Content>
+-	</DialogPortal>
+-))
+-DialogContent.displayName = DialogPrimitive.Content.displayName
+-
+-const DialogHeader = ({
+-	className,
+-	...props
+-}: React.HTMLAttributes<HTMLDivElement>) => (
+-	<div
+-		className={cn(
+-			'flex flex-col space-y-1.5 text-center sm:text-left',
+-			className,
+-		)}
+-		{...props}
+-	/>
+-)
+-DialogHeader.displayName = 'DialogHeader'
+-
+-const DialogFooter = ({
+-	className,
+-	...props
+-}: React.HTMLAttributes<HTMLDivElement>) => (
+-	<div
+-		className={cn(
+-			'flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2',
+-			className,
+-		)}
+-		{...props}
+-	/>
+-)
+-DialogFooter.displayName = 'DialogFooter'
+-
+-const DialogTitle = React.forwardRef<
+-	React.ElementRef<typeof DialogPrimitive.Title>,
+-	React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
+->(({ className, ...props }, ref) => (
+-	<DialogPrimitive.Title
+-		ref={ref}
+-		className={cn(
+-			'text-lg font-semibold leading-none tracking-tight',
+-			className,
+-		)}
+-		{...props}
+-	/>
+-))
+-DialogTitle.displayName = DialogPrimitive.Title.displayName
+-
+-const DialogDescription = React.forwardRef<
+-	React.ElementRef<typeof DialogPrimitive.Description>,
+-	React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description>
+->(({ className, ...props }, ref) => (
+-	<DialogPrimitive.Description
+-		ref={ref}
+-		className={cn('text-sm text-muted-foreground', className)}
+-		{...props}
+-	/>
+-))
+-DialogDescription.displayName = DialogPrimitive.Description.displayName
+-
+-const DialogClose = React.forwardRef<
+-	React.ElementRef<typeof DialogPrimitive.Close>,
+-	React.ComponentPropsWithoutRef<typeof DialogPrimitive.Close> & {
+-		asChild?: boolean
+-	}
+->(({ asChild, className, children, ...props }, ref) => {
+-	return (
+-		<DialogPrimitive.Close
+-			ref={ref}
+-			asChild={asChild}
+-			className={cn(
+-				'absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground',
+-				className,
+-			)}
+-			{...props}
+-		>
+-			{children ?? (
+-				<>
+-					<span className="h-4 w-4">
+-						<Icon name="cross-1" />
+-					</span>
+-					<span className="sr-only">Close</span>
+-				</>
+-			)}
+-		</DialogPrimitive.Close>
+-	)
+-})
+-
+-DialogClose.displayName = DialogPrimitive.Close.displayName
+-
+-export {
+-	Dialog,
+-	DialogTrigger,
+-	DialogContent,
+-	DialogHeader,
+-	DialogFooter,
+-	DialogTitle,
+-	DialogDescription,
+-	DialogClose,
+-}
+
+diff --git a/app/routes/admin+/cache.tsx b/app/routes/admin+/cache.tsx
+index 1554693..c572506 100644
+--- a/app/routes/admin+/cache.tsx
++++ b/app/routes/admin+/cache.tsx
+@@ -19,7 +19,7 @@ import {
+ 	lruCache,
+ 	searchCacheKeys,
+ } from '~/utils/cache.server.ts'
+-import { invariantResponse } from '~/utils/misc.ts'
++import { invariantResponse, useDoubleCheck } from '~/utils/misc.ts'
+ import { requireAdmin } from '~/utils/permissions.server.ts'
+ 
+ export async function loader({ request }: DataFunctionArgs) {
+@@ -222,39 +222,6 @@ function CacheKeyRow({
+ 	)
+ }
+ 
+-function callAll<Args extends Array<unknown>>(
+-	...fns: Array<((...args: Args) => unknown) | undefined>
+-) {
+-	return (...args: Args) => fns.forEach(fn => fn?.(...args))
+-}
+-
+-export function useDoubleCheck() {
+-	const [doubleCheck, setDoubleCheck] = React.useState(false)
+-
+-	function getButtonProps(
+-		props?: React.ButtonHTMLAttributes<HTMLButtonElement>,
+-	) {
+-		const onBlur: React.ButtonHTMLAttributes<HTMLButtonElement>['onBlur'] =
+-			() => setDoubleCheck(false)
+-
+-		const onClick: React.ButtonHTMLAttributes<HTMLButtonElement>['onClick'] =
+-			doubleCheck
+-				? undefined
+-				: e => {
+-						e.preventDefault()
+-						setDoubleCheck(true)
+-				  }
+-
+-		return {
+-			...props,
+-			onBlur: callAll(onBlur, props?.onBlur),
+-			onClick: callAll(onClick, props?.onClick),
+-		}
+-	}
+-
+-	return { doubleCheck, getButtonProps }
+-}
+-
+ function debounce<Callback extends (...args: Parameters<Callback>) => void>(
+ 	fn: Callback,
+ 	delay: number,
+
+diff --git a/app/routes/settings+/profile.index.tsx b/app/routes/settings+/profile.index.tsx
+new file mode 100644
+index 0000000..de34e03
+--- /dev/null
++++ b/app/routes/settings+/profile.index.tsx
+@@ -0,0 +1,252 @@
++import { conform, useForm } from '@conform-to/react'
++import { getFieldsetConstraint, parse } from '@conform-to/zod'
++import { json, redirect, type DataFunctionArgs } from '@remix-run/node'
++import { Form, Link, useActionData, useLoaderData } from '@remix-run/react'
++import { z } from 'zod'
++import { ErrorList, Field } from '~/components/forms.tsx'
++import { Button } from '~/components/ui/button.tsx'
++import { Icon } from '~/components/ui/icon.tsx'
++import { StatusButton } from '~/components/ui/status-button.tsx'
++import {
++	authenticator,
++	getPasswordHash,
++	requireUserId,
++	verifyLogin,
++} from '~/utils/auth.server.ts'
++import { prisma } from '~/utils/db.server.ts'
++import { getUserImgSrc, useIsSubmitting } from '~/utils/misc.ts'
++import {
++	emailSchema,
++	nameSchema,
++	passwordSchema,
++	usernameSchema,
++} from '~/utils/user-validation.ts'
++import { twoFAVerificationType } from './profile.two-factor.tsx'
++
++const profileFormSchema = z.object({
++	name: nameSchema.optional(),
++	username: usernameSchema,
++	email: emailSchema.optional(),
++	currentPassword: z
++		.union([passwordSchema, z.string().min(0).max(0)])
++		.optional(),
++	newPassword: z.union([passwordSchema, z.string().min(0).max(0)]).optional(),
++})
++
++export async function loader({ request }: DataFunctionArgs) {
++	const userId = await requireUserId(request)
++	const user = await prisma.user.findUnique({
++		where: { id: userId },
++		select: {
++			id: true,
++			name: true,
++			username: true,
++			email: true,
++			imageId: true,
++		},
++	})
++	const twoFactorVerification = await prisma.verification.findFirst({
++		where: { type: twoFAVerificationType, target: userId },
++		select: { id: true },
++	})
++	if (!user) {
++		throw await authenticator.logout(request, { redirectTo: '/' })
++	}
++	return json({ user, isTwoFactorEnabled: Boolean(twoFactorVerification) })
++}
++
++export async function action({ request }: DataFunctionArgs) {
++	const userId = await requireUserId(request)
++	const formData = await request.formData()
++	const submission = await parse(formData, {
++		async: true,
++		schema: profileFormSchema.superRefine(
++			async ({ username, currentPassword, newPassword }, ctx) => {
++				if (newPassword && !currentPassword) {
++					ctx.addIssue({
++						path: ['newPassword'],
++						code: 'custom',
++						message: 'Must provide current password to change password.',
++					})
++				}
++				if (currentPassword && newPassword) {
++					const user = await verifyLogin(username, currentPassword)
++					if (!user) {
++						ctx.addIssue({
++							path: ['currentPassword'],
++							code: 'custom',
++							message: 'Incorrect password.',
++						})
++					}
++				}
++			},
++		),
++		acceptMultipleErrors: () => true,
++	})
++	if (submission.intent !== 'submit') {
++		return json({ status: 'idle', submission } as const)
++	}
++	if (!submission.value) {
++		return json(
++			{
++				status: 'error',
++				submission,
++			} as const,
++			{ status: 400 },
++		)
++	}
++	const { name, username, email, newPassword } = submission.value
++
++	if (email) {
++		// TODO: send a confirmation email
++	}
++
++	const updatedUser = await prisma.user.update({
++		select: { id: true, username: true },
++		where: { id: userId },
++		data: {
++			name,
++			username,
++			password: newPassword
++				? {
++						update: {
++							hash: await getPasswordHash(newPassword),
++						},
++				  }
++				: undefined,
++		},
++	})
++
++	return redirect(`/users/${updatedUser.username}`, { status: 302 })
++}
++
++export default function EditUserProfile() {
++	const data = useLoaderData<typeof loader>()
++	const actionData = useActionData<typeof action>()
++
++	const isSubmitting = useIsSubmitting()
++
++	const [form, fields] = useForm({
++		id: 'edit-profile',
++		constraint: getFieldsetConstraint(profileFormSchema),
++		lastSubmission: actionData?.submission,
++		onValidate({ formData }) {
++			return parse(formData, { schema: profileFormSchema })
++		},
++		defaultValue: {
++			username: data.user.username,
++			name: data.user.name ?? '',
++			email: data.user.email,
++		},
++		shouldRevalidate: 'onBlur',
++	})
++
++	return (
++		<div className="flex flex-col gap-12">
++			<div className="flex justify-center">
++				<div className="relative h-52 w-52">
++					<img
++						src={getUserImgSrc(data.user.imageId)}
++						alt={data.user.username}
++						className="h-full w-full rounded-full object-cover"
++					/>
++					<Button
++						asChild
++						variant="outline"
++						className="absolute -right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full p-0"
++					>
++						<Link
++							preventScrollReset
++							to="photo"
++							title="Change profile photo"
++							aria-label="Change profile photo"
++						>
++							<Icon name="camera" className="h-4 w-4" />
++						</Link>
++					</Button>
++				</div>
++			</div>
++			<Form method="POST" {...form.props}>
++				<div className="grid grid-cols-6 gap-x-10">
++					<Field
++						className="col-span-3"
++						labelProps={{
++							htmlFor: fields.username.id,
++							children: 'Username',
++						}}
++						inputProps={conform.input(fields.username)}
++						errors={fields.username.errors}
++					/>
++					<Field
++						className="col-span-3"
++						labelProps={{ htmlFor: fields.name.id, children: 'Name' }}
++						inputProps={conform.input(fields.name)}
++						errors={fields.name.errors}
++					/>
++					<Field
++						className="col-span-3"
++						labelProps={{ htmlFor: fields.email.id, children: 'Email' }}
++						inputProps={{
++							...conform.input(fields.email),
++							// TODO: support changing your email address
++							disabled: true,
++						}}
++						errors={fields.email.errors}
++					/>
++
++					<div className="col-span-6 mb-12 mt-6 h-1 border-b-[1.5px]" />
++					<fieldset className="col-span-6">
++						<legend className="pb-6 text-lg">Change password</legend>
++						<div className="flex justify-between gap-10">
++							<Field
++								className="flex-1"
++								labelProps={{
++									htmlFor: fields.currentPassword.id,
++									children: 'Current Password',
++								}}
++								inputProps={{
++									...conform.input(fields.currentPassword, {
++										type: 'password',
++									}),
++									autoComplete: 'current-password',
++								}}
++								errors={fields.currentPassword.errors}
++							/>
++							<Field
++								className="flex-1"
++								labelProps={{
++									htmlFor: fields.newPassword.id,
++									children: 'New Password',
++								}}
++								inputProps={{
++									...conform.input(fields.newPassword, { type: 'password' }),
++									autoComplete: 'new-password',
++								}}
++								errors={fields.newPassword.errors}
++							/>
++						</div>
++					</fieldset>
++					<Link to="two-factor" className="col-span-full">
++						{data.isTwoFactorEnabled ? (
++							<Icon name="lock-closed"> 2FA is enabled</Icon>
++						) : (
++							<Icon name="lock-open-1">Enable 2FA</Icon>
++						)}
++					</Link>
++				</div>
++
++				<ErrorList errors={form.errors} id={form.errorId} />
++
++				<div className="mt-8 flex justify-center">
++					<StatusButton
++						type="submit"
++						size="wide"
++						status={isSubmitting ? 'pending' : actionData?.status ?? 'idle'}
++					>
++						Save changes
++					</StatusButton>
++				</div>
++			</Form>
++		</div>
++	)
++}
+
+diff --git a/app/routes/settings+/profile.photo.tsx b/app/routes/settings+/profile.photo.tsx
+index 8bc0a46..d2cfd84 100644
+--- a/app/routes/settings+/profile.photo.tsx
++++ b/app/routes/settings+/profile.photo.tsx
+@@ -1,35 +1,31 @@
+ import { conform, useForm } from '@conform-to/react'
+ import { getFieldsetConstraint, parse } from '@conform-to/zod'
+ import {
+-	type DataFunctionArgs,
+ 	json,
+ 	redirect,
+ 	unstable_createMemoryUploadHandler,
+ 	unstable_parseMultipartFormData,
++	type DataFunctionArgs,
+ } from '@remix-run/node'
+ import {
+ 	Form,
+-	Link,
+ 	useActionData,
+ 	useFetcher,
+ 	useLoaderData,
+-	useNavigate,
+ } from '@remix-run/react'
+ import { useState } from 'react'
+ import { z } from 'zod'
++import { ErrorList } from '~/components/forms.tsx'
+ import { Button } from '~/components/ui/button.tsx'
+-import {
+-	Dialog,
+-	DialogClose,
+-	DialogContent,
+-	DialogTitle,
+-} from '~/components/ui/dialog.tsx'
++import { Icon } from '~/components/ui/icon.tsx'
+ import * as deleteImageRoute from '~/routes/resources+/delete-image.tsx'
+ import { authenticator, requireUserId } from '~/utils/auth.server.ts'
+ import { prisma } from '~/utils/db.server.ts'
+-import { ErrorList } from '~/components/forms.tsx'
+-import { getUserImgSrc } from '~/utils/misc.ts'
+-import { Icon } from '~/components/ui/icon.tsx'
++import { getUserImgSrc, useDoubleCheck } from '~/utils/misc.ts'
++
++export const handle = {
++	breadcrumb: <Icon name="avatar">Photo</Icon>,
++}
+ 
+ const MAX_SIZE = 1024 * 1024 * 3 // 3MB
+ 
+@@ -116,12 +112,14 @@ export async function action({ request }: DataFunctionArgs) {
+ 	return redirect('/settings/profile')
+ }
+ 
+-export default function PhotoChooserModal() {
++export default function PhotoRoute() {
+ 	const data = useLoaderData<typeof loader>() || {}
+-	const [newImageSrc, setNewImageSrc] = useState<string | null>(null)
+-	const navigate = useNavigate()
++
++	const doubleCheckDeleteImage = useDoubleCheck()
++
+ 	const deleteImageFetcher = useFetcher<typeof deleteImageRoute.action>()
+ 	const actionData = useActionData<typeof action>()
++
+ 	const [form, { photoFile }] = useForm({
+ 		id: 'profile-photo',
+ 		constraint: getFieldsetConstraint(PhotoFormSchema),
+@@ -131,105 +129,85 @@ export default function PhotoChooserModal() {
+ 		},
+ 		shouldRevalidate: 'onBlur',
+ 	})
+-	const [open, setOpen] = useState(true)
++
++	const [newImageSrc, setNewImageSrc] = useState<string | null>(null)
+ 
+ 	const deleteProfilePhotoFormId = 'delete-profile-photo'
+-	const dismissModal = () => {
+-		setOpen(false)
+-		navigate('..', { preventScrollReset: true })
+-	}
+ 	return (
+-		<Dialog open={open}>
+-			<DialogContent
+-				onEscapeKeyDown={dismissModal}
+-				onPointerDownOutside={dismissModal}
+-				className="fixed left-1/2 top-1/2 w-[90vw] max-w-3xl -translate-x-1/2 -translate-y-1/2 transform rounded-lg border-2 bg-background p-12 shadow-lg"
++		<div>
++			<Form
++				method="POST"
++				encType="multipart/form-data"
++				className="flex flex-col items-center justify-center gap-10"
++				onReset={() => setNewImageSrc(null)}
++				{...form.props}
+ 			>
+-				<DialogTitle asChild className="text-center">
+-					<h2 className="text-h2">Profile photo</h2>
+-				</DialogTitle>
+-				<Form
+-					method="POST"
+-					encType="multipart/form-data"
+-					className="mt-8 flex flex-col items-center justify-center gap-10"
+-					onReset={() => setNewImageSrc(null)}
+-					{...form.props}
+-					onSubmit={dismissModal}
+-				>
+-					<img
+-						src={
+-							newImageSrc ??
+-							(data.user ? getUserImgSrc(data.user?.imageId) : '')
+-						}
+-						className="h-64 w-64 rounded-full"
+-						alt={data.user?.name ?? data.user?.username}
+-					/>
+-					<ErrorList errors={photoFile.errors} id={photoFile.id} />
+-					<input
+-						{...conform.input(photoFile, { type: 'file' })}
+-						type="file"
+-						accept="image/*"
+-						className="sr-only"
+-						tabIndex={newImageSrc ? -1 : 0}
+-						onChange={e => {
+-							const file = e.currentTarget.files?.[0]
+-							if (file) {
+-								const reader = new FileReader()
+-								reader.onload = event => {
+-									setNewImageSrc(event.target?.result?.toString() ?? null)
+-								}
+-								reader.readAsDataURL(file)
++				<img
++					src={
++						newImageSrc ?? (data.user ? getUserImgSrc(data.user?.imageId) : '')
++					}
++					className="h-52 w-52 rounded-full object-cover"
++					alt={data.user?.name ?? data.user?.username}
++				/>
++				<ErrorList errors={photoFile.errors} id={photoFile.id} />
++				<input
++					{...conform.input(photoFile, { type: 'file' })}
++					accept="image/*"
++					className="sr-only"
++					tabIndex={newImageSrc ? -1 : 0}
++					onChange={e => {
++						const file = e.currentTarget.files?.[0]
++						if (file) {
++							const reader = new FileReader()
++							reader.onload = event => {
++								setNewImageSrc(event.target?.result?.toString() ?? null)
+ 							}
+-						}}
+-					/>
+-					{newImageSrc ? (
+-						<div className="flex gap-4">
+-							<Button type="submit">Save Photo</Button>
+-							<Button type="reset" variant="secondary">
+-								Reset
+-							</Button>
+-						</div>
+-					) : (
+-						<div className="flex gap-4">
+-							<Button asChild className="cursor-pointer">
+-								<label htmlFor={photoFile.id} className="flex gap-1">
+-									<Icon name="pencil-1" /> Change
+-								</label>
++							reader.readAsDataURL(file)
++						}
++					}}
++				/>
++				{newImageSrc ? (
++					<div className="flex gap-4">
++						<Button type="submit">Save Photo</Button>
++						<Button type="reset" variant="secondary">
++							Reset
++						</Button>
++					</div>
++				) : (
++					<div className="flex gap-4">
++						<Button asChild className="cursor-pointer">
++							<label htmlFor={photoFile.id}>
++								<Icon name="pencil-1">Change</Icon>
++							</label>
++						</Button>
++						{data.user?.imageId ? (
++							<Button
++								variant="destructive"
++								{...doubleCheckDeleteImage.getButtonProps({
++									type: 'submit',
++									form: deleteProfilePhotoFormId,
++								})}
++							>
++								<Icon name="trash">
++									{doubleCheckDeleteImage.doubleCheck
++										? 'Are you sure?'
++										: 'Delete'}
++								</Icon>
+ 							</Button>
+-							{data.user?.imageId ? (
+-								<Button
+-									variant="destructive"
+-									type="submit"
+-									form={deleteProfilePhotoFormId}
+-									className="flex gap-1"
+-								>
+-									<Icon name="trash" /> Delete
+-								</Button>
+-							) : null}
+-						</div>
+-					)}

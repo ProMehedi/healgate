@@ -1,0 +1,88 @@
+diff --git a/src/extensions/views/InstalledExtensions/components/InstalledExtensionsList/InstalledExtensionsList.tsx b/src/extensions/views/InstalledExtensions/components/InstalledExtensionsList/InstalledExtensionsList.tsx
+index bdf268a8..008659ad 100644
+--- a/src/extensions/views/InstalledExtensions/components/InstalledExtensionsList/InstalledExtensionsList.tsx
++++ b/src/extensions/views/InstalledExtensions/components/InstalledExtensionsList/InstalledExtensionsList.tsx
+@@ -61,7 +61,7 @@ export const InstalledExtensionsList = ({
+             <GridTable.Cell paddingY={4} />
+           </GridTable.Row>
+           {installedExtensions.map(extension => (
+-            <GridTable.Row key={extension.id}>
++            <GridTable.Row key={extension.id} data-test-id="installed-extension-row">
+               <GridTable.Cell />
+               <GridTable.Cell>
+                 <Box display="flex" alignItems="center" gap={2} flexWrap="wrap">
+
+diff --git a/src/extensions/views/InstalledExtensions/components/ViewDetailsActionButton/ViewDetailsActionButton.tsx b/src/extensions/views/InstalledExtensions/components/ViewDetailsActionButton/ViewDetailsActionButton.tsx
+index 0590a6a8..c30543f6 100644
+--- a/src/extensions/views/InstalledExtensions/components/ViewDetailsActionButton/ViewDetailsActionButton.tsx
++++ b/src/extensions/views/InstalledExtensions/components/ViewDetailsActionButton/ViewDetailsActionButton.tsx
+@@ -8,13 +8,21 @@ import { FormattedMessage } from "react-intl";
+ interface ViewDetailsActionButtonProps {
+   isDisabled?: boolean;
+   id?: string;
++  name: string | null;
+ }
+ 
+-export const ViewDetailsActionButton = ({ isDisabled, id }: ViewDetailsActionButtonProps) => {
++export const ViewDetailsActionButton = ({ name, isDisabled, id }: ViewDetailsActionButtonProps) => {
+   // When no id means that apps installation is in progress
++  const formattedName = name?.toLowerCase().replace(" ", "") ?? "";
++
+   if (!id) {
+     return (
+-      <Button size="small" disabled={true} variant="secondary" data-test-id="view-details">
++      <Button
++        size="small"
++        disabled={true}
++        variant="secondary"
++        data-test-id={`${formattedName}-view-details`}
++      >
+         <FormattedMessage {...buttonLabels.viewDetails} />
+       </Button>
+     );
+@@ -22,7 +30,7 @@ export const ViewDetailsActionButton = ({ isDisabled, id }: ViewDetailsActionBut
+ 
+   if (isDisabled) {
+     return (
+-      <Link href={AppPaths.resolveAppDetailsPath(id)} data-test-id="manage-app">
++      <Link href={AppPaths.resolveAppDetailsPath(id)}>
+         <Button size="small" variant="secondary">
+           <FormattedMessage {...buttonLabels.manage} />
+         </Button>
+@@ -31,7 +39,7 @@ export const ViewDetailsActionButton = ({ isDisabled, id }: ViewDetailsActionBut
+   }
+ 
+   return (
+-    <Link href={AppUrls.resolveAppUrl(id)} data-test-id="view-details">
++    <Link href={AppUrls.resolveAppUrl(id)} data-test-id={`${formattedName}-view-details`}>
+       <Button size="small" variant="secondary">
+         <FormattedMessage {...buttonLabels.viewDetails} />
+       </Button>
+
+diff --git a/src/extensions/views/InstalledExtensions/hooks/useInstalledExtensions.tsx b/src/extensions/views/InstalledExtensions/hooks/useInstalledExtensions.tsx
+index 4dbe1808..905775a1 100644
+--- a/src/extensions/views/InstalledExtensions/hooks/useInstalledExtensions.tsx
++++ b/src/extensions/views/InstalledExtensions/hooks/useInstalledExtensions.tsx
+@@ -89,7 +89,7 @@ export const useInstalledExtensions = () => {
+             loading: !eventDeliveriesData?.apps,
+             lastFailedAttempt,
+           }),
+-          actions: <ViewDetailsActionButton id={id} isDisabled={!isActive} />,
++          actions: <ViewDetailsActionButton name={name} id={id} isDisabled={!isActive} />,
+         };
+       }),
+     [eventDeliveries, eventDeliveriesData, installedAppsData],
+
+diff --git a/src/extensions/views/InstalledExtensions/hooks/usePendingInstallation.tsx b/src/extensions/views/InstalledExtensions/hooks/usePendingInstallation.tsx
+index f2709aa8..e47822c0 100644
+--- a/src/extensions/views/InstalledExtensions/hooks/usePendingInstallation.tsx
++++ b/src/extensions/views/InstalledExtensions/hooks/usePendingInstallation.tsx
+@@ -75,7 +75,7 @@ export const usePendingInstallation = ({
+             onRetry={() => handleAppInstallRetry(id)}
+           />
+         ) : (
+-          <ViewDetailsActionButton />
++          <ViewDetailsActionButton name={appName} />
+         ),
+       };
+     },

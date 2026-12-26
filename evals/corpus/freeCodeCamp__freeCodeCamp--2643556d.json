@@ -1,0 +1,34 @@
+{
+  "id": "freeCodeCamp__freeCodeCamp--2643556d",
+  "repo": "freeCodeCamp/freeCodeCamp",
+  "license": "BSD",
+  "sha": "2643556d70eedd9a213555c99a6260f5690ee5ce",
+  "url": "https://github.com/freeCodeCamp/freeCodeCamp/commit/2643556d70eedd9a213555c99a6260f5690ee5ce",
+  "subject": "test: move map coverage to client (#68368)",
+  "split": "held-out",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "attribute-migration-multi-spec",
+  "specPath": "e2e/search-bar-optimized.spec.ts",
+  "specFileCountInCommit": 3,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "81:   test('should clear the search input when the user clicks the clear button', async ({\n82:     page,\n83:     isMobile\n84:   }) => {\n85:     const searchInput = await getSearchInput({ page, isMobile });\n86:     await expect(searchInput).toBeVisible();\n87: \n88:     await searchInput.fill('test');\n89:     await page\n90:       .getByRole('button', { name: translations.icons['input-reset'] })\n91:       .click();\n92: \n93:     await expect(searchInput).toHaveValue('');\n94:   });\n95: \n96:   test('The optimized searchbar component should not render when not on the landing page', async ({\n97:     page,\n98:     isMobile\n99:   }) => {\n100:     // This means that the default search bar should be rendered ^.\n101:     await page.getByTestId('curriculum-map-button').nth(0).click();\n102: \n103:     if (isMobile) {\n104:       const menuButton = page.getByTestId('header-menu-button');\n105:       await expect(menuButton).toBeVisible();\n106:       await menuButton.click();\n107:     }\n108: \n109:     await expect(page.getByTestId('header-search')).toBeVisible();\n110:   });\n111: });\n112: ",
+  "specChange": {
+    "file": "e2e/search-bar-optimized.spec.ts",
+    "removedLine": "await page.getByTestId('curriculum-map-button').nth(0).click();",
+    "addedLine": "await page.locator('[data-testid=\"curriculum-map-button\"]').nth(0).click();",
+    "removedLineNo": 101,
+    "addedLineNo": 101,
+    "kind": "locator",
+    "oldLiterals": [
+      "curriculum-map-button"
+    ],
+    "newLiterals": [
+      "[data-testid=\"curriculum-map-button\"]"
+    ]
+  },
+  "appDiffPath": "evals/corpus/diffs/freeCodeCamp__freeCodeCamp--2643556d.patch",
+  "expectedPatch": null,
+  "notes": "3 specs updated for data-playwright-test-label -> data-testid migration."
+}

@@ -1,0 +1,32 @@
+{
+  "id": "actualbudget__actual--1de99682",
+  "repo": "actualbudget/actual",
+  "license": "MIT",
+  "sha": "1de9968269ef8e667defaff15d1101dbbbfcdc53",
+  "url": "https://github.com/actualbudget/actual/commit/1de9968269ef8e667defaff15d1101dbbbfcdc53",
+  "subject": ":electron: Show the welcome screen when opened for the first time (#9996)",
+  "split": "held-out",
+  "category": "MULTI_FILE_OR_POM",
+  "subCategory": "onboarding-flow-multi-spec",
+  "specPath": "packages/desktop-electron/e2e/navigation-security.test.ts",
+  "specFileCountInCommit": 3,
+  "changedFileKinds": [
+    ".tsx"
+  ],
+  "specBefore": "5: import { test } from './fixtures';\n6: \n7: for (const target of ['', '_blank', 'ipc']) {\n8:   for (const url of [\n9:     'https://example.invalid/help',\n10:     'http://example.invalid/?next=app://actual',\n11:     'https://example.invalid/?next=localhost:3001',\n12:   ]) {\n13:     test(`opens ${url} externally via ${target || 'ordinary click'}`, async ({\n14:       electronApp,\n15:       electronPage,\n16:     }) => {\n17:       const opened = await electronApp.evaluateHandle(({ shell }) => {\n18:         const urls: string[] = [];\n19:         // Capture browser handoffs without launching real OS handlers.\n20:         shell.openExternal = async url => {\n21:           urls.push(url);\n22:         };\n23:         return urls;\n24:       });\n25:       await expect(electronPage).toHaveURL('app://actual/config-server');\n26:       const appUrl = electronPage.url();\n27:       if (target === 'ipc') {\n28:         await electronPage.evaluate(\n29:           url => window.Actual.openURLInBrowser(url),\n30:           url,\n31:         );\n32:       } else {\n33:         await electronPage.evaluate(\n34:           ({ url, target }) => {\n35:             const link = document.createElement('a');\n36:             link.id = 'external-link';\n37:             link.href = url;\n38:             link.target = target;\n39:             link.textContent = 'Open link';\n40:             document.body.append(link);\n41:           },\n42:           { url, target },\n43:         );\n44:         await electronPage\n45:           .locator('#external-link')",
+  "specChange": {
+    "file": "packages/desktop-electron/e2e/navigation-security.test.ts",
+    "removedLine": "await expect(electronPage).toHaveURL('app://actual/config-server');",
+    "addedLine": "await waitForStartPage(electronPage);",
+    "removedLineNo": 25,
+    "addedLineNo": 34,
+    "kind": "value-assertion",
+    "oldLiterals": [
+      "app://actual/config-server"
+    ],
+    "newLiterals": []
+  },
+  "appDiffPath": "evals/corpus/diffs/actualbudget__actual--1de99682.patch",
+  "expectedPatch": null,
+  "notes": "3 specs updated to use waitForStartPage() helper alongside onboarding flow change."
+}
