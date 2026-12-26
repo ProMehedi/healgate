@@ -1,0 +1,20 @@
+{
+  "name": "healgate-monorepo",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Playwright failure triage and evidence-gated auto-fix",
+  "author": {
+    "name": "ProMehedi",
+    "url": "https://promehedi.com"
+  },
+  "homepage": "https://github.com/ProMehedi/healgate#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ProMehedi/healgate.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
+}

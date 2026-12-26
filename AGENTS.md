@@ -1,4 +1,4 @@
-# AGENTS.md — zeroqa
+# AGENTS.md — healgate
 
 Working guide for AI coding agents in this repository.
 
@@ -15,7 +15,7 @@ Working guide for AI coding agents in this repository.
 - `packages/reporter` — thin fail-safe Playwright reporter wrapping `core` (published; tiny install — never add `typescript`, AI SDK, or Octokit here).
 - `packages/gatekeeper` — flake check, signal classifier, `git diff` correlator, verdict engine, deterministic patch planner.
 - `packages/ast-guard` — allowlist-first TypeScript AST validator, realpath scope lock, semantic guard.
-- `packages/cli` — `<pkg>` binary (`demo`, `triage`, `fix`; bundles `gatekeeper` + `ast-guard`).
+- `packages/cli` — `healgate` binary (`demo`, `triage`, `fix`; bundles `gatekeeper` + `ast-guard`).
 - `packages/action` — post-failure GitHub Action (bundled `dist/index.js`; comment-only default).
 - `evals/dev-set/` — synthetic regression tests (never quoted as a benchmark).
 - `evals/corpus/` — mined real-world drift commits (`tuning` 60% / frozen `held-out` 40%).
@@ -41,7 +41,7 @@ Working guide for AI coding agents in this repository.
 
 ## Build, Test & Eval Commands
 
-No `package.json` exists yet (bootstrapped in Phase 1 Step 1.1). Update this section once workspaces are initialized:
+Only a minimal root `package.json` exists right now (workspaces, scripts, and tooling are bootstrapped in Phase 1 Step 1.1). Update this section once workspaces are initialized:
 
 - Install: `pnpm install` (planned)
 - Build: `pnpm build` (planned)
