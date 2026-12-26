@@ -126,10 +126,10 @@
     "notes": "en.json wysiwyg_editor.tour_tip.try_it_out: 'Try it out' -> 'Try now'. Note: commit also touched toast_actions.spec.ts (multi-spec commit; single locator rename in gating.spec.ts)."
   },
   "mattermost__mattermost--80e24d42": {
-    "category": "I18N_RENAME",
-    "subCategory": "i18n-substring-rename",
-    "expectedPatch": { "line": 217, "oldLiteral": "management attribute of type rank", "newLiteral": "linked to an attribute of type rank" },
-    "notes": "Single spec user_attributes_sync.spec.ts; substring change inside en.json defaultMessage around {type} interpolation."
+    "category": "DYNAMIC_OR_COMPONENT_PROP",
+    "subCategory": "i18n-interpolated-substring",
+    "expectedPatch": null,
+    "notes": "Single spec user_attributes_sync.spec.ts matched 'management attribute of type rank' -> 'linked to an attribute of type rank', while en.json only contains '...of type {type}...'. Runtime interpolation cannot be patched as a pure literal added in the diff."
   },
   "mattermost__mattermost--d3860d7e": {
     "category": "DYNAMIC_OR_COMPONENT_PROP",

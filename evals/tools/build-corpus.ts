@@ -187,40 +187,64 @@ function wilson95(k: number, n: number): [number, number] {
 
 const totalCandidates = candFiles.length;
 const totalValid = totalCandidates - counts.NOT_DRIFT;
-const inScopeRelaxed = counts.LITERAL_RENAME + counts.I18N_RENAME;
-// Strict excludes multi-spec commit cfff5355 and {type}-interpolated substring 80e24d42? Actually keep track clearly:
-// - strict single-spec exact 1:1 literal rename = actualbudget--ea551608, actualbudget--9ab36c24, supabase--2400e953
-const strictIds = Object.entries(splits)
-  .map(([id]) => id)
-  .filter((id) => {
-    const l = labels[id];
-    return (
-      (l.category === 'LITERAL_RENAME' || l.category === 'I18N_RENAME') &&
-      id !== 'mattermost__mattermost--cfff5355' &&
-      id !== 'mattermost__mattermost--80e24d42'
-    );
-  });
-const inScopeStrict = strictIds.length;
-const roleChanges = Object.entries(subCounts)
-  .filter(([k]) => k.includes('role-change') || k.includes('role-name'))
-  .reduce((s, [, v]) => s + v, 0);
-const ciRelaxed = wilson95(inScopeRelaxed, totalValid);
-const ciStrict = wilson95(inScopeStrict, totalValid);
-const ciWithRole = wilson95(inScopeRelaxed + roleChanges, totalValid);
-const ciWithValue = wilson95(inScopeRelaxed + counts.VALUE_ASSERTION_ONLY, totalValid);
+const inScopeAll = counts.LITERAL_RENAME + counts.I18N_RENAME;
+
+// Track stricter subsets transparently:
+// - singleSpecExactNoExtraArgs: excludes mattermost--cfff5355 (2-spec commit) and supabase--2400e953 (human also added exact: true)
+// - singleSpecWithExactRisk: excludes mattermost--cfff5355 only
+const validIds = Object.keys(splits);
+const inScopeStrictNoExtra = validIds.filter((id) => {
+  const l = labels[id];
+  return (
+    (l.category === 'LITERAL_RENAME' || l.category === 'I18N_RENAME') &&
+    id !== 'mattermost__mattermost--cfff5355' &&
+    id !== 'supabase__supabase--2400e953'
+  );
+}).length;
+const inScopeStrictWithSupabase = validIds.filter((id) => {
+  const l = labels[id];
+  return (
+    (l.category === 'LITERAL_RENAME' || l.category === 'I18N_RENAME') &&
+    id !== 'mattermost__mattermost--cfff5355'
+  );
+}).length;
+
+// Exact role-change counts (excluding role-name-multi-spec which was dynamic user.name -> aria-label)
+const singleSpecRoleChanges = subCounts['DYNAMIC_OR_COMPONENT_PROP:role-change'] || 0;
+const multiSpecRoleChanges = subCounts['MULTI_FILE_OR_POM:role-change-multi-spec'] || 0;
+
+// Repo clustering stats
+const repoDistribution: Record<string, number> = {};
+for (const id of validIds) {
+  const c = JSON.parse(fs.readFileSync(path.join(outDir, `${id}.json`), 'utf8')) as { repo: string };
+  repoDistribution[c.repo] = (repoDistribution[c.repo] || 0) + 1;
+}
+const sortedRepoCounts = Object.entries(repoDistribution).sort((a, b) => b[1] - a[1]);
+const top5ReposShare = sortedRepoCounts.slice(0, 5).reduce((s, [, n]) => s + n, 0);
+
+const ciAll = wilson95(inScopeAll, totalValid);
+const ciStrictWithSup = wilson95(inScopeStrictWithSupabase, totalValid);
+const ciStrictNoExtra = wilson95(inScopeStrictNoExtra, totalValid);
+const ciWithSingleRole = wilson95(inScopeAll + singleSpecRoleChanges, totalValid);
+const ciWithValue = wilson95(inScopeAll + counts.VALUE_ASSERTION_ONLY, totalValid);
 
 const splitMeta = {
   frozenAt: '2026-12-27',
   totalCandidates,
   totalValidDrift: totalValid,
   reposRepresented: [...repoSet].sort(),
+  repoDistribution: Object.fromEntries(sortedRepoCounts),
+  clusteringWarning: `Top 5 repos account for ${top5ReposShare}/${totalValid} (${((top5ReposShare / totalValid) * 100).toFixed(1)}%) of valid drift cases; standard i.i.d. Wilson CIs understate uncertainty.`,
   counts,
   subCounts,
   inScope: {
-    relaxed: { k: inScopeRelaxed, n: totalValid, pct: +(inScopeRelaxed / totalValid * 100).toFixed(1), ci95Pct: [+(ciRelaxed[0] * 100).toFixed(1), +(ciRelaxed[1] * 100).toFixed(1)] },
-    strict: { k: inScopeStrict, n: totalValid, pct: +(inScopeStrict / totalValid * 100).toFixed(1), ci95Pct: [+(ciStrict[0] * 100).toFixed(1), +(ciStrict[1] * 100).toFixed(1)] },
-    ifRoleChangesAdded: { k: inScopeRelaxed + roleChanges, n: totalValid, pct: +((inScopeRelaxed + roleChanges) / totalValid * 100).toFixed(1), ci95Pct: [+(ciWithRole[0] * 100).toFixed(1), +(ciWithRole[1] * 100).toFixed(1)] },
-    ifValueAssertionsAdded: { k: inScopeRelaxed + counts.VALUE_ASSERTION_ONLY, n: totalValid, pct: +((inScopeRelaxed + counts.VALUE_ASSERTION_ONLY) / totalValid * 100).toFixed(1), ci95Pct: [+(ciWithValue[0] * 100).toFixed(1), +(ciWithValue[1] * 100).toFixed(1)] },
+    allLabeledInScope: { k: inScopeAll, n: totalValid, pct: +(inScopeAll / totalValid * 100).toFixed(1), ci95Pct: [+(ciAll[0] * 100).toFixed(1), +(ciAll[1] * 100).toFixed(1)] },
+    singleSpecLiteralOnly: { k: inScopeStrictWithSupabase, n: totalValid, pct: +(inScopeStrictWithSupabase / totalValid * 100).toFixed(1), ci95Pct: [+(ciStrictWithSup[0] * 100).toFixed(1), +(ciStrictWithSup[1] * 100).toFixed(1)] },
+    cleanestLiteralWithoutExtraArgs: { k: inScopeStrictNoExtra, n: totalValid, pct: +(inScopeStrictNoExtra / totalValid * 100).toFixed(1), ci95Pct: [+(ciStrictNoExtra[0] * 100).toFixed(1), +(ciStrictNoExtra[1] * 100).toFixed(1)] },
+    singleSpecRoleChangesOnly: { k: singleSpecRoleChanges, n: totalValid, pct: +(singleSpecRoleChanges / totalValid * 100).toFixed(1) },
+    multiSpecRoleChangesOnly: { k: multiSpecRoleChanges, n: totalValid, pct: +(multiSpecRoleChanges / totalValid * 100).toFixed(1) },
+    ifSingleSpecRoleChangesAdded: { k: inScopeAll + singleSpecRoleChanges, n: totalValid, pct: +((inScopeAll + singleSpecRoleChanges) / totalValid * 100).toFixed(1), ci95Pct: [+(ciWithSingleRole[0] * 100).toFixed(1), +(ciWithSingleRole[1] * 100).toFixed(1)] },
+    ifValueAssertionsAdded: { k: inScopeAll + counts.VALUE_ASSERTION_ONLY, n: totalValid, pct: +((inScopeAll + counts.VALUE_ASSERTION_ONLY) / totalValid * 100).toFixed(1), ci95Pct: [+(ciWithValue[0] * 100).toFixed(1), +(ciWithValue[1] * 100).toFixed(1)] },
   },
   splitCounts: {
     tuning: Object.values(splits).filter((s) => s === 'tuning').length,
@@ -229,6 +253,37 @@ const splitMeta = {
   assignments: splits,
 };
 fs.writeFileSync(path.join(outDir, 'splits.json'), JSON.stringify(splitMeta, null, 2) + '\n');
+
+// Generate third-party attribution NOTICE.md for evals/corpus/
+const byRepo = new Map<string, { license: string; commits: Array<{ id: string; sha: string; url: string }> }>();
+for (const id of validIds.sort()) {
+  const c = JSON.parse(fs.readFileSync(path.join(outDir, `${id}.json`), 'utf8')) as {
+    id: string;
+    repo: string;
+    license: string;
+    sha: string;
+    url: string;
+  };
+  const entry = byRepo.get(c.repo) ?? { license: c.license, commits: [] };
+  entry.commits.push({ id: c.id, sha: c.sha.slice(0, 8), url: c.url });
+  byRepo.set(c.repo, entry);
+}
+const noticeLines = [
+  '# Third-Party Attribution (`evals/corpus/`)',
+  '',
+  'The diff excerpts and spec snippets in `evals/corpus/` are mined from public open-source repositories under their respective permissive licenses for evaluation and research purposes.',
+  '',
+  '| Repository | License | Cases | Commits |',
+  '| :-- | :-- | --: | :-- |',
+  ...[...byRepo.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(
+      ([repo, info]) =>
+        `| [\`${repo}\`](https://github.com/${repo}) | ${info.license} | ${info.commits.length} | ${info.commits.map((x) => `[\`${x.sha}\`](${x.url})`).join(', ')} |`
+    ),
+  '',
+];
+fs.writeFileSync(path.join(outDir, 'NOTICE.md'), noticeLines.join('\n'));
 
 console.log(JSON.stringify({ secretHits, ...splitMeta, assignments: undefined }, null, 2));
 if (secretHits > 0) process.exit(1);

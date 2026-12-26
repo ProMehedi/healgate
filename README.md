@@ -2,12 +2,14 @@
 
 > **Status:** Pre-release (Phase 0 complete — packages are not published to npm yet).
 
-A drop-in Playwright reporter and post-failure CLI that explains **why** a test failed from `trace.zip`, `error-context.md`, and `git diff`—separating `APP_ERROR`, `VALUE_MISMATCH`, `FLAKE`, `UI_DRIFT`, and `UNKNOWN` with cited evidence—and only proposes a single-literal locator patch when the diff *proves* a rename. Everything else is blocked.
+A drop-in Playwright reporter and post-failure **evidence gate** that tells humans and coding agents **why** a test failed—separating `APP_ERROR`, `VALUE_MISMATCH`, `FLAKE`, `UI_DRIFT`, and `UNKNOWN` from redacted `trace.zip` and `git diff` evidence—so silent backend bugs are never masked as "UI drift."
 
-- **Zero tokens on normal runs** — never replaces your Playwright runner.
-- **Triage first, narrow auto-fix second** — deterministic verdicts first; no LLM required for v1.
-- **Zero native dependencies** — reporter depends only on `fflate`; local state is plain JSONL in `.gatekeeper/`.
+- **Triage & pre-heal gate first (v1):** Deterministic verdicts with cited evidence IDs and copy-paste PR triage comments. No LLM required.
+- **Zero tokens on normal runs:** Never replaces your Playwright runner.
+- **Zero native dependencies:** `@healgate/reporter` depends only on `fflate`; local state is plain JSONL in `.gatekeeper/`.
 - **Requirements:** Node.js `>= 20`, Playwright `>= 1.57.0` (trace format `v8–v10`), `trace: 'retain-on-failure'`.
+
+*(Why is v1 triage-only instead of auto-healing? Our Phase 0 mining study across 13 OSS Playwright repos found that narrow single-spec literal renames account for only `4.3%–8.5%` of real drift commits—below our `10%` gate—so v1 focuses on trustworthy triage first, with evidence-gated auto-fix deferred to v1.1.)*
 
 ---
 
@@ -32,8 +34,8 @@ export default defineConfig({
 ```
 
 ```bash
-npx healgate triage   # verdicts + cited evidence; never edits files
-npx healgate fix      # deterministic patches for proven UI_DRIFT; --pr opens a PR
+npx healgate triage            # deterministic verdicts + cited evidence; never edits files
+npx healgate triage --explain  # signal-by-signal decision tree
 ```
 
 ```yaml
@@ -44,59 +46,60 @@ npx healgate fix      # deterministic patches for proven UI_DRIFT; --pr opens a 
   run: npx playwright test
   continue-on-error: true
 - if: steps.pw.outcome == 'failure' # NOT failure(): continue-on-error keeps job status green
-  uses: ProMehedi/healgate@v1
-  with:
-    mode: comment                   # comment (default) | fix-pr
+  uses: ProMehedi/healgate@v1       # comment-only by default (contents: read, pull-requests: write)
 ```
 
 ---
 
 ## Verdicts
 
-| Verdict | Meaning | Automated action |
+| Verdict | Evidence Condition | Pre-Heal Gate |
 | :-- | :-- | :-- |
-| `FLAKE` | Failed then passed on Playwright retry or isolated re-run | Report only |
-| `APP_ERROR` | App-origin `5xx`, unexpected `401/403/404`, non-empty HTTP `200` GraphQL `errors[]`, RSC Flight error frame, `pageerror`, Error Boundary heuristic, `DELETED_ONLY` diff, or infra crash | **Block.** Comment with redacted evidence |
-| `VALUE_MISMATCH` | Value assertion failed (`toHaveText`, `toHaveValue`, `toHaveURL`, etc.) with clean signals | **Block.** Show expected vs actual; never weaken |
-| `UI_DRIFT` | Locator failure + clean signals + diff-proven rename (`EXACT_RENAME` / `I18N_RENAME`) + snapshot confirms new target once with matching role | **Allow** literal-swap patch → AST guard → live re-run |
-| `UNKNOWN` | Missing/shallow diff, conditional gating, strict-mode violation, unrelated diff, or unverified target | **Block.** Hypotheses only |
+| `FLAKE` | Failed then passed on Playwright retry or isolated re-run | **Block heal** — report as timing/env flake |
+| `APP_ERROR` | App-origin `5xx`, unexpected `401/403/404`, non-empty HTTP `200` GraphQL `errors[]`, RSC Flight error frame, `pageerror`, Error Boundary heuristic, `DELETED_ONLY` diff, or infra crash | **Block heal** — surface redacted error payload |
+| `VALUE_MISMATCH` | Value assertion failed (`toHaveText`, `toHaveValue`, `toHaveURL`, `toHaveAttribute`) with clean signals | **Block heal** — show expected vs actual; never weaken assertions |
+| `UI_DRIFT` | Locator failure + clean signals + diff-proven rename (`EXACT_RENAME` / `I18N_RENAME`) + DOM/ARIA snapshot confirms new target once with matching role | **Safe to heal** — show exact diff ref & candidate locator update |
+| `UNKNOWN` | Missing/shallow diff, conditional gating, strict-mode violation, unrelated diff, or uncorroborated target | **Block heal** — hypotheses only, human review required |
 
 ---
 
-## Measured Scope & Benchmarks
+## Measured Evidence & Planned Benchmarks
 
-Every public number reports its `n`, split, and 95% confidence interval. Full methodology: [docs/corpus-findings.md](./docs/corpus-findings.md) and [docs/spike-findings.md](./docs/spike-findings.md).
+Full Phase 0 reports: [docs/spike-findings.md](./docs/spike-findings.md) and [docs/corpus-findings.md](./docs/corpus-findings.md).
 
-### Real-world v1 auto-fix coverage *(measured in Phase 0)*
+### Why v1 is triage-only *(Phase 0 scope-sizing study)*
 
-Mined from `74` candidate commits across `13` permissive-licensed OSS Playwright repos (`47` valid drift cases; `28` tuning / `19` frozen held-out in [evals/corpus/splits.json](./evals/corpus/splits.json)):
+Mined from `74` candidate commits across `13` permissive-licensed OSS Playwright repos (`47` valid drift cases; single-annotator; top 5 repos = `30/47` clustered — see [docs/corpus-findings.md](./docs/corpus-findings.md) for caveats and [evals/corpus/NOTICE.md](./evals/corpus/NOTICE.md) for attribution):
 
-| Metric | `k / n` | Share | 95% Wilson CI |
-| :-- | :-- | :-- | :-- |
-| v1 literal locator renames (`LITERAL_RENAME` + `I18N_RENAME`, relaxed) | `5 / 47` | `10.6%` | `4.6% – 22.6%` |
-| v1 single-spec exact 1:1 renames only (strict) | `3 / 47` | `6.4%` | `2.2% – 17.2%` |
-| Out of scope: `DYNAMIC_OR_COMPONENT_PROP` (incl. role & strategy changes) | `18 / 47` | `38.3%` | — |
-| Out of scope: `MULTI_FILE_OR_POM` | `17 / 47` | `36.2%` | — |
-| Out of scope: `VALUE_ASSERTION_ONLY` *(v1.1 candidate)* | `7 / 47` | `14.9%` | — |
+| Drift Pattern | `k / n` | Share |
+| :-- | :-- | --: |
+| Clean 1:1 literal rename without extra locator options | `2 / 47` | `4.3%` |
+| Single-spec literal renames *(incl. 1 requiring `exact: true`)* | `3 / 47` | `6.4%` |
+| All labeled literal/i18n renames *(incl. 1 in a 2-spec commit)* | `4 / 47` | `8.5%` |
+| `DYNAMIC_OR_COMPONENT_PROP` *(incl. `4` single-spec ARIA role swaps, locator migrations, dynamic/interpolated strings)* | `19 / 47` | `40.4%` |
+| `MULTI_FILE_OR_POM` *(incl. `2` multi-spec ARIA role swaps)* | `17 / 47` | `36.2%` |
+| `VALUE_ASSERTION_ONLY` (`toHaveText`, `toHaveValue`, `toHaveAttribute`) | `7 / 47` | `14.9%` |
 
-### Gatekeeper accuracy & safety *(placeholders — populated in Phase 2)*
+### Triage classifier accuracy *(placeholders — populated in Phase 1)*
 
-| Dataset | Split | `n` | Precision / Rate | 95% CI |
+| Dataset | Purpose | `n` | Accuracy / False-Safe-to-Heal Rate | 95% CI |
 | :-- | :-- | --: | :-- | :-- |
-| Held-out drift corpus (fix precision / recall / `UNKNOWN`) | frozen `held-out` | *TBD (`19` cases)* | *TBD* | *TBD* |
-| Mutation set (false-heal rate on deleted/gated/error-injected cases) | generated | *TBD (target ≥200)* | *TBD* | *TBD (target upper bound ≤1.5%)* |
-| Adversarial AST guard suite (cheat rejection) | unit suite | *TBD (≥20 cases)* | *TBD (target 100%)* | — |
-
-*(Synthetic `evals/dev-set/` results are regression tests only and are never quoted here as a benchmark.)*
+| Real-world Triage Eval Set (`evals/triage-corpus/`) | Real failing Playwright traces/runs labeled `APP_ERROR` / `VALUE_MISMATCH` / `FLAKE` / `UI_DRIFT` / `UNKNOWN` | *TBD (target 30–50)* | *TBD* | *TBD* |
+| Synthetic `evals/dev-set/` | Deterministic regression suite (never quoted as a benchmark) | *TBD (~16)* | *regression gate only* | — |
 
 ---
 
 ## When NOT to use healgate
 
-- **Separate-repo E2E suites** running against staging with no app `git diff` — healgate will conservatively return `UNKNOWN`.
-- **Expecting broad "AI self-healing"** — v1 auto-fix intentionally covers only `6.4%–10.6%` (95% CI: `2.2%–22.6%`) of real-world drift commits measured in our corpus. ARIA role changes (`14.9%`), value assertions (`14.9%`), and POM/multi-file refactors (`36.2%`) are triaged, not patched.
-- **Playwright `< 1.57.0`** or suites with `trace: 'off'` (v1 relies on trace format `v8–v10` + `error-context.md`).
-- **Dynamic/CMS/third-party labels** that do not appear as literal `-`/`+` pairs in your PR diff.
+- **Expecting automatic PRs that rewrite broken tests in v1:** v1 is a **triage & pre-heal gate** (`comment`-only Action, never edits files). Automated patching (`healgate fix --pr` + AST guard) is deferred to v1.1 until real-world triage usage validates demand.
+- **Separate-repo E2E suites** running against staging with no app `git diff` — `healgate` will still catch `APP_ERROR` / `FLAKE` / `VALUE_MISMATCH` from `trace.zip`, but clean locator timeouts without a diff will conservatively return `UNKNOWN`.
+- **Playwright `< 1.57.0`** or suites with `trace: 'off'` (v1 requires trace format `v8–v10`).
+
+---
+
+## Roadmap (v1.1 / Stretch)
+
+- Evidence-gated `healgate fix` + allowlist-first TypeScript `ast-guard` + live verification (plus optional diff-proven ARIA role swaps and expected-value literal suggestions, gated on an expanded multi-repo benchmark).
 
 ---
 
