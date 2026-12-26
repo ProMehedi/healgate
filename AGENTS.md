@@ -7,7 +7,7 @@ Working guide for AI coding agents in this repository.
 - Master blueprint: `docs/plan/project_blueprint_master_plan.md` (if a phase doc disagrees with it, the master blueprint wins).
 - Phase docs: `docs/plan/phase-0-spike-and-corpus.md` → `phase-1-triage-vertical-slice.md` → `phase-2-evidence-gated-fix.md` → `phase-3-action-demo-launch.md`.
 - Archived v1 plan (reference only — do not follow): `docs/plan/_archive_v1/`.
-- **Current phase:** Phase 0 — Feasibility spike (`trace.zip`) & real-world drift corpus. Do not start building Phase 2/3 features (or optional LLM code) ahead of the Phase 0 decision gate.
+- **Current phase:** Phase 1 — Triage vertical slice (Phase 0 gate signed off 2026-12-27: **triage is the headline**, auto-fix stays narrow & secondary, **Playwright floor `>= 1.57.0` / trace format `v8–v10`**, opt-in fixture deferred). Do not start building Phase 2/3 features (or optional LLM code) ahead of Phase 1 completion.
 
 ## Target Package Map (created across Phases 1–3)
 

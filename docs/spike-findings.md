@@ -4,13 +4,16 @@
 > **Playwright versions tested:** `1.57.0` (released `2025-11-25`, trace format **`v8`**) and `1.66.1` (current stable, released `2026-12-17`, trace format **`v10`**).
 > **Golden fixtures:** [packages/core/test/fixtures/golden/](../packages/core/test/fixtures/golden/) (12 anonymized `.zip` traces, ~165 KB total, 0 PII leaks; synthetic secret canaries `CANARY_JWT.aaa.bbb` and `CANARY_SECRET_SESSION` kept intentionally for redaction tests).
 
-## Preliminary Decision (Trace Gate Only — Corpus Gate Pending Step 0.3)
+## Phase 0 Decision Gate (Step 0.5 — Signed Off 2026-12-27)
 
-| Step 0.5 Criterion | Result | Decision |
+**Overall outcome:** **GO — proceed to Phase 1 (Triage Vertical Slice)** with **triage as the headline product** and **deterministic auto-fix kept narrow & secondary**.
+
+| Step 0.5 Criterion | Measured Result | Final Decision |
 | :-- | :-- | :-- |
 | Traces yield network bodies, console, `pageerror`, and snapshots on the version floor? | **Yes — on both `1.57.0` (`v8`) and `1.66.1` (`v10`).** | **Keep opt-in fixture deferred.** `trace: 'retain-on-failure'` + `error-context.md` is sufficient. |
-| Parser version-variant complexity | Only **3 format versions (`v8`, `v9`, `v10`)** across ~13 months; diffs are tiny and explicitly documented in Playwright's own `TraceModernizer`. | **Support floor: Playwright `>= 1.57.0` (trace format `v8–v10`).** Earlier versions (`1.4x–1.56`) are untested and out of v1 scope unless community demand justifies adding `v6`/`v7` adapters. |
-| In-scope drift share (Step 0.3) | **`5/47 = 10.6%`** relaxed (`95% CI: 4.6%–22.6%`); **`3/47 = 6.4%`** strict (`95% CI: 2.2%–17.2%`) — see [docs/corpus-findings.md](./corpus-findings.md). | **Triage is the headline product.** Auto-fix stays narrow & secondary; prioritize role changes (`14.9%`) and value assertions (`14.9%`) in v1.1. |
+| Parser version-variant complexity (`≤ ~3` variants?) | **Yes — 3 format versions (`v8`, `v9`, `v10`)** across ~13 months; diffs are small and documented in Playwright's `TraceModernizer`. | **Support floor: Playwright `>= 1.57.0` (`v8–v10`).** Earlier versions (`1.4x–1.56`) are out of v1 scope. |
+| In-scope drift share (`LITERAL_RENAME` + `I18N_RENAME`, Step 0.3) | **`5/47 = 10.6%`** relaxed (`95% Wilson CI: 4.6%–22.6%`); **`3/47 = 6.4%`** strict (`95% Wilson CI: 2.2%–17.2%`) — see [docs/corpus-findings.md](./corpus-findings.md). | **Position `triage` as the headline, auto-fix as secondary.** Keep v1 auto-fix strictly deterministic literal swaps. Queue **ARIA role swaps (`14.9%`, `7/47`)** and **value-assertion literals (`14.9%`, `7/47`)** ahead of any LLM work in v1.1. |
+| Storyboard & claims audit (Step 0.4) | Completed in [README.md](../README.md) and [docs/launch-spec.md](./launch-spec.md); overbroad claims cut/qualified. | **Ready for Phase 1.** |
 
 > **Important note on outdated docs:** Playwright's own `trace_system_guide.md` still documents trace format **`v8`** as "latest". Actual Playwright `1.66.1` emits **`v10`**. Relying on that doc without this spike would have broken network body loading completely.
 

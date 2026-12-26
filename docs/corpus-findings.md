@@ -15,7 +15,7 @@
 
 *(Strict excludes `mattermost--cfff5355` because the PR also touched a second spec file, and `mattermost--80e24d42` because it matched a substring around `{type}` interpolation rather than a full literal.)*
 
-### Step 0.5 Decision (Preliminary — Pending Step 0.4 Storyboard Sign-off)
+### Step 0.5 Decision (Signed Off 2026-12-27)
 
 - **Relaxed (`10.6%`) sits at the bottom edge of `10–30%`; strict (`6.4%`) is `<10%`.**
 - **Decision:** **Triage is unequivocally the headline product.** Deterministic literal-rename auto-fix stays narrow, honest, and secondary — never marketed as "auto-heals most UI drift."
