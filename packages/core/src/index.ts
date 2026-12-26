@@ -1,5 +1,44 @@
-export const SCHEMA_VERSION = 1 as const;
-export const SUPPORTED_PLAYWRIGHT_FLOOR = '1.57.0' as const;
-export const SUPPORTED_TRACE_VERSIONS = [8, 9, 10] as const;
-
-export type SupportedTraceVersion = (typeof SUPPORTED_TRACE_VERSIONS)[number];
+export {
+  type NormalizedRepoPath,
+  normalizeLocation,
+  normalizeRepoPath,
+  stripAnsi,
+} from './normalize.js';
+export {
+  ATTEMPT_STATUSES,
+  type AttemptRecord,
+  type AttemptStatus,
+  assertFailureBundle,
+  assertLatestRunPointer,
+  type ConsoleEvent,
+  DOM_CONTEXT_FORMATS,
+  type DomContext,
+  type DomContextFormat,
+  FAILURE_BUNDLE_STATUSES,
+  type FailingStep,
+  type FailureBundle,
+  type FailureBundleStatus,
+  type FailureSignals,
+  isFailureBundle,
+  isLatestRunPointer,
+  type LatestRunPointer,
+  type NetworkEvent,
+  type NormalizedError,
+  type PageErrorEvent,
+  parseFailureBundleJsonl,
+  type RedactionSummary,
+  SCHEMA_VERSION,
+  SchemaValidationError,
+  type ScriptLocation,
+  type ShardInfo,
+  SIGNAL_SOURCES,
+  type SignalCounts,
+  type SignalSource,
+  type SourceLocation,
+  SUPPORTED_PLAYWRIGHT_FLOOR,
+  SUPPORTED_TRACE_VERSIONS,
+  type SupportedTraceVersion,
+  serializeFailureBundleJsonl,
+  type TestMetadata,
+  type TraceCapabilities,
+} from './schema.js';
