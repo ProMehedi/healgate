@@ -57,6 +57,19 @@ export {
   type TraceCapabilities,
 } from './schema.js';
 export {
+  DEFAULT_RETENTION_RUNS,
+  DEFAULT_STORE_DIR_NAME,
+  generateRunId,
+  type ReadRunOptions,
+  type ReadRunResult,
+  readLatestRunPointer,
+  readRunBundles,
+  shouldPrintGitignoreTip,
+  type WriteRunOptions,
+  type WriteRunResult,
+  writeRunBundles,
+} from './store.js';
+export {
   createTimeMapper,
   DEFAULT_MAX_ERROR_CONTEXT_BYTES,
   DEFAULT_MAX_RESOURCE_BODY_BYTES,
