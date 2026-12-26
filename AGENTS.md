@@ -8,7 +8,7 @@ Working guide for AI coding agents in this repository.
   - `docs/spike-findings.md` — Phase 0 trace spike + signed-off Decision Gate (`2026-12-27`).
   - `docs/corpus-findings.md` — real-world drift scope study (`n = 47`, `13` repos).
   - `docs/launch-spec.md` — triage-only v1 demo storyboard & Claims → Metrics audit.
-- Local planning docs (git-ignored under `/docs/plan/`, kept locally — may not exist in fresh clones): `project_blueprint_master_plan.md`, `phase-0-spike-and-corpus.md`, `phase-1-triage-vertical-slice.md`, `phase-2-evidence-gated-fix.md` *(deferred to v1.1)*, `phase-3-action-demo-launch.md`.
+- Local planning docs (git-ignored under `/docs/plan/`, kept locally — may not exist in fresh clones): `project_blueprint_master_plan.md`, `phase-0-spike-and-corpus.md`, `phase-1-triage-vertical-slice.md`, `phase-2-evidence-gated-fix.md` _(deferred to v1.1)_, `phase-3-action-demo-launch.md`.
 - **Current phase:** **Phase 1 — Triage vertical slice (v1 = triage-only)**.
   - Phase 0 gate signed off `2026-12-27`: literal single-spec rename share was **`4.3%–8.5%` (`2–4/47`, `<10%` gate)** → **v1 ships triage-only** (failure triage & pre-heal gate + comment-only Action).
   - **Playwright support floor:** `>= 1.57.0` (trace formats `v8`, `v9`, `v10` empirically verified); opt-in fixture deferred.
@@ -21,7 +21,7 @@ Working guide for AI coding agents in this repository.
 - `packages/gatekeeper` — Stage 1 flake check, Stage 2 signal classifier & `git diff` correlator, Stage 3 deterministic verdict engine & clustering.
 - `packages/cli` — `healgate` binary (`demo`, `triage` in v1; `fix` deferred to v1.1).
 - `packages/action` — post-failure GitHub Action (bundled `dist/index.js`; **comment-only in v1**).
-- `packages/ast-guard` — *(deferred to v1.1)*.
+- `packages/ast-guard` — _(deferred to v1.1)_.
 - `evals/dev-set/` — synthetic regression tests (never quoted as a benchmark).
 - `evals/triage-corpus/` — real labeled Playwright failure traces/cases across all verdicts (`target 30–50`, built in Phase 1 — the headline v1 benchmark).
 - `evals/corpus/` — Phase 0 drift scope-sizing study (`47` real OSS commits, `28` tuning / `19` frozen held-out; **not** a fix precision/recall benchmark).
@@ -46,9 +46,12 @@ Working guide for AI coding agents in this repository.
 
 ## Build, Test & Eval Commands
 
-Only a minimal root `package.json` exists right now (`npm` workspaces, scripts, and Vitest are bootstrapped in Phase 1 Step 1.1). Update this section once workspaces are initialized:
+Workspace layout: `packages/core` and `packages/gatekeeper` are private TypeScript packages exporting `./src/index.ts` directly (no build needed before `typecheck` or `test`); only publishable packages (`@healgate/reporter`, `healgate`) bundle to `dist/` via `tsup`.
 
-- Install: `npm install` (planned — `npm` workspaces, Node `>= 20`)
-- Build: `npm run build` (planned)
-- Unit / integration tests: `npm test` (planned, Vitest)
-- Eval suite: `npm run eval` (planned)
+- Install: `pnpm install`
+- Lint & format: `pnpm lint` / `pnpm lint:fix`
+- Typecheck: `pnpm typecheck`
+- Unit / integration tests: `pnpm test`
+- Build publishable packages: `pnpm build`
+- Dependency audit: `pnpm audit:deps`
+- Eval suite: `pnpm eval` (planned)

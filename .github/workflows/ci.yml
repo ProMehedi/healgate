@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # Expand matrix to macos-latest + windows-latest smoke before Phase 1 alpha / Phase 3 release.
+  build-and-test:
+    name: ubuntu-latest / Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint & format check
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run tests
+        run: pnpm test
+
+      - name: Build publishable packages
+        run: pnpm build
+
+      - name: Zero-native-deps audit
+        run: pnpm audit:deps
+
+      - name: Dual ESM/CJS load smoke check
+        run: |
+          node -e "import('./packages/reporter/dist/index.mjs').then((m) => { if (typeof m.default !== 'function') process.exit(1); console.log('ESM OK'); })"
+          node -e "const m = require('./packages/reporter/dist/index.cjs'); if (typeof m.default !== 'function') process.exit(1); console.log('CJS OK');"

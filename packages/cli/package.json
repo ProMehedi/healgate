@@ -1,0 +1,37 @@
+{
+  "name": "healgate",
+  "version": "0.0.0",
+  "description": "Playwright failure triage and pre-heal evidence gate CLI",
+  "author": {
+    "name": "ProMehedi",
+    "url": "https://promehedi.com"
+  },
+  "homepage": "https://github.com/ProMehedi/healgate#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ProMehedi/healgate.git",
+    "directory": "packages/cli"
+  },
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "healgate": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4"
+  },
+  "devDependencies": {
+    "@healgate/core": "workspace:*",
+    "@healgate/gatekeeper": "workspace:*"
+  }
+}

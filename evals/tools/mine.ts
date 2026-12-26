@@ -72,18 +72,27 @@ const limitRepos = Number(getArg('--limit-repos', '0'));
 fs.mkdirSync(outDir, { recursive: true });
 fs.mkdirSync(workDir, { recursive: true });
 
-const LOCATOR_RE = /\b(?:getByRole|getByText|getByLabel|getByPlaceholder|getByTestId|getByTitle|getByAltText|locator)\s*\(/;
-const VALUE_ASSERT_RE = /\b(?:toHaveText|toContainText|toHaveValue|toHaveURL|toHaveAttribute|toHaveTitle)\s*\(/;
+const LOCATOR_RE =
+  /\b(?:getByRole|getByText|getByLabel|getByPlaceholder|getByTestId|getByTitle|getByAltText|locator)\s*\(/;
+const VALUE_ASSERT_RE =
+  /\b(?:toHaveText|toContainText|toHaveValue|toHaveURL|toHaveAttribute|toHaveTitle)\s*\(/;
 const RTL_LINE_RE = /\b(?:screen|within|render|cleanup)\s*[.(]/;
-const PW_CONTENT_RE = /@playwright\/test|playwright\b|page\.(?:getBy|locator|goto)|expect\(\s*(?:page|frame|locator|\w*Page)\b/;
+const PW_CONTENT_RE =
+  /@playwright\/test|playwright\b|page\.(?:getBy|locator|goto)|expect\(\s*(?:page|frame|locator|\w*Page)\b/;
 // Restrict to Playwright-style spec paths (exclude React Testing Library *.test.tsx / *.test.jsx)
-const SPEC_FILE_RE = /(?:^|\/)(?:e2e|playwright|pw-tests|tests\/e2e|test\/e2e)\/.*\.(?:spec|test)\.[cm]?[jt]s$|\.spec\.[cm]?[jt]s$/i;
-const POM_FILE_RE = /(?:^|\/)(?:e2e|tests?|playwright|specs?)\/.*(?:page|pom|helper|fixture|util|screen).*\.[cm]?[jt]sx?$/i;
+const SPEC_FILE_RE =
+  /(?:^|\/)(?:e2e|playwright|pw-tests|tests\/e2e|test\/e2e)\/.*\.(?:spec|test)\.[cm]?[jt]s$|\.spec\.[cm]?[jt]s$/i;
+const POM_FILE_RE =
+  /(?:^|\/)(?:e2e|tests?|playwright|specs?)\/.*(?:page|pom|helper|fixture|util|screen).*\.[cm]?[jt]sx?$/i;
 const APP_FILE_RE = /\.(?:tsx|jsx|ts|js|vue|svelte|astro|html|json|yaml|yml|po)$/i;
-const I18N_FILE_RE = /(?:i18n|locales?|lang|translations?|messages?)\/.*\.(?:json|ya?ml|po)$|\.po$/i;
-const IGNORE_PATH_RE = /(?:^|\/)(?:node_modules|dist|build|\.next|\.github|docs|__tests__|__mocks__|fixtures|snapshots?|migrations?|stories?|unit|integration)\/|(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|package\.json|tsconfig.*\.json|CHANGELOG|\.(?:test|spec)\.[cm]?[jt]sx?$)/i;
-const SPEC_IGNORE_RE = /(?:^|\/)(?:node_modules|dist|build|\.next|\.github|docs|__tests__|__mocks__|fixtures|snapshots?|migrations?|stories?|unit|integration)\/|(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|package\.json|tsconfig.*\.json|CHANGELOG)/i;
-const SECRET_RE = /(?:sk-[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY)/;
+const I18N_FILE_RE =
+  /(?:i18n|locales?|lang|translations?|messages?)\/.*\.(?:json|ya?ml|po)$|\.po$/i;
+const IGNORE_PATH_RE =
+  /(?:^|\/)(?:node_modules|dist|build|\.next|\.github|docs|__tests__|__mocks__|fixtures|snapshots?|migrations?|stories?|unit|integration)\/|(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|package\.json|tsconfig.*\.json|CHANGELOG|\.(?:test|spec)\.[cm]?[jt]sx?$)/i;
+const SPEC_IGNORE_RE =
+  /(?:^|\/)(?:node_modules|dist|build|\.next|\.github|docs|__tests__|__mocks__|fixtures|snapshots?|migrations?|stories?|unit|integration)\/|(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|package\.json|tsconfig.*\.json|CHANGELOG)/i;
+const SECRET_RE =
+  /(?:sk-[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY)/;
 const ALLOWED_LICENSES = new Set(['MIT', 'Apache-2.0', 'BSD', 'ISC', 'MPL-2.0']);
 
 async function git(cwd: string, gitArgs: string[], timeoutMs = 45000): Promise<string> {
@@ -126,10 +135,11 @@ async function detectLicense(repoDir: string): Promise<string> {
 function extractLiterals(line: string): string[] {
   const out: string[] = [];
   const re = /(?:'([^'\\\n]{1,120})'|"([^"\\\n]{1,120})")/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(line)) !== null) {
+  let m: RegExpExecArray | null = re.exec(line);
+  while (m !== null) {
     const val = (m[1] ?? m[2] ?? '').trim();
     if (val && val.length >= 2) out.push(val);
+    m = re.exec(line);
   }
   return out;
 }
@@ -152,7 +162,7 @@ function parseFileDiff(diffText: string): Map<string, string> {
     const header = part.split('\n', 1)[0] ?? '';
     const m = header.match(/ b\/(.+)$/);
     if (!m) continue;
-    byFile.set(m[1], 'diff --git ' + part);
+    byFile.set(m[1], `diff --git ${part}`);
   }
   return byFile;
 }
@@ -206,7 +216,12 @@ function findSpecChanges(file: string, fileDiff: string): SpecChange[] {
       newLine = Number(hunk[2]);
       continue;
     }
-    if (line.startsWith('---') || line.startsWith('+++') || line.startsWith('diff ') || line.startsWith('index ')) {
+    if (
+      line.startsWith('---') ||
+      line.startsWith('+++') ||
+      line.startsWith('diff ') ||
+      line.startsWith('index ')
+    ) {
       continue;
     }
     if (line.startsWith('-')) {
@@ -234,22 +249,28 @@ interface RepoSummary {
   skipped?: string;
 }
 
-async function processRepo(repo: string): Promise<{ summary: RepoSummary; candidates: Candidate[] }> {
+async function processRepo(
+  repo: string,
+): Promise<{ summary: RepoSummary; candidates: Candidate[] }> {
   const slug = repo.replace('/', '__');
   const repoDir = path.join(workDir, slug);
   const found: Candidate[] = [];
   try {
     if (!fs.existsSync(path.join(repoDir, '.git'))) {
       console.log(`[clone] ${repo}`);
-      await git(workDir, [
-        'clone',
-        '--filter=blob:none',
-        '--no-checkout',
-        '--depth',
-        String(depth),
-        `https://github.com/${repo}.git`,
-        slug,
-      ], 60000);
+      await git(
+        workDir,
+        [
+          'clone',
+          '--filter=blob:none',
+          '--no-checkout',
+          '--depth',
+          String(depth),
+          `https://github.com/${repo}.git`,
+          slug,
+        ],
+        60000,
+      );
     } else if (!skipFetch && depth > 350) {
       try {
         const countRaw = (await git(repoDir, ['rev-list', '--count', 'HEAD'], 15000)).trim();
@@ -266,10 +287,24 @@ async function processRepo(repo: string): Promise<{ summary: RepoSummary; candid
     const license = await detectLicense(repoDir);
     if (!ALLOWED_LICENSES.has(license)) {
       console.log(`[skip] ${repo}: license=${license}`);
-      return { summary: { repo, license, commitsScanned: 0, dualCommits: 0, candidates: 0, skipped: `license:${license}` }, candidates: [] };
+      return {
+        summary: {
+          repo,
+          license,
+          commitsScanned: 0,
+          dualCommits: 0,
+          candidates: 0,
+          skipped: `license:${license}`,
+        },
+        candidates: [],
+      };
     }
 
-    const logRaw = await git(repoDir, ['log', '--no-merges', '-n', String(depth), '--format=@@@%H%x09%s', '--name-only'], 180000);
+    const logRaw = await git(
+      repoDir,
+      ['log', '--no-merges', '-n', String(depth), '--format=@@@%H%x09%s', '--name-only'],
+      180000,
+    );
     const blocks = logRaw.split('@@@').filter((b) => b.trim());
     let dualCommits = 0;
     let inspected = 0;
@@ -282,20 +317,25 @@ async function processRepo(repo: string): Promise<{ summary: RepoSummary; candid
       if (tab < 0) continue;
       const sha = header.slice(0, tab);
       const subject = header.slice(tab + 1);
-      const files = lines.slice(1).map((f) => f.trim()).filter(Boolean);
+      const files = lines
+        .slice(1)
+        .map((f) => f.trim())
+        .filter(Boolean);
       if (files.length < 2 || files.length > 25) continue;
 
       const specFiles = files.filter((f) => SPEC_FILE_RE.test(f) && !SPEC_IGNORE_RE.test(f));
       if (!specFiles.length) continue;
 
-      const pomFiles = files.filter((f) => POM_FILE_RE.test(f) && !SPEC_FILE_RE.test(f) && !SPEC_IGNORE_RE.test(f));
+      const pomFiles = files.filter(
+        (f) => POM_FILE_RE.test(f) && !SPEC_FILE_RE.test(f) && !SPEC_IGNORE_RE.test(f),
+      );
       const appFiles = files.filter(
         (f) =>
           APP_FILE_RE.test(f) &&
           !SPEC_FILE_RE.test(f) &&
           !POM_FILE_RE.test(f) &&
           !/(?:^|\/)(?:e2e|tests?|playwright|specs?)\//i.test(f) &&
-          !IGNORE_PATH_RE.test(f)
+          !IGNORE_PATH_RE.test(f),
       );
       if (!appFiles.length) continue;
 
@@ -304,7 +344,11 @@ async function processRepo(repo: string): Promise<{ summary: RepoSummary; candid
 
       let diffText = '';
       try {
-        diffText = await git(repoDir, ['show', '--unified=3', '--no-color', '--format=', sha, '--', ...specFiles, ...appFiles], 30000);
+        diffText = await git(
+          repoDir,
+          ['show', '--unified=3', '--no-color', '--format=', sha, '--', ...specFiles, ...appFiles],
+          30000,
+        );
       } catch {
         continue;
       }
@@ -337,7 +381,10 @@ async function processRepo(repo: string): Promise<{ summary: RepoSummary; candid
         continue;
       }
       if (SECRET_RE.test(fullSpec)) continue;
-      if (!PW_CONTENT_RE.test(fullSpec) || /@testing-library\/|from\s+['"]cypress['"]|\bcy\./.test(fullSpec)) {
+      if (
+        !PW_CONTENT_RE.test(fullSpec) ||
+        /@testing-library\/|from\s+['"]cypress['"]|\bcy\./.test(fullSpec)
+      ) {
         continue;
       }
 
@@ -351,18 +398,26 @@ async function processRepo(repo: string): Promise<{ summary: RepoSummary; candid
         .filter((l) => l.startsWith('-') && !l.startsWith('---'))
         .join('\n')
         .toLowerCase();
-      const exactLiteralInAppDiff = specChanges.some((sc) =>
-        sc.oldLiterals.some((ol) => ol.length >= 3 && removedLinesLower.includes(ol.toLowerCase())) &&
-        sc.newLiterals.some((nl) => nl.length >= 3 && addedLinesLower.includes(nl.toLowerCase()))
+      const exactLiteralInAppDiff = specChanges.some(
+        (sc) =>
+          sc.oldLiterals.some(
+            (ol) => ol.length >= 3 && removedLinesLower.includes(ol.toLowerCase()),
+          ) &&
+          sc.newLiterals.some((nl) => nl.length >= 3 && addedLinesLower.includes(nl.toLowerCase())),
       );
       const i18nFileTouched = appFiles.some((f) => I18N_FILE_RE.test(f));
-      const changedFileKinds = [...new Set(appFiles.map((f) => path.extname(f).toLowerCase()).filter(Boolean))].sort();
+      const changedFileKinds = [
+        ...new Set(appFiles.map((f) => path.extname(f).toLowerCase()).filter(Boolean)),
+      ].sort();
 
       const specLines = fullSpec.split('\n');
       const target = Math.max(0, specChanges[0].removedLineNo - 1);
       const start = Math.max(0, target - 20);
       const end = Math.min(specLines.length, target + 21);
-      const specBeforeExcerpt = specLines.slice(start, end).map((l, idx) => `${start + idx + 1}: ${l}`).join('\n');
+      const specBeforeExcerpt = specLines
+        .slice(start, end)
+        .map((l, idx) => `${start + idx + 1}: ${l}`)
+        .join('\n');
 
       let preHint = 'needs-review';
       if (pomFiles.length > 0 || specFiles.length > 1) {
@@ -402,13 +457,34 @@ async function processRepo(repo: string): Promise<{ summary: RepoSummary; candid
       console.log(`  [+] ${id} (${preHint}) ${subject.slice(0, 70)}`);
     }
 
-    console.log(`[done] ${repo}: license=${license} scanned=${blocks.length} dual=${dualCommits} hits=${found.length}`);
-    return { summary: { repo, license, commitsScanned: blocks.length, dualCommits, candidates: found.length }, candidates: found };
+    console.log(
+      `[done] ${repo}: license=${license} scanned=${blocks.length} dual=${dualCommits} hits=${found.length}`,
+    );
+    return {
+      summary: {
+        repo,
+        license,
+        commitsScanned: blocks.length,
+        dualCommits,
+        candidates: found.length,
+      },
+      candidates: found,
+    };
   } catch (err) {
     const e = err as { message?: string; stderr?: string; killed?: boolean };
     const msg = `${e.killed ? 'TIMEOUT ' : ''}${(e.stderr || e.message || String(err)).replace(/\s+/g, ' ').trim()}`;
     console.log(`[err] ${repo}: ${msg.slice(0, 180)}`);
-    return { summary: { repo, license: 'ERR', commitsScanned: 0, dualCommits: 0, candidates: 0, skipped: msg.slice(0, 180) }, candidates: [] };
+    return {
+      summary: {
+        repo,
+        license: 'ERR',
+        commitsScanned: 0,
+        dualCommits: 0,
+        candidates: 0,
+        skipped: msg.slice(0, 180),
+      },
+      candidates: [],
+    };
   }
 }
 
@@ -428,11 +504,21 @@ async function worker() {
   }
 }
 
-await Promise.all(Array.from({ length: Math.min(concurrency, targetRepos.length) }, () => worker()));
+await Promise.all(
+  Array.from({ length: Math.min(concurrency, targetRepos.length) }, () => worker()),
+);
 
 if (!keepExisting) {
-  fs.writeFileSync(path.join(outDir, '_summary.json'), JSON.stringify({ totalCandidates: allCandidates.length, summary }, null, 2));
+  fs.writeFileSync(
+    path.join(outDir, '_summary.json'),
+    JSON.stringify({ totalCandidates: allCandidates.length, summary }, null, 2),
+  );
 } else {
-  fs.writeFileSync(path.join(outDir, '_summary_part2.json'), JSON.stringify({ totalCandidates: allCandidates.length, summary }, null, 2));
+  fs.writeFileSync(
+    path.join(outDir, '_summary_part2.json'),
+    JSON.stringify({ totalCandidates: allCandidates.length, summary }, null, 2),
+  );
 }
-console.log(`\nDONE: ${allCandidates.length} candidates across ${summary.filter((s) => s.candidates > 0).length} repos -> ${outDir}`);
+console.log(
+  `\nDONE: ${allCandidates.length} candidates across ${summary.filter((s) => s.candidates > 0).length} repos -> ${outDir}`,
+);

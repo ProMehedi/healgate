@@ -1,0 +1,57 @@
+{
+  "name": "@healgate/reporter",
+  "version": "0.0.0",
+  "description": "Drop-in fail-safe Playwright reporter for healgate failure triage",
+  "author": {
+    "name": "ProMehedi",
+    "url": "https://promehedi.com"
+  },
+  "homepage": "https://github.com/ProMehedi/healgate#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ProMehedi/healgate.git",
+    "directory": "packages/reporter"
+  },
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4"
+  },
+  "peerDependencies": {
+    "@playwright/test": ">=1.57.0"
+  },
+  "peerDependenciesMeta": {
+    "@playwright/test": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@healgate/core": "workspace:*",
+    "@playwright/test": "^1.57.0"
+  }
+}

@@ -79,7 +79,8 @@ const patchOverrides: Record<string, string> = overridesDir
     }
   : {};
 
-const SECRET_RE = /(?:sk-[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY)/;
+const SECRET_RE =
+  /(?:sk-[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY)/;
 
 const candFiles = fs
   .readdirSync(candDir)
@@ -129,7 +130,9 @@ const splits: Record<string, 'tuning' | 'held-out'> = {};
 const repoSet = new Set<string>();
 let secretHits = 0;
 
-for (const [cat, list] of Object.entries(byCategory) as Array<[Exclude<Category, 'NOT_DRIFT'>, Candidate[]]>) {
+for (const [cat, list] of Object.entries(byCategory) as Array<
+  [Exclude<Category, 'NOT_DRIFT'>, Candidate[]]
+>) {
   list.sort((a, b) => a.sha.localeCompare(b.sha));
   // Ensure at least 1 held-out and 1 tuning whenever n >= 2 (round(n * 0.4) held-out)
   const heldOutCount = list.length >= 2 ? Math.max(1, Math.round(list.length * 0.4)) : 0;
@@ -138,9 +141,10 @@ for (const [cat, list] of Object.entries(byCategory) as Array<[Exclude<Category,
     splits[c.id] = split;
     const label = labels[c.id];
     const overrideFile = patchOverrides[c.id];
-    const appDiff = overrideFile && fs.existsSync(overrideFile)
-      ? fs.readFileSync(overrideFile, 'utf8')
-      : c.appDiff;
+    const appDiff =
+      overrideFile && fs.existsSync(overrideFile)
+        ? fs.readFileSync(overrideFile, 'utf8')
+        : c.appDiff;
 
     if (SECRET_RE.test(appDiff) || SECRET_RE.test(c.specBeforeExcerpt)) {
       secretHits++;
@@ -170,7 +174,7 @@ for (const [cat, list] of Object.entries(byCategory) as Array<[Exclude<Category,
       expectedPatch: label.expectedPatch,
       notes: label.notes,
     };
-    fs.writeFileSync(path.join(outDir, `${c.id}.json`), JSON.stringify(record, null, 2) + '\n');
+    fs.writeFileSync(path.join(outDir, `${c.id}.json`), `${JSON.stringify(record, null, 2)}\n`);
   });
 }
 
@@ -216,7 +220,9 @@ const multiSpecRoleChanges = subCounts['MULTI_FILE_OR_POM:role-change-multi-spec
 // Repo clustering stats
 const repoDistribution: Record<string, number> = {};
 for (const id of validIds) {
-  const c = JSON.parse(fs.readFileSync(path.join(outDir, `${id}.json`), 'utf8')) as { repo: string };
+  const c = JSON.parse(fs.readFileSync(path.join(outDir, `${id}.json`), 'utf8')) as {
+    repo: string;
+  };
   repoDistribution[c.repo] = (repoDistribution[c.repo] || 0) + 1;
 }
 const sortedRepoCounts = Object.entries(repoDistribution).sort((a, b) => b[1] - a[1]);
@@ -238,13 +244,46 @@ const splitMeta = {
   counts,
   subCounts,
   inScope: {
-    allLabeledInScope: { k: inScopeAll, n: totalValid, pct: +(inScopeAll / totalValid * 100).toFixed(1), ci95Pct: [+(ciAll[0] * 100).toFixed(1), +(ciAll[1] * 100).toFixed(1)] },
-    singleSpecLiteralOnly: { k: inScopeStrictWithSupabase, n: totalValid, pct: +(inScopeStrictWithSupabase / totalValid * 100).toFixed(1), ci95Pct: [+(ciStrictWithSup[0] * 100).toFixed(1), +(ciStrictWithSup[1] * 100).toFixed(1)] },
-    cleanestLiteralWithoutExtraArgs: { k: inScopeStrictNoExtra, n: totalValid, pct: +(inScopeStrictNoExtra / totalValid * 100).toFixed(1), ci95Pct: [+(ciStrictNoExtra[0] * 100).toFixed(1), +(ciStrictNoExtra[1] * 100).toFixed(1)] },
-    singleSpecRoleChangesOnly: { k: singleSpecRoleChanges, n: totalValid, pct: +(singleSpecRoleChanges / totalValid * 100).toFixed(1) },
-    multiSpecRoleChangesOnly: { k: multiSpecRoleChanges, n: totalValid, pct: +(multiSpecRoleChanges / totalValid * 100).toFixed(1) },
-    ifSingleSpecRoleChangesAdded: { k: inScopeAll + singleSpecRoleChanges, n: totalValid, pct: +((inScopeAll + singleSpecRoleChanges) / totalValid * 100).toFixed(1), ci95Pct: [+(ciWithSingleRole[0] * 100).toFixed(1), +(ciWithSingleRole[1] * 100).toFixed(1)] },
-    ifValueAssertionsAdded: { k: inScopeAll + counts.VALUE_ASSERTION_ONLY, n: totalValid, pct: +((inScopeAll + counts.VALUE_ASSERTION_ONLY) / totalValid * 100).toFixed(1), ci95Pct: [+(ciWithValue[0] * 100).toFixed(1), +(ciWithValue[1] * 100).toFixed(1)] },
+    allLabeledInScope: {
+      k: inScopeAll,
+      n: totalValid,
+      pct: +((inScopeAll / totalValid) * 100).toFixed(1),
+      ci95Pct: [+(ciAll[0] * 100).toFixed(1), +(ciAll[1] * 100).toFixed(1)],
+    },
+    singleSpecLiteralOnly: {
+      k: inScopeStrictWithSupabase,
+      n: totalValid,
+      pct: +((inScopeStrictWithSupabase / totalValid) * 100).toFixed(1),
+      ci95Pct: [+(ciStrictWithSup[0] * 100).toFixed(1), +(ciStrictWithSup[1] * 100).toFixed(1)],
+    },
+    cleanestLiteralWithoutExtraArgs: {
+      k: inScopeStrictNoExtra,
+      n: totalValid,
+      pct: +((inScopeStrictNoExtra / totalValid) * 100).toFixed(1),
+      ci95Pct: [+(ciStrictNoExtra[0] * 100).toFixed(1), +(ciStrictNoExtra[1] * 100).toFixed(1)],
+    },
+    singleSpecRoleChangesOnly: {
+      k: singleSpecRoleChanges,
+      n: totalValid,
+      pct: +((singleSpecRoleChanges / totalValid) * 100).toFixed(1),
+    },
+    multiSpecRoleChangesOnly: {
+      k: multiSpecRoleChanges,
+      n: totalValid,
+      pct: +((multiSpecRoleChanges / totalValid) * 100).toFixed(1),
+    },
+    ifSingleSpecRoleChangesAdded: {
+      k: inScopeAll + singleSpecRoleChanges,
+      n: totalValid,
+      pct: +(((inScopeAll + singleSpecRoleChanges) / totalValid) * 100).toFixed(1),
+      ci95Pct: [+(ciWithSingleRole[0] * 100).toFixed(1), +(ciWithSingleRole[1] * 100).toFixed(1)],
+    },
+    ifValueAssertionsAdded: {
+      k: inScopeAll + counts.VALUE_ASSERTION_ONLY,
+      n: totalValid,
+      pct: +(((inScopeAll + counts.VALUE_ASSERTION_ONLY) / totalValid) * 100).toFixed(1),
+      ci95Pct: [+(ciWithValue[0] * 100).toFixed(1), +(ciWithValue[1] * 100).toFixed(1)],
+    },
   },
   splitCounts: {
     tuning: Object.values(splits).filter((s) => s === 'tuning').length,
@@ -252,10 +291,13 @@ const splitMeta = {
   },
   assignments: splits,
 };
-fs.writeFileSync(path.join(outDir, 'splits.json'), JSON.stringify(splitMeta, null, 2) + '\n');
+fs.writeFileSync(path.join(outDir, 'splits.json'), `${JSON.stringify(splitMeta, null, 2)}\n`);
 
 // Generate third-party attribution NOTICE.md for evals/corpus/
-const byRepo = new Map<string, { license: string; commits: Array<{ id: string; sha: string; url: string }> }>();
+const byRepo = new Map<
+  string,
+  { license: string; commits: Array<{ id: string; sha: string; url: string }> }
+>();
 for (const id of validIds.sort()) {
   const c = JSON.parse(fs.readFileSync(path.join(outDir, `${id}.json`), 'utf8')) as {
     id: string;
@@ -279,7 +321,7 @@ const noticeLines = [
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(
       ([repo, info]) =>
-        `| [\`${repo}\`](https://github.com/${repo}) | ${info.license} | ${info.commits.length} | ${info.commits.map((x) => `[\`${x.sha}\`](${x.url})`).join(', ')} |`
+        `| [\`${repo}\`](https://github.com/${repo}) | ${info.license} | ${info.commits.length} | ${info.commits.map((x) => `[\`${x.sha}\`](${x.url})`).join(', ')} |`,
     ),
   '',
 ];

@@ -9,11 +9,11 @@ A drop-in Playwright reporter and post-failure **evidence gate** that tells huma
 - **Zero native dependencies:** `@healgate/reporter` depends only on `fflate`; local state is plain JSONL in `.gatekeeper/`.
 - **Requirements:** Node.js `>= 20`, Playwright `>= 1.57.0` (trace format `v8–v10`), `trace: 'retain-on-failure'`.
 
-*(Why is v1 triage-only instead of auto-healing? Our Phase 0 mining study across 13 OSS Playwright repos found that narrow single-spec literal renames account for only `4.3%–8.5%` of real drift commits—below our `10%` gate—so v1 focuses on trustworthy triage first, with evidence-gated auto-fix deferred to v1.1.)*
+_(Why is v1 triage-only instead of auto-healing? Our Phase 0 mining study across 13 OSS Playwright repos found that narrow single-spec literal renames account for only `4.3%–8.5%` of real drift commits—below our `10%` gate—so v1 focuses on trustworthy triage first, with evidence-gated auto-fix deferred to v1.1.)_
 
 ---
 
-## Try the offline demo *(available in Phase 3)*
+## Try the offline demo _(available in Phase 3)_
 
 ```bash
 npx healgate demo
@@ -23,7 +23,7 @@ Replays recorded golden traces locally—no API key, no browser download, no rep
 
 ---
 
-## Drop-in setup *(available in Phase 1–3)*
+## Drop-in setup _(available in Phase 1–3)_
 
 ```ts
 // playwright.config.ts
@@ -41,25 +41,25 @@ npx healgate triage --explain  # signal-by-signal decision tree
 ```yaml
 # .github/workflows/e2e.yml
 - uses: actions/checkout@v4
-  with: { fetch-depth: 0 }          # required for git diff correlation
+  with: { fetch-depth: 0 } # required for git diff correlation
 - id: pw
   run: npx playwright test
   continue-on-error: true
 - if: steps.pw.outcome == 'failure' # NOT failure(): continue-on-error keeps job status green
-  uses: ProMehedi/healgate@v1       # comment-only by default (contents: read, pull-requests: write)
+  uses: ProMehedi/healgate@v1 # comment-only by default (contents: read, pull-requests: write)
 ```
 
 ---
 
 ## Verdicts
 
-| Verdict | Evidence Condition | Pre-Heal Gate |
-| :-- | :-- | :-- |
-| `FLAKE` | Failed then passed on Playwright retry or isolated re-run | **Block heal** — report as timing/env flake |
-| `APP_ERROR` | App-origin `5xx`, unexpected `401/403/404`, non-empty HTTP `200` GraphQL `errors[]`, RSC Flight error frame, `pageerror`, Error Boundary heuristic, `DELETED_ONLY` diff, or infra crash | **Block heal** — surface redacted error payload |
-| `VALUE_MISMATCH` | Value assertion failed (`toHaveText`, `toHaveValue`, `toHaveURL`, `toHaveAttribute`) with clean signals | **Block heal** — show expected vs actual; never weaken assertions |
-| `UI_DRIFT` | Locator failure + clean signals + diff-proven rename (`EXACT_RENAME` / `I18N_RENAME`) + DOM/ARIA snapshot confirms new target once with matching role | **Safe to heal** — show exact diff ref & candidate locator update |
-| `UNKNOWN` | Missing/shallow diff, conditional gating, strict-mode violation, unrelated diff, or uncorroborated target | **Block heal** — hypotheses only, human review required |
+| Verdict          | Evidence Condition                                                                                                                                                                      | Pre-Heal Gate                                                     |
+| :--------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------- |
+| `FLAKE`          | Failed then passed on Playwright retry or isolated re-run                                                                                                                               | **Block heal** — report as timing/env flake                       |
+| `APP_ERROR`      | App-origin `5xx`, unexpected `401/403/404`, non-empty HTTP `200` GraphQL `errors[]`, RSC Flight error frame, `pageerror`, Error Boundary heuristic, `DELETED_ONLY` diff, or infra crash | **Block heal** — surface redacted error payload                   |
+| `VALUE_MISMATCH` | Value assertion failed (`toHaveText`, `toHaveValue`, `toHaveURL`, `toHaveAttribute`) with clean signals                                                                                 | **Block heal** — show expected vs actual; never weaken assertions |
+| `UI_DRIFT`       | Locator failure + clean signals + diff-proven rename (`EXACT_RENAME` / `I18N_RENAME`) + DOM/ARIA snapshot confirms new target once with matching role                                   | **Safe to heal** — show exact diff ref & candidate locator update |
+| `UNKNOWN`        | Missing/shallow diff, conditional gating, strict-mode violation, unrelated diff, or uncorroborated target                                                                               | **Block heal** — hypotheses only, human review required           |
 
 ---
 
@@ -67,25 +67,25 @@ npx healgate triage --explain  # signal-by-signal decision tree
 
 Full Phase 0 reports: [docs/spike-findings.md](./docs/spike-findings.md) and [docs/corpus-findings.md](./docs/corpus-findings.md).
 
-### Why v1 is triage-only *(Phase 0 scope-sizing study)*
+### Why v1 is triage-only _(Phase 0 scope-sizing study)_
 
 Mined from `74` candidate commits across `13` permissive-licensed OSS Playwright repos (`47` valid drift cases; single-annotator; top 5 repos = `30/47` clustered — see [docs/corpus-findings.md](./docs/corpus-findings.md) for caveats and [evals/corpus/NOTICE.md](./evals/corpus/NOTICE.md) for attribution):
 
-| Drift Pattern | `k / n` | Share |
-| :-- | :-- | --: |
-| Clean 1:1 literal rename without extra locator options | `2 / 47` | `4.3%` |
-| Single-spec literal renames *(incl. 1 requiring `exact: true`)* | `3 / 47` | `6.4%` |
-| All labeled literal/i18n renames *(incl. 1 in a 2-spec commit)* | `4 / 47` | `8.5%` |
-| `DYNAMIC_OR_COMPONENT_PROP` *(incl. `4` single-spec ARIA role swaps, locator migrations, dynamic/interpolated strings)* | `19 / 47` | `40.4%` |
-| `MULTI_FILE_OR_POM` *(incl. `2` multi-spec ARIA role swaps)* | `17 / 47` | `36.2%` |
-| `VALUE_ASSERTION_ONLY` (`toHaveText`, `toHaveValue`, `toHaveAttribute`) | `7 / 47` | `14.9%` |
+| Drift Pattern                                                                                                           | `k / n`   |   Share |
+| :---------------------------------------------------------------------------------------------------------------------- | :-------- | ------: |
+| Clean 1:1 literal rename without extra locator options                                                                  | `2 / 47`  |  `4.3%` |
+| Single-spec literal renames _(incl. 1 requiring `exact: true`)_                                                         | `3 / 47`  |  `6.4%` |
+| All labeled literal/i18n renames _(incl. 1 in a 2-spec commit)_                                                         | `4 / 47`  |  `8.5%` |
+| `DYNAMIC_OR_COMPONENT_PROP` _(incl. `4` single-spec ARIA role swaps, locator migrations, dynamic/interpolated strings)_ | `19 / 47` | `40.4%` |
+| `MULTI_FILE_OR_POM` _(incl. `2` multi-spec ARIA role swaps)_                                                            | `17 / 47` | `36.2%` |
+| `VALUE_ASSERTION_ONLY` (`toHaveText`, `toHaveValue`, `toHaveAttribute`)                                                 | `7 / 47`  | `14.9%` |
 
-### Triage classifier accuracy *(placeholders — populated in Phase 1)*
+### Triage classifier accuracy _(placeholders — populated in Phase 1)_
 
-| Dataset | Purpose | `n` | Accuracy / False-Safe-to-Heal Rate | 95% CI |
-| :-- | :-- | --: | :-- | :-- |
-| Real-world Triage Eval Set (`evals/triage-corpus/`) | Real failing Playwright traces/runs labeled `APP_ERROR` / `VALUE_MISMATCH` / `FLAKE` / `UI_DRIFT` / `UNKNOWN` | *TBD (target 30–50)* | *TBD* | *TBD* |
-| Synthetic `evals/dev-set/` | Deterministic regression suite (never quoted as a benchmark) | *TBD (~16)* | *regression gate only* | — |
+| Dataset                                             | Purpose                                                                                                       |                  `n` | Accuracy / False-Safe-to-Heal Rate | 95% CI |
+| :-------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ | -------------------: | :--------------------------------- | :----- |
+| Real-world Triage Eval Set (`evals/triage-corpus/`) | Real failing Playwright traces/runs labeled `APP_ERROR` / `VALUE_MISMATCH` / `FLAKE` / `UI_DRIFT` / `UNKNOWN` | _TBD (target 30–50)_ | _TBD_                              | _TBD_  |
+| Synthetic `evals/dev-set/`                          | Deterministic regression suite (never quoted as a benchmark)                                                  |          _TBD (~16)_ | _regression gate only_             | —      |
 
 ---
 

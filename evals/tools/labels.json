@@ -8,7 +8,11 @@
   "actualbudget__actual--9ab36c24": {
     "category": "LITERAL_RENAME",
     "subCategory": "jsx-label-rename",
-    "expectedPatch": { "line": 282, "oldLiteral": "New browser storage engine", "newLiteral": "Browser storage engine" },
+    "expectedPatch": {
+      "line": 282,
+      "oldLiteral": "New browser storage engine",
+      "newLiteral": "Browser storage engine"
+    },
     "notes": "title={<Trans>New browser storage engine</Trans>} -> <Trans>Browser storage engine</Trans>; single spec storage.test.ts (unrelated helper touched in same PR)."
   },
   "actualbudget__actual--1de99682": {
@@ -440,7 +444,11 @@
   "supabase__supabase--2400e953": {
     "category": "LITERAL_RENAME",
     "subCategory": "jsx-button-rename",
-    "expectedPatch": { "line": 30, "oldLiteral": "Create a new hook", "newLiteral": "Create webhook" },
+    "expectedPatch": {
+      "line": 30,
+      "oldLiteral": "Create a new hook",
+      "newLiteral": "Create webhook"
+    },
     "notes": "Single spec database-webhooks.spec.ts: getByRole('button', { name: 'Create a new hook' }) -> { name: 'Create webhook', exact: true }; HooksList.tsx renamed literal text directly (note: exact: true also added to disambiguate)."
   }
 }

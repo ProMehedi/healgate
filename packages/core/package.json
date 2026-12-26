@@ -1,0 +1,20 @@
+{
+  "name": "@healgate/core",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Internal schema, trace extractor, secret redactor, and JSONL store for healgate",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4"
+  }
+}

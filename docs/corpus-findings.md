@@ -7,14 +7,14 @@
 
 ## Headline Gate Metric (Step 0.5 — Revised After Audit)
 
-| Metric | `k / n` | Share | Naive Wilson 95% CI *(see clustering caveat)* |
-| :-- | :-- | :-- | :-- |
-| **All labeled in-scope (`LITERAL_RENAME` + `I18N_RENAME`)** | **`4 / 47`** | **`8.5%`** | `3.4% – 19.9%` |
-| **Single-spec literal only** *(excludes `mattermost--cfff5355`, 2-spec commit)* | **`3 / 47`** | **`6.4%`** | `2.2% – 17.2%` |
-| **Cleanest 1:1 literal without extra options** *(also excludes `supabase--2400e953`, which added `exact: true`)* | **`2 / 47`** | **`4.3%`** | `1.2% – 14.2%` |
-| Single-spec ARIA role swaps (`DYNAMIC_OR_COMPONENT_PROP:role-change`) | `4 / 47` | `8.5%` | — |
-| Multi-spec ARIA role swaps (`MULTI_FILE_OR_POM:role-change-multi-spec`) | `2 / 47` | `4.3%` | — |
-| `VALUE_ASSERTION_ONLY` (`toHaveText`, `toHaveValue`, `toHaveAttribute`, etc.) | `7 / 47` | `14.9%` | — |
+| Metric                                                                                                           | `k / n`      | Share      | Naive Wilson 95% CI _(see clustering caveat)_ |
+| :--------------------------------------------------------------------------------------------------------------- | :----------- | :--------- | :-------------------------------------------- |
+| **All labeled in-scope (`LITERAL_RENAME` + `I18N_RENAME`)**                                                      | **`4 / 47`** | **`8.5%`** | `3.4% – 19.9%`                                |
+| **Single-spec literal only** _(excludes `mattermost--cfff5355`, 2-spec commit)_                                  | **`3 / 47`** | **`6.4%`** | `2.2% – 17.2%`                                |
+| **Cleanest 1:1 literal without extra options** _(also excludes `supabase--2400e953`, which added `exact: true`)_ | **`2 / 47`** | **`4.3%`** | `1.2% – 14.2%`                                |
+| Single-spec ARIA role swaps (`DYNAMIC_OR_COMPONENT_PROP:role-change`)                                            | `4 / 47`     | `8.5%`     | —                                             |
+| Multi-spec ARIA role swaps (`MULTI_FILE_OR_POM:role-change-multi-spec`)                                          | `2 / 47`     | `4.3%`     | —                                             |
+| `VALUE_ASSERTION_ONLY` (`toHaveText`, `toHaveValue`, `toHaveAttribute`, etc.)                                    | `7 / 47`     | `14.9%`    | —                                             |
 
 ### Step 0.5 Decision (Signed Off 2026-12-27)
 
@@ -27,23 +27,23 @@
 
 ## Category Breakdown (`n = 47` Valid Drift Cases, `74` Total Candidates)
 
-| Category | Count | Share of Valid Drift | In v1 Literal-Fix Scope? |
-| :-- | --: | --: | :-- |
-| `LITERAL_RENAME` | 3 | 6.4% | Yes *(1 needed `exact: true`)* |
-| `I18N_RENAME` | 1 | 2.1% | Borderline *(2-spec commit)* |
-| `DYNAMIC_OR_COMPONENT_PROP` | 19 | 40.4% | No |
-| `MULTI_FILE_OR_POM` | 17 | 36.2% | No |
-| `VALUE_ASSERTION_ONLY` | 7 | 14.9% | No |
-| *(Discarded: `NOT_DRIFT`)* | *27* | *(excluded; miner precision `47/74 = 63.5%`)* | — |
+| Category                    | Count |                          Share of Valid Drift | In v1 Literal-Fix Scope?       |
+| :-------------------------- | ----: | --------------------------------------------: | :----------------------------- |
+| `LITERAL_RENAME`            |     3 |                                          6.4% | Yes _(1 needed `exact: true`)_ |
+| `I18N_RENAME`               |     1 |                                          2.1% | Borderline _(2-spec commit)_   |
+| `DYNAMIC_OR_COMPONENT_PROP` |    19 |                                         40.4% | No                             |
+| `MULTI_FILE_OR_POM`         |    17 |                                         36.2% | No                             |
+| `VALUE_ASSERTION_ONLY`      |     7 |                                         14.9% | No                             |
+| _(Discarded: `NOT_DRIFT`)_  |  _27_ | _(excluded; miner precision `47/74 = 63.5%`)_ | —                              |
 
 ### The 4 Labeled In-Scope Cases (Exact Ground Truth & Caveats)
 
-| ID | Repo | Category | Expected Patch | Caveat |
-| :-- | :-- | :-- | :-- | :-- |
-| `actualbudget__actual--ea551608` | `actualbudget/actual` | `LITERAL_RENAME` | `'General'` → `'Global'` | Clean 1:1 `t('General')` → `t('Global')` in TSX |
-| `actualbudget__actual--9ab36c24` | `actualbudget/actual` | `LITERAL_RENAME` | `'New browser storage engine'` → `'Browser storage engine'` | Clean 1:1 `<Trans>` rename (unrelated test helper touched in same PR) |
-| `supabase__supabase--2400e953` | `supabase/supabase` | `LITERAL_RENAME` | `'Create a new hook'` → `'Create webhook'` | Human also added `exact: true`; pure literal swap risks strict-mode failure |
-| `mattermost__mattermost--cfff5355` | `mattermost/mattermost` | `I18N_RENAME` | `'Try it out'` → `'Try now'` | Clean `en.json` key rename; PR commit also touched a second spec file |
+| ID                                 | Repo                    | Category         | Expected Patch                                              | Caveat                                                                      |
+| :--------------------------------- | :---------------------- | :--------------- | :---------------------------------------------------------- | :-------------------------------------------------------------------------- |
+| `actualbudget__actual--ea551608`   | `actualbudget/actual`   | `LITERAL_RENAME` | `'General'` → `'Global'`                                    | Clean 1:1 `t('General')` → `t('Global')` in TSX                             |
+| `actualbudget__actual--9ab36c24`   | `actualbudget/actual`   | `LITERAL_RENAME` | `'New browser storage engine'` → `'Browser storage engine'` | Clean 1:1 `<Trans>` rename (unrelated test helper touched in same PR)       |
+| `supabase__supabase--2400e953`     | `supabase/supabase`     | `LITERAL_RENAME` | `'Create a new hook'` → `'Create webhook'`                  | Human also added `exact: true`; pure literal swap risks strict-mode failure |
+| `mattermost__mattermost--cfff5355` | `mattermost/mattermost` | `I18N_RENAME`    | `'Try it out'` → `'Try now'`                                | Clean `en.json` key rename; PR commit also touched a second spec file       |
 
 ### Notable Out-of-Scope Patterns Observed
 
