@@ -5,6 +5,20 @@ export {
   stripAnsi,
 } from './normalize.js';
 export {
+  DEFAULT_MAX_BODY_BYTES,
+  DEFAULT_MAX_JSON_DEPTH,
+  type RedactBodyOptions,
+  type RedactBodyResult,
+  type RedactOptions,
+  type RedactResult,
+  redactBody,
+  redactFailureBundle,
+  redactHeaders,
+  redactJsonValue,
+  redactText,
+  redactUrl,
+} from './redact.js';
+export {
   ATTEMPT_STATUSES,
   type AttemptRecord,
   type AttemptStatus,
