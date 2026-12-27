@@ -104,10 +104,14 @@ function salvageStreamingZip(
     const entryLimit = options.maxBytesForEntry
       ? options.maxBytesForEntry(name)
       : options.maxEntryBytes;
-    if (typeof file.originalSize === 'number' && file.originalSize > entryLimit) {
+    if (
+      (typeof file.originalSize === 'number' && file.originalSize > entryLimit) ||
+      (typeof file.size === 'number' && file.size > entryLimit) ||
+      (file.originalSize === 0 && typeof file.size === 'number' && file.size > 128)
+    ) {
       skippedOversize.add(name);
       warnings.push(
-        `Skipped oversized ZIP entry ${name} (${file.originalSize} B > ${entryLimit} B cap).`,
+        `Skipped oversized or spoofed ZIP entry ${name} (${file.originalSize ?? file.size} B > ${entryLimit} B cap).`,
       );
       return;
     }
@@ -126,6 +130,7 @@ function salvageStreamingZip(
       if (chunk.byteLength > 0) {
         if (state.length + chunk.byteLength > entryLimit) {
           state.aborted = true;
+          state.chunks.length = 0;
           skippedOversize.add(name);
           partialBuffers.delete(name);
           warnings.push(`Skipped oversized ZIP entry ${name} (> ${entryLimit} B cap).`);
@@ -133,6 +138,7 @@ function salvageStreamingZip(
         }
         if (totalBytes + chunk.byteLength > options.maxTotalBytes) {
           state.aborted = true;
+          state.chunks.length = 0;
           skippedOversize.add(name);
           partialBuffers.delete(name);
           if (!totalCapWarned) {
@@ -239,10 +245,14 @@ export function readZipEntriesSafely(
           ? options.maxBytesForEntry(name)
           : maxEntryBytes;
 
-        if (file.originalSize > entryLimit) {
+        if (
+          file.originalSize > entryLimit ||
+          file.size > entryLimit ||
+          (file.originalSize === 0 && file.size > 128)
+        ) {
           skippedOversize.add(name);
           warnings.push(
-            `Skipped oversized ZIP entry ${name} (${file.originalSize} B > ${entryLimit} B cap).`,
+            `Skipped oversized or spoofed ZIP entry ${name} (${file.originalSize} B > ${entryLimit} B cap).`,
           );
           return false;
         }

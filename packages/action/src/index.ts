@@ -1,4 +1,4 @@
-import { type RedactOptions, redactFailureBundle } from '@healgate/core';
+import { type RedactOptions, redactFailureBundle, redactText } from '@healgate/core';
 import {
   type GitRunner,
   loadGatekeeperConfig,
@@ -71,12 +71,15 @@ export async function runAction(options: RunActionOptions = {}): Promise<RunActi
     });
 
   const warnings: string[] = [];
+  let activeRedactOptions: RedactOptions | undefined;
   const emitWarning = (msg: string): void => {
-    warnings.push(msg);
-    stdout(formatAnnotation('warning', msg));
+    const safe = redactText(msg, activeRedactOptions).value;
+    warnings.push(safe);
+    stdout(formatAnnotation('warning', safe));
   };
   const emitNotice = (msg: string): void => {
-    stdout(formatAnnotation('notice', msg));
+    const safe = redactText(msg, activeRedactOptions).value;
+    stdout(formatAnnotation('notice', safe));
   };
 
   // 1. Parse inputs & GitHub context
@@ -96,6 +99,7 @@ export async function runAction(options: RunActionOptions = {}): Promise<RunActi
     ...(config.redactPatterns ? { redactPatterns: config.redactPatterns } : {}),
     ...(config.redactKeys ? { redactKeys: config.redactKeys } : {}),
   };
+  activeRedactOptions = redactOptions;
 
   // 3. Load single-store or merged shard bundles
   const loaded = loadBundlesForAction({

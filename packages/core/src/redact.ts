@@ -569,28 +569,36 @@ function redactJsonInternal(
 
     const out: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      let nextVal: unknown;
       if (isSensitiveJsonKey(key, userKeys)) {
         if (entry === null || entry === undefined) {
-          out[key] = entry;
+          nextVal = entry;
         } else if (typeof entry === 'string' && ALREADY_REDACTED_EXACT_RE.test(entry)) {
-          out[key] = entry;
+          nextVal = entry;
         } else {
           const normalized = normalizeKeyLoose(key);
           tracker.record(`json-key:${normalized}`);
-          out[key] = `[REDACTED:${normalized}]`;
+          nextVal = `[REDACTED:${normalized}]`;
         }
-        continue;
+      } else {
+        nextVal = redactJsonInternal(
+          entry,
+          tracker,
+          userKeys,
+          userPatterns,
+          maxDepth,
+          depth + 1,
+          ancestors,
+        );
       }
 
-      out[key] = redactJsonInternal(
-        entry,
-        tracker,
-        userKeys,
-        userPatterns,
-        maxDepth,
-        depth + 1,
-        ancestors,
-      );
+      // Use defineProperty so untrusted "__proto__" keys cannot mutate out's prototype
+      Object.defineProperty(out, key, {
+        value: nextVal,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
     return out;
   } finally {

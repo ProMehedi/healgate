@@ -38,6 +38,7 @@ export function escapeMarkdownInline(raw: string): string {
   return raw
     .replaceAll('\r', '')
     .replaceAll('\n', ' ')
+    .replaceAll('```', '` ` `')
     .replaceAll('<!--', '&lt;!--')
     .replaceAll('-->', '--&gt;')
     .replaceAll('<', '&lt;')

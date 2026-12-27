@@ -212,6 +212,10 @@ importers:
       '@healgate/gatekeeper':
         specifier: workspace:*
         version: link:../gatekeeper
+    devDependencies:
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
 
   packages/cli:
     dependencies:
