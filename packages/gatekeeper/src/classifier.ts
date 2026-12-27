@@ -59,6 +59,12 @@ export interface VerdictReport {
   decisionTrace: DecisionStep[];
 }
 
+export interface EvidenceDetail {
+  id: string;
+  summary: string;
+  count: number;
+}
+
 export interface FailureCluster {
   clusterId: string;
   rootCauseKey: string;
@@ -66,6 +72,7 @@ export interface FailureCluster {
   summary: string;
   count: number;
   evidenceIds: string[];
+  evidenceDetails: EvidenceDetail[];
   tests: Array<{
     testId: string;
     testTitle: string;
@@ -400,6 +407,44 @@ export async function triageBundle(
       stage1.outcome === 'INFRA_ERROR'
         ? `Environment/infra failure: ${stage1.reason}`
         : (signals.appErrors[0]?.summary ?? 'App-origin error signal detected.');
+
+    // Diagnostic-only git diff context: never downgrades APP_ERROR to UI_DRIFT,
+    // but surfaces any concurrent rename so humans aren't left guessing.
+    let diagDiff: DiffCorrelationResult | undefined;
+    let diagCandidate: DiffCandidate | undefined;
+    const diagExcerpts: string[] = [];
+    const diagHypotheses: string[] = [];
+
+    if (stage1.outcome !== 'INFRA_ERROR') {
+      const diagLiteral = getLocatorTargetLiteral(failureType.locator);
+      if (diagLiteral !== undefined) {
+        diagDiff = await correlateGitDiff({
+          oldLiteral: diagLiteral,
+          cwd: options.cwd ?? bundle.rootDir,
+          baseRef: options.baseRef,
+          rawDiff: options.rawDiff,
+          gitRunner: options.gitRunner,
+          uiKeyChecker: options.uiKeyChecker,
+          env: options.env,
+        });
+        if (
+          (diagDiff.outcome === 'EXACT_RENAME' || diagDiff.outcome === 'I18N_RENAME') &&
+          diagDiff.candidates[0]
+        ) {
+          diagCandidate = diagDiff.candidates[0];
+          diagExcerpts.push(diagCandidate.excerpt);
+          diagHypotheses.push(
+            `App diff also renamed "${diagCandidate.oldLiteral}" -> "${diagCandidate.newLiteral}" (${diagCandidate.evidenceId}), but healing stays BLOCKED because app-origin error signals occurred in the same run.`,
+          );
+          decisionTrace.push({
+            stage: 'Stage 2c (Diff)',
+            result: `Diagnostic only (${diagDiff.outcome}): ${diagDiff.reason}`,
+            evidenceIds: diagDiff.evidenceIds,
+          });
+        }
+      }
+    }
+
     decisionTrace.push({
       stage: 'Stage 3 (Verdict)',
       result: `APP_ERROR — ${summary}`,
@@ -411,10 +456,11 @@ export async function triageBundle(
       summary,
       evidenceIds,
       rootCauseKey: computeAppErrorRootCauseKey(bundle, stage1, signals),
-      diffExcerpts: [],
-      hypotheses: [],
+      ...(diagCandidate !== undefined ? { diffCandidate: diagCandidate } : {}),
+      diffExcerpts: diagExcerpts,
+      hypotheses: diagHypotheses,
       stage1,
-      stage2: { signals, failureType },
+      stage2: { signals, failureType, ...(diagDiff !== undefined ? { diff: diagDiff } : {}) },
       decisionTrace,
     };
   }
@@ -708,10 +754,43 @@ export function clusterVerdicts(verdicts: readonly VerdictReport[]): FailureClus
     if (!primary) continue;
 
     const evidenceSet = new Set<string>();
+    const detailBySummary = new Map<string, EvidenceDetail>();
     const excerptSet = new Set<string>();
     const hypothesisSet = new Set<string>();
     for (const m of members) {
       for (const id of m.evidenceIds) evidenceSet.add(id);
+      for (const err of m.stage2.signals.appErrors) {
+        const existing = detailBySummary.get(err.summary);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          detailBySummary.set(err.summary, {
+            id: err.evidenceId,
+            summary: err.summary,
+            count: 1,
+          });
+        }
+      }
+      if (m.verdict === 'UI_DRIFT' && m.diffCandidate) {
+        const key = `${m.diffCandidate.evidenceId}:${m.diffCandidate.oldLiteral}->${m.diffCandidate.newLiteral}`;
+        if (!detailBySummary.has(key)) {
+          detailBySummary.set(key, {
+            id: m.diffCandidate.evidenceId,
+            summary: `Renamed "${m.diffCandidate.oldLiteral}" -> "${m.diffCandidate.newLiteral}" in ${m.diffCandidate.file}:${m.diffCandidate.line}`,
+            count: 1,
+          });
+        }
+      }
+      if (m.stage2.domConfirmation?.confirmed && m.stage2.domConfirmation.evidenceId) {
+        const domKey = m.stage2.domConfirmation.evidenceId;
+        if (!detailBySummary.has(domKey)) {
+          detailBySummary.set(domKey, {
+            id: domKey,
+            summary: m.stage2.domConfirmation.reason,
+            count: 1,
+          });
+        }
+      }
       for (const ex of m.diffExcerpts) excerptSet.add(ex);
       for (const h of m.hypotheses) hypothesisSet.add(h);
     }
@@ -723,6 +802,7 @@ export function clusterVerdicts(verdicts: readonly VerdictReport[]): FailureClus
       summary: primary.summary,
       count: members.length,
       evidenceIds: [...evidenceSet],
+      evidenceDetails: [...detailBySummary.values()],
       tests: members.map((m) => ({
         testId: m.testId,
         testTitle: m.testTitle,

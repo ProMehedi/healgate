@@ -170,6 +170,7 @@ describe('healgate triage CLI (Step 1.7)', () => {
     expect(code1).toBe(1);
     expect(run1.getStdout()).toContain('[APP_ERROR]');
     expect(run1.getStdout()).toContain('network[1]');
+    expect(run1.getStdout()).toContain('• network[1]: POST http://127.0.0.1:4311/api/checkout');
     expect(run1.getStdout()).toBe(stripAnsi(run1.getStdout()));
 
     // 2. --json mode outputs valid machine-readable TriageReport

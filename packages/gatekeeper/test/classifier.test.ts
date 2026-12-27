@@ -350,5 +350,51 @@ describe('Stage 3 deterministic verdict engine (classifier.ts)', () => {
     expect(driftClusters).toHaveLength(1);
     expect(driftClusters[0]?.verdict).toBe('UI_DRIFT');
     expect(driftClusters[0]?.count).toBe(2);
+    expect(driftClusters[0]?.evidenceDetails.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('keeps APP_ERROR fail-closed when a concurrent UI rename exists, surfaces diagnostic diff note, and deduplicates evidenceDetails', async () => {
+    const bundle = makeBundle();
+    bundle.signals.networkEvents.push({
+      url: 'http://127.0.0.1:4311/api/checkout',
+      origin: 'http://127.0.0.1:4311',
+      method: 'POST',
+      status: 500,
+      resourceType: 'fetch',
+      startTime: 1200,
+      inFailingWindow: true,
+    });
+    bundle.signals.consoleEvents.push(
+      {
+        type: 'error',
+        text: 'Checkout API failed',
+        timestamp: 1205,
+        inFailingWindow: true,
+      },
+      {
+        type: 'error',
+        text: 'Checkout API failed',
+        timestamp: 1210,
+        inFailingWindow: true,
+      },
+    );
+
+    const report = await triageRun([bundle], {
+      sourceText: SPEC_SOURCE,
+      rawDiff: RENAME_DIFF,
+      noRepro: true,
+    });
+
+    expect(report.counts.APP_ERROR).toBe(1);
+    expect(report.counts.UI_DRIFT).toBe(0);
+    expect(report.verdicts[0]?.verdict).toBe('APP_ERROR');
+    expect(report.verdicts[0]?.diffCandidate?.newLiteral).toBe('Complete purchase');
+    expect(report.verdicts[0]?.hypotheses[0]).toContain('healing stays BLOCKED');
+
+    const cluster = report.clusters[0];
+    expect(cluster?.evidenceDetails).toHaveLength(2);
+    const consoleDetail = cluster?.evidenceDetails.find((d) => d.id === 'console[0]');
+    expect(consoleDetail?.count).toBe(2);
+    expect(consoleDetail?.summary).toContain('Checkout API failed');
   });
 });

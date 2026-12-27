@@ -197,6 +197,17 @@ export function formatActionMarkdown(
         lines.push(`- **Evidence:** ${cited}`);
       }
 
+      const details = cluster.evidenceDetails ?? [];
+      if (details.length > 1 || (details.length === 1 && (details[0]?.count ?? 1) > 1)) {
+        lines.push('- **Signal details:**');
+        for (const detail of details.slice(0, 5)) {
+          const repeatTag = detail.count > 1 ? ` (×${detail.count})` : '';
+          lines.push(
+            `  - \`${escapeMarkdownInline(detail.id)}\`${repeatTag}: ${escapeMarkdownInline(detail.summary)}`,
+          );
+        }
+      }
+
       lines.push('- **Affected tests:**');
       const visibleTests = cluster.tests.slice(0, MAX_TESTS_PER_CLUSTER);
       for (const t of visibleTests) {

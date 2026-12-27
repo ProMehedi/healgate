@@ -44,8 +44,10 @@ const NEGATIVE_AUTH_TEST_RE =
   /\b(?:unauthenticated|logged[- ]out|unauthorized|forbidden|401|403|redirect.*login)\b/i;
 const NEGATIVE_VALIDATION_TEST_RE =
   /\b(?:invalid|validation|error\s+message|shows?\s+error|rejects?|denied|required\s+field|bad\s+request)\b/i;
+const DEV_SERVER_HMR_PATH_RE =
+  /\/(?:_next\/(?:webpack-)?hmr|__webpack_hmr|__vite_ping|@vite\/(?:client|hmr)|sockjs-node|__turbopack_hmr__|browser-sync\/socket\.io)(?:[/?#]|$)/i;
 const BENIGN_CONSOLE_RE =
-  /^(?:Warning:|Download the React DevTools|\[HMR\]|\[vite\]|Deprecation warning)/i;
+  /^(?:%c)?(?:Warning:|Download the React DevTools|\[HMR\]|\[vite\]|Deprecation warning)/i;
 const RSC_ERROR_FRAME_RE = /^[0-9a-f]+:E(\{[\s\S]*\})/m;
 const ERROR_BOUNDARY_DOM_RE =
   /\b(?:something went wrong|unexpected error|application error|client-side exception|error boundary|page crashed|try again)\b/i;
@@ -232,6 +234,11 @@ export function classifySignals(
     const event = networkEvents[i];
     if (!event) continue;
 
+    if (DEV_SERVER_HMR_PATH_RE.test(event.url)) {
+      ignoredCount += 1;
+      continue;
+    }
+
     const mimeLower = (event.mimeType ?? '').toLowerCase();
     const isJsonOrRscApi =
       (event.resourceType === 'fetch' || event.resourceType === 'xhr') &&
@@ -361,7 +368,7 @@ export function classifySignals(
   for (let i = 0; i < bundle.signals.consoleEvents.length; i += 1) {
     const con = bundle.signals.consoleEvents[i];
     if (con?.type !== 'error') continue;
-    if (BENIGN_CONSOLE_RE.test(con.text.trim())) {
+    if (BENIGN_CONSOLE_RE.test(con.text.trim()) || DEV_SERVER_HMR_PATH_RE.test(con.text)) {
       ignoredCount += 1;
       continue;
     }

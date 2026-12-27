@@ -3,6 +3,7 @@ export {
   confirmTargetInDom,
   type DecisionStep,
   type DomConfirmationResult,
+  type EvidenceDetail,
   type FailureCluster,
   type TriageOptions,
   type TriageReport,

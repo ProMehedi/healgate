@@ -415,4 +415,102 @@ describe('Stage 2a signal classifier (signals.ts)', () => {
     const res = classifySignals(bundle);
     expect(res.hasAppError).toBe(false);
   });
+
+  it('ignores dev-server HMR/live-reload WebSocket & console noise (Next.js, Vite, webpack) while still flagging real app WebSocket errors', () => {
+    const hmrSignals = makeEmptySignals({
+      domContext: {
+        url: 'http://127.0.0.1:3000/',
+        format: 'aria-yaml',
+        content: '- main:\n  - button "Get Started"',
+        nodeCount: 22,
+        previousNodeCount: 22,
+      },
+      networkEvents: [
+        {
+          url: 'ws://127.0.0.1:3000/_next/hmr?id=TkmVGcsvw8J45EzvE23Gn',
+          origin: 'ws://127.0.0.1:3000',
+          method: 'GET',
+          status: -1,
+          resourceType: 'websocket',
+          startTime: 1000,
+          failureText: 'Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE',
+          inFailingWindow: true,
+        },
+        {
+          url: 'ws://127.0.0.1:5173/@vite/client',
+          origin: 'ws://127.0.0.1:5173',
+          method: 'GET',
+          status: -1,
+          resourceType: 'websocket',
+          startTime: 1010,
+          failureText: 'net::ERR_CONNECTION_REFUSED',
+          inFailingWindow: true,
+        },
+        {
+          url: 'http://127.0.0.1:5173/__vite_ping',
+          origin: 'http://127.0.0.1:5173',
+          method: 'GET',
+          status: 500,
+          resourceType: 'fetch',
+          startTime: 1020,
+          inFailingWindow: true,
+        },
+        {
+          url: 'ws://127.0.0.1:3000/sockjs-node/123/abc/websocket',
+          origin: 'ws://127.0.0.1:3000',
+          method: 'GET',
+          status: -1,
+          resourceType: 'websocket',
+          startTime: 1030,
+          failureText: 'net::ERR_CONNECTION_REFUSED',
+          inFailingWindow: true,
+        },
+      ],
+      consoleEvents: [
+        {
+          type: 'error',
+          text: "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=TkmVGcsvw8J45EzvE23Gn' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+          timestamp: 1005,
+          inFailingWindow: true,
+        },
+        {
+          type: 'error',
+          text: '%cDownload the React DevTools for a better development experience',
+          timestamp: 1006,
+          inFailingWindow: true,
+        },
+      ],
+    });
+
+    const hmrRes = classifySignals(makeBundleWithSignals(hmrSignals));
+    expect(hmrRes.hasAppError).toBe(false);
+    expect(hmrRes.appErrors).toHaveLength(0);
+    expect(hmrRes.ignoredCount).toBeGreaterThanOrEqual(6);
+
+    // Real app WebSocket failure (NOT an HMR path) must still be caught as APP_ERROR
+    const realWsSignals = makeEmptySignals({
+      domContext: {
+        url: 'http://127.0.0.1:3000/',
+        format: 'aria-yaml',
+        content: '- main:\n  - button "Pay now"',
+        nodeCount: 20,
+        previousNodeCount: 20,
+      },
+      networkEvents: [
+        {
+          url: 'ws://127.0.0.1:3000/api/realtime',
+          origin: 'ws://127.0.0.1:3000',
+          method: 'GET',
+          status: -1,
+          resourceType: 'websocket',
+          startTime: 1000,
+          failureText: 'Error during WebSocket handshake: Unexpected response code: 502',
+          inFailingWindow: true,
+        },
+      ],
+    });
+    const realWsRes = classifySignals(makeBundleWithSignals(realWsSignals));
+    expect(realWsRes.hasAppError).toBe(true);
+    expect(realWsRes.appErrors[0]?.kind).toBe('NETWORK_TRANSPORT_ERROR');
+  });
 });

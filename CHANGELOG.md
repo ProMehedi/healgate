@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-28
+
+### Fixed
+
+- Filtered dev-server HMR/live-reload WebSocket and console noise (`/_next/hmr`, `/_next/webpack-hmr`, `/__webpack_hmr`, `/__vite_ping`, `/@vite/`, `/sockjs-node`, plus `%c`-prefixed React DevTools notices) in `@healgate/gatekeeper` so Next.js 16 / Vite dev-server HMR warnings no longer mask real `UI_DRIFT`.
+- Added deduplicated inline `evidenceDetails` snippets (collapsing repeated errors with `×N` counts) and read-only 1-line suggested `UI_DRIFT` locator diffs to `healgate triage` CLI and PR comments.
+- Surfaced diagnostic-only `git diff` rename context on `APP_ERROR` verdicts while keeping the Pre-Heal Gate strictly fail-closed (`BLOCKED`).
+
 ## [0.1.2] - 2026-12-27
 
 ### Fixed

@@ -85,11 +85,11 @@ npm install -D @healgate/reporter
 
 ```ts
 // playwright.config.ts
-import { defineConfig } from "@playwright/test";
+import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
-  use: { trace: "retain-on-failure" },
-  reporter: [["html"], ["@healgate/reporter"]],
+  use: { trace: 'retain-on-failure' },
+  reporter: [['html'], ['@healgate/reporter']],
 });
 ```
 
