@@ -13,6 +13,12 @@ export {
   type VerdictReport,
 } from './classifier.js';
 export {
+  ConfigError,
+  type GatekeeperConfig,
+  type LoadedConfigResult,
+  loadGatekeeperConfig,
+} from './config.js';
+export {
   type ClassifyFailureTypeOptions,
   classifyFailureType,
   type ExtractedLocator,

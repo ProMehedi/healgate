@@ -1,0 +1,55 @@
+name: "healgate — Playwright Failure Triage"
+description: "Deterministic Playwright failure triage & pre-heal evidence gate (comment-only v1)."
+author: "ProMehedi"
+
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  github-token:
+    description: "GitHub token used to upsert the PR triage comment (requires pull-requests: write; degrades cleanly on forks)."
+    required: false
+    default: ${{ github.token }}
+  base-ref:
+    description: "Optional base git ref for diff correlation (e.g. origin/main). Auto-detected from PR base ref when omitted."
+    required: false
+    default: ""
+  no-repro:
+    description: "Skip Stage 1 isolated Playwright re-run when retriesConfigured is 0."
+    required: false
+    default: "false"
+  config-path:
+    description: "Optional explicit path to gatekeeper.config.{json,ts,mts,mjs,js}."
+    required: false
+    default: ""
+  artifact-glob:
+    description: "Optional glob for shard JSONL bundle aggregation (e.g. .gatekeeper-shards/**/*.jsonl)."
+    required: false
+    default: ""
+  store-dir:
+    description: "Path to the .gatekeeper bundle store directory (used when artifact-glob is empty)."
+    required: false
+    default: ".gatekeeper"
+  app-url:
+    description: "Optional application URL to probe for reachability before Stage 1 isolated re-run."
+    required: false
+    default: ""
+
+outputs:
+  verdict-summary:
+    description: "Concise redacted summary of triage verdicts and cluster count."
+  app-errors-count:
+    description: "Number of failures classified as APP_ERROR."
+  ui-drifts-count:
+    description: "Number of failures classified as UI_DRIFT."
+  unknown-count:
+    description: "Number of failures classified as UNKNOWN."
+  flakes-count:
+    description: "Number of failures classified as FLAKE."
+  value-mismatch-count:
+    description: "Number of failures classified as VALUE_MISMATCH."
+
+runs:
+  using: "node24"
+  main: "packages/action/dist/index.cjs"

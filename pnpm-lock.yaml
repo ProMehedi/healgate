@@ -204,6 +204,15 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.27.7))
 
+  packages/action:
+    dependencies:
+      '@healgate/core':
+        specifier: workspace:*
+        version: link:../core
+      '@healgate/gatekeeper':
+        specifier: workspace:*
+        version: link:../gatekeeper
+
   packages/cli:
     dependencies:
       fflate:

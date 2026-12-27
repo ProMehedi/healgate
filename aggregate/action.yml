@@ -1,0 +1,55 @@
+name: "healgate — Shard Triage Aggregator"
+description: "Merges Playwright triage bundles uploaded by sharded jobs and posts one grouped PR comment (comment-only v1)."
+author: "ProMehedi"
+
+branding:
+  icon: "layers"
+  color: "blue"
+
+inputs:
+  github-token:
+    description: "GitHub token used to upsert the grouped PR triage comment (requires pull-requests: write; degrades cleanly on forks)."
+    required: false
+    default: ${{ github.token }}
+  base-ref:
+    description: "Optional base git ref for diff correlation (e.g. origin/main). Auto-detected from PR base ref when omitted."
+    required: false
+    default: ""
+  no-repro:
+    description: "Skip Stage 1 isolated Playwright re-run (defaults to true for shard aggregation jobs without a running app)."
+    required: false
+    default: "true"
+  config-path:
+    description: "Optional explicit path to gatekeeper.config.{json,ts,mts,mjs,js}."
+    required: false
+    default: ""
+  artifact-glob:
+    description: "Glob matching downloaded shard JSONL failure bundles."
+    required: false
+    default: ".gatekeeper-shards/**/*.jsonl"
+  store-dir:
+    description: "Fallback .gatekeeper directory if artifact-glob is explicitly cleared."
+    required: false
+    default: ".gatekeeper"
+  app-url:
+    description: "Optional application URL to probe before Stage 1 isolated re-run (unused when no-repro is true)."
+    required: false
+    default: ""
+
+outputs:
+  verdict-summary:
+    description: "Concise redacted summary of merged triage verdicts and cluster count."
+  app-errors-count:
+    description: "Number of failures classified as APP_ERROR."
+  ui-drifts-count:
+    description: "Number of failures classified as UI_DRIFT."
+  unknown-count:
+    description: "Number of failures classified as UNKNOWN."
+  flakes-count:
+    description: "Number of failures classified as FLAKE."
+  value-mismatch-count:
+    description: "Number of failures classified as VALUE_MISMATCH."
+
+runs:
+  using: "node24"
+  main: "../packages/action/dist/index.cjs"

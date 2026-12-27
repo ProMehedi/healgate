@@ -1,0 +1,23 @@
+{
+  "name": "@healgate/action",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Comment-only GitHub Action for deterministic Playwright failure triage and shard aggregation",
+  "author": {
+    "name": "ProMehedi",
+    "url": "https://promehedi.com"
+  },
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@healgate/core": "workspace:*",
+    "@healgate/gatekeeper": "workspace:*"
+  }
+}

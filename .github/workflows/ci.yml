@@ -43,8 +43,9 @@ jobs:
       - name: Zero-native-deps audit
         run: pnpm audit:deps
 
-      - name: Dual ESM/CJS load & offline demo smoke check
+      - name: Dual ESM/CJS, offline demo & standalone Action bundle smoke check
         run: |
           node -e "import('./packages/reporter/dist/index.mjs').then((m) => { if (typeof m.default !== 'function') process.exit(1); console.log('ESM OK'); })"
           node -e "const m = require('./packages/reporter/dist/index.cjs'); if (typeof m.default !== 'function') process.exit(1); console.log('CJS OK');"
           node ./packages/cli/dist/index.js demo --json > /dev/null && echo "DEMO OK"
+          node -e "const fs=require('fs'),os=require('os'),path=require('path'),{execFileSync}=require('child_process');const t=fs.mkdtempSync(path.join(os.tmpdir(),'hg-act-'));try{const b=path.join(t,'a.cjs');fs.copyFileSync('packages/action/dist/index.cjs',b);const o=path.join(t,'o.txt'),s=path.join(t,'s.md');fs.writeFileSync(o,'');fs.writeFileSync(s,'');execFileSync(process.execPath,[b],{cwd:t,env:{PATH:process.env.PATH,GITHUB_WORKSPACE:t,GITHUB_OUTPUT:o,GITHUB_STEP_SUMMARY:s}});if(!fs.readFileSync(o,'utf8').includes('app-errors-count=0'))process.exit(1);console.log('ACTION BUNDLE OK');}finally{fs.rmSync(t,{recursive:true,force:true});}"
