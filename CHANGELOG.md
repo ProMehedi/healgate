@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-27
+
+### Fixed
+
+- Resolved `@healgate/reporter` project root from `config.configFile` (falling back to `process.cwd()` when `config.rootDir` is a subdirectory) so `.gatekeeper/` is written at the repo root instead of inside `testDir` (e.g. `./tests/.gatekeeper/`).
+- Documented `include-hidden-files: true` for `actions/upload-artifact@v4` when uploading `.gatekeeper/` shard bundles, and surfaced that hint in the Action's empty-glob warning.
+
 ## [0.1.1] - 2026-12-27
 
 ### Fixed

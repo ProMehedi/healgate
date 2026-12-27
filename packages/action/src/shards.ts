@@ -165,7 +165,9 @@ export function loadBundlesForAction(options: LoadBundlesOptions): LoadBundlesRe
   if (artifactGlob && artifactGlob.trim().length > 0) {
     const matchedFiles = expandArtifactGlob(cwd, artifactGlob);
     if (matchedFiles.length === 0) {
-      warnings.push(`No shard bundle files matched artifact-glob "${artifactGlob}".`);
+      warnings.push(
+        `No shard bundle files matched artifact-glob "${artifactGlob}". (If using actions/upload-artifact@v4 for .gatekeeper/, make sure include-hidden-files: true is set.)`,
+      );
       return {
         mode: 'shard-glob',
         bundles: [],

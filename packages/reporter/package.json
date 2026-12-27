@@ -1,6 +1,6 @@
 {
   "name": "@healgate/reporter",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Drop-in fail-safe Playwright reporter for healgate failure triage",
   "author": {
     "name": "ProMehedi",

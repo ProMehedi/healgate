@@ -1,7 +1,7 @@
 {
   "name": "@healgate/core",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Internal schema, trace extractor, secret redactor, and JSONL store for healgate",
   "license": "MIT",
   "type": "module",

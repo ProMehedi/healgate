@@ -387,4 +387,47 @@ describe('HealGateReporter (Step 1.3)', () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatch(/\[healgate\]/i);
   });
+
+  it('writes .gatekeeper/ at project root (configFile dir) rather than testDir when testDir is ./tests', () => {
+    const repoRoot = makeTempDir();
+    const testsDir = path.join(repoRoot, 'tests');
+    const specAbs = path.join(testsDir, 'rename-drift.spec.ts');
+    fs.mkdirSync(testsDir, { recursive: true });
+    fs.writeFileSync(path.join(repoRoot, '.gitignore'), '.gatekeeper/\n');
+
+    const reporter = new HealGateReporter({ warn: () => {} });
+    const configWithTestDir = {
+      rootDir: testsDir, // Playwright sets config.rootDir to resolved testDir
+      configFile: path.join(repoRoot, 'playwright.config.ts'),
+      version: '1.66.1',
+      shard: null,
+    } as unknown as FullConfig;
+
+    reporter.onBegin(configWithTestDir, dummySuite);
+    reporter.onTestEnd(
+      makeTestCase(repoRoot, { id: 'drift-1', file: specAbs, retries: 1 }),
+      makeResult({
+        retry: 0,
+        status: 'failed',
+        errors: [{ message: 'Timeout' }],
+        steps: [
+          makeStep("locator.getByRole('button', { name: 'Submit' }).click()", {
+            error: { message: 'Timeout' },
+            location: { file: specAbs, line: 5, column: 55 },
+          }),
+        ],
+      }),
+    );
+    reporter.onEnd(dummyFullResult);
+
+    // Must write at <repo>/.gatekeeper/, NOT <repo>/tests/.gatekeeper/
+    expect(fs.existsSync(path.join(testsDir, '.gatekeeper'))).toBe(false);
+    expect(fs.existsSync(path.join(repoRoot, '.gatekeeper', 'latest.json'))).toBe(true);
+
+    const { bundles } = readRunBundles(path.join(repoRoot, '.gatekeeper'));
+    expect(bundles).toHaveLength(1);
+    expect(bundles[0]?.rootDir).toBe(repoRoot.replaceAll('\\', '/'));
+    expect(bundles[0]?.test.file).toBe('tests/rename-drift.spec.ts');
+    expect(bundles[0]?.failingStep?.location?.file).toBe('tests/rename-drift.spec.ts');
+  });
 });

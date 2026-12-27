@@ -221,6 +221,26 @@ function normalizeOptionalArtifactPath(
   return normalizeRepoPath(att.path, rootDir).relative;
 }
 
+function resolveProjectRootDir(config: FullConfig): string {
+  // In Playwright, `config.rootDir` is the resolved `testDir` (e.g. `<repo>/tests`),
+  // whereas `config.configFile` points to `<repo>/playwright.config.{ts,js,mjs,cjs}`.
+  if (typeof config.configFile === 'string' && config.configFile.length > 0) {
+    return path.dirname(path.resolve(config.configFile));
+  }
+
+  const cwd = process.cwd();
+  if (typeof config.rootDir === 'string' && config.rootDir.length > 0) {
+    const resolvedRoot = path.resolve(config.rootDir);
+    const resolvedCwd = path.resolve(cwd);
+    if (resolvedRoot.startsWith(`${resolvedCwd}${path.sep}`)) {
+      return resolvedCwd;
+    }
+    return resolvedRoot;
+  }
+
+  return cwd;
+}
+
 export class HealGateReporter implements Reporter {
   readonly schemaVersion = SCHEMA_VERSION;
 
@@ -264,7 +284,7 @@ export class HealGateReporter implements Reporter {
     try {
       this.buffered.clear();
       this.warned = false;
-      this.rootDir = config.rootDir || process.cwd();
+      this.rootDir = resolveProjectRootDir(config);
       this.playwrightVersion = config.version || 'unknown';
       this.shard = config.shard
         ? { current: config.shard.current, total: config.shard.total }
