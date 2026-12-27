@@ -1,0 +1,62 @@
+name: Submit a failure that tricked healgate
+description: Report a Playwright failure that healgate misclassified (especially a false UI_DRIFT or missed APP_ERROR)
+title: "[triage-case]: "
+labels: ["triage-corpus", "bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping strengthen `healgate`! Please scrub any real credentials, tokens, or private URLs before submitting.
+        New community cases are added to future benchmark splits (frozen `held-out` splits are never modified retroactively).
+
+  - type: dropdown
+    id: actual_verdict
+    attributes:
+      label: What was the true cause of the failure?
+      options:
+        - APP_ERROR (backend 5xx, 200 GraphQL/RSC error, crash, error boundary, removed feature)
+        - VALUE_MISMATCH (assertion expected vs actual value mismatch)
+        - FLAKE (passed on retry / transient timing)
+        - UI_DRIFT (intentional UI label/selector rename proven in git diff)
+        - UNKNOWN (ambiguous / external / dynamic)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: reported_verdict
+    attributes:
+      label: What verdict did healgate report?
+      options:
+        - APP_ERROR
+        - VALUE_MISMATCH
+        - FLAKE
+        - UI_DRIFT
+        - UNKNOWN
+        - Crashed / threw an error
+    validations:
+      required: true
+
+  - type: input
+    id: versions
+    attributes:
+      label: Playwright, Node.js, and healgate versions
+      placeholder: "Playwright 1.66.1, Node 22.14.0, healgate 0.1.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: explain_output
+    attributes:
+      label: Redacted output of `npx healgate triage --explain`
+      description: Paste the redacted `--explain` output (remove any proprietary hostnames or tokens).
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Failing locator, relevant diff, or network/DOM signals
+      description: Describe what actually broke (e.g., custom RPC error envelope, framework boundary message, benign background 404).
+    validations:
+      required: false

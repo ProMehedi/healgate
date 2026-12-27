@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to `healgate` and `@healgate/reporter` will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- **`@healgate/reporter`:** Fail-safe, zero-native-dependency Playwright reporter (`fflate`-only runtime dependency) supporting Playwright `>= 1.57.0` (`trace.zip` formats `v8`, `v9`, `v10`), streaming `fflate.Unzip` salvage on truncated ZIPs (`code: 13`), MIME-based body extraction (`.htc` `text/x-component` RSC Flight support), delta `frame-snapshot` decoding, secret redaction before disk persistence, and plain JSONL state under `.gatekeeper/`.
+- **`healgate` CLI:**
+  - `healgate demo`: zero-setup offline replay of 4 curated golden Playwright `v10` traces (`< 5 s`, no API key, no browser download, zero file edits) showcasing GraphQL `200 OK` `errors[]` + RSC Flight blocking, Error Boundary DOM collapse heuristic blocking, and diff-proven `UI_DRIFT`.
+  - `healgate triage`: deterministic Stage 1–3 failure classifier (`FLAKE`, `APP_ERROR`, `VALUE_MISMATCH`, `UI_DRIFT`, `UNKNOWN`), root-cause clustering, cited evidence IDs, `--explain`, `--verbose`, `--json`, `--base-ref`, `--no-repro`, and `gatekeeper.config.{json,ts,mts,mjs,js}` support.
+- **Comment-only GitHub Action (`ProMehedi/healgate@v1` & `ProMehedi/healgate/aggregate@v1`):**
+  - Self-contained `node24` bundle (`contents: read`, `pull-requests: write` only).
+  - Upserts one PR comment (`<!-- gatekeeper-report -->`) + `$GITHUB_STEP_SUMMARY` + structured outputs.
+  - Multi-shard JSONL aggregation with cross-shard deduplication and clustering.
+  - Shallow-clone warning (`fetch-depth: 0`), app reachability probe before Stage 1 re-run, and graceful fork-PR HTTP `403` fallback.
+- **Evaluations & security:**
+  - Real-app triage benchmark (`evals/triage-corpus/`, `n = 42` across 6 MIT OSS apps; frozen `held-out` `n = 15`: `14/15 = 93.3%` accuracy, `0/11` false `UI_DRIFT`).
+  - Synthetic 20-scenario dev regression suite (`evals/dev-set/`).
+  - Adversarial security suite verifying zero canary secret leakage, prompt-injection & destructive-swap refusal, zip-bomb/traversal caps, and prototype-pollution protection.

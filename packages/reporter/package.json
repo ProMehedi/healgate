@@ -7,10 +7,25 @@
     "url": "https://promehedi.com"
   },
   "homepage": "https://github.com/ProMehedi/healgate#readme",
+  "bugs": {
+    "url": "https://github.com/ProMehedi/healgate/issues"
+  },
+  "keywords": [
+    "playwright",
+    "playwright-reporter",
+    "triage",
+    "e2e",
+    "testing",
+    "healgate"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ProMehedi/healgate.git",
     "directory": "packages/reporter"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "license": "MIT",
   "type": "module",

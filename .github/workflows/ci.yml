@@ -6,14 +6,25 @@ on:
   pull_request:
 
 jobs:
-  # Expand matrix to macos-latest + windows-latest smoke before Phase 1 alpha / Phase 3 release.
   build-and-test:
-    name: ubuntu-latest / Node ${{ matrix.node }}
-    runs-on: ubuntu-latest
+    name: ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22]
+        include:
+          - os: ubuntu-latest
+            node: 20
+            full: true
+          - os: ubuntu-latest
+            node: 22
+            full: true
+          - os: macos-latest
+            node: 22
+            full: false
+          - os: windows-latest
+            node: 22
+            full: false
 
     steps:
       - uses: actions/checkout@v6
@@ -29,23 +40,27 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Lint & format check
+        if: matrix.full
         run: pnpm lint
 
       - name: Typecheck
+        if: matrix.full
         run: pnpm typecheck
 
       - name: Run tests
         run: pnpm test
 
-      - name: Build publishable packages
+      - name: Build publishable packages & Action bundle
         run: pnpm build
 
       - name: Zero-native-deps audit
+        if: matrix.full
         run: pnpm audit:deps
 
-      - name: Dual ESM/CJS, offline demo & standalone Action bundle smoke check
+      - name: Tarball pack & cold-run smoke (demo + ESM/CJS reporter + triage)
+        run: pnpm smoke:pack
+
+      - name: Standalone Action bundle smoke check
+        shell: bash
         run: |
-          node -e "import('./packages/reporter/dist/index.mjs').then((m) => { if (typeof m.default !== 'function') process.exit(1); console.log('ESM OK'); })"
-          node -e "const m = require('./packages/reporter/dist/index.cjs'); if (typeof m.default !== 'function') process.exit(1); console.log('CJS OK');"
-          node ./packages/cli/dist/index.js demo --json > /dev/null && echo "DEMO OK"
           node -e "const fs=require('fs'),os=require('os'),path=require('path'),{execFileSync}=require('child_process');const t=fs.mkdtempSync(path.join(os.tmpdir(),'hg-act-'));try{const b=path.join(t,'a.cjs');fs.copyFileSync('packages/action/dist/index.cjs',b);const o=path.join(t,'o.txt'),s=path.join(t,'s.md');fs.writeFileSync(o,'');fs.writeFileSync(s,'');execFileSync(process.execPath,[b],{cwd:t,env:{PATH:process.env.PATH,GITHUB_WORKSPACE:t,GITHUB_OUTPUT:o,GITHUB_STEP_SUMMARY:s}});if(!fs.readFileSync(o,'utf8').includes('app-errors-count=0'))process.exit(1);console.log('ACTION BUNDLE OK');}finally{fs.rmSync(t,{recursive:true,force:true});}"
