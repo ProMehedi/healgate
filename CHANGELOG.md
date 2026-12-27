@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-27
+
+### Fixed
+
+- Normalized `bin.healgate` path in `packages/cli/package.json` (`dist/index.js`) to eliminate npm 11 publish warnings.
+- Removed `../` from `aggregate/action.yml` `runs.main` by routing through `aggregate/index.cjs` for strict GitHub Actions subdirectory action compatibility.
+- Added workflow concurrency cancellation to `.github/workflows/ci.yml`.
+
 ## [0.1.0] - 2026-12-27
 
 ### Added

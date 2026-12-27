@@ -52,4 +52,4 @@ outputs:
 
 runs:
   using: "node24"
-  main: "../packages/action/dist/index.cjs"
+  main: "index.cjs"

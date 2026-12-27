@@ -1,7 +1,7 @@
 {
   "name": "@healgate/action",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Comment-only GitHub Action for deterministic Playwright failure triage and shard aggregation",
   "author": {
     "name": "ProMehedi",
