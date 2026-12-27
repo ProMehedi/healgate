@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   verify-and-publish:
-    name: Verify, Publish npm & Update Action Tag
+    name: Verify, Publish npm (OIDC) & Update Action Tag
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -22,7 +22,7 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: 24
           registry-url: "https://registry.npmjs.org"
           cache: pnpm
 
@@ -49,17 +49,27 @@ jobs:
           pnpm audit:deps
           pnpm smoke:pack
 
-      - name: Publish @healgate/reporter with npm provenance
+      - name: Publish @healgate/reporter via npm Trusted Publishing (OIDC)
         working-directory: packages/reporter
-        run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        shell: bash
+        run: |
+          VER="$(node -p "require('./package.json').version")"
+          if npm view "@healgate/reporter@${VER}" version >/dev/null 2>&1; then
+            echo "@healgate/reporter@${VER} is already published on npm — skipping."
+          else
+            npm publish --provenance --access public
+          fi
 
-      - name: Publish healgate CLI with npm provenance
+      - name: Publish healgate CLI via npm Trusted Publishing (OIDC)
         working-directory: packages/cli
-        run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        shell: bash
+        run: |
+          VER="$(node -p "require('./package.json').version")"
+          if npm view "healgate@${VER}" version >/dev/null 2>&1; then
+            echo "healgate@${VER} is already published on npm — skipping."
+          else
+            npm publish --provenance --access public
+          fi
 
       - name: Publish moving Action major tag (bundles packages/action/dist/index.cjs)
         shell: bash
@@ -74,7 +84,7 @@ jobs:
           git add -f packages/action/dist/index.cjs
           git commit -m "chore: bundle node24 action for ${GITHUB_REF_NAME}"
 
-          # Point moving major tag (e.g. v1) and Action-specific tag to the bundled commit
+          # Point moving major tag (e.g. v0 / v1) and Action-specific tag to the bundled commit
           git tag -f "${MAJOR_TAG}"
           git tag -f "${GITHUB_REF_NAME}-action"
           git push origin "refs/tags/${MAJOR_TAG}" --force

@@ -18,7 +18,7 @@ export default defineConfig({
 });
 ```
 
-Then triage failures deterministically with `npx healgate triage` (or post a comment-only PR report via `ProMehedi/healgate@v1`).
+Then triage failures deterministically with `npx healgate triage` (or post a comment-only PR report via `ProMehedi/healgate@v0`).
 
 ## License
 

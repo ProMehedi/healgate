@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-27
+
 ### Added
 
 - **`@healgate/reporter`:** Fail-safe, zero-native-dependency Playwright reporter (`fflate`-only runtime dependency) supporting Playwright `>= 1.57.0` (`trace.zip` formats `v8`, `v9`, `v10`), streaming `fflate.Unzip` salvage on truncated ZIPs (`code: 13`), MIME-based body extraction (`.htc` `text/x-component` RSC Flight support), delta `frame-snapshot` decoding, secret redaction before disk persistence, and plain JSONL state under `.gatekeeper/`.

@@ -5,7 +5,7 @@
 [![Node >=20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](./package.json)
 [![Playwright >=1.57](https://img.shields.io/badge/playwright-%3E%3D1.57.0-45ba4b.svg)](./docs/spike-findings.md)
 
-> **Status:** Pre-publish release candidate (v1 triage-only complete & verified via unit, security, eval, and `npm pack` smoke checks — awaiting npm publish & live `@v1` Action tag).
+> **Status:** `v0.1.0` — initial public triage-only release (pre-1.0 while gathering real-world Playwright feedback).
 
 A drop-in Playwright reporter and post-failure **evidence gate** that tells humans and coding agents **why** a test failed—separating `APP_ERROR`, `VALUE_MISMATCH`, `FLAKE`, `UI_DRIFT`, and `UNKNOWN` from redacted `trace.zip` and `git diff` evidence—so silent backend bugs are never masked as "UI drift."
 
@@ -72,13 +72,13 @@ steps:
     continue-on-error: true
 
   - if: steps.pw.outcome == 'failure' # NOT failure(): continue-on-error keeps job status green
-    uses: ProMehedi/healgate@v1 # comment-only v1 (upserts <!-- gatekeeper-report --> + step summary)
+    uses: ProMehedi/healgate@v0 # comment-only v1 (upserts <!-- gatekeeper-report --> + step summary)
 
   - if: steps.pw.outcome == 'failure'
     run: exit 1 # preserve real CI failure status
 ```
 
-Need multi-shard Playwright aggregation into **one** grouped PR comment? See [packages/action/README.md](./packages/action/README.md) for the `ProMehedi/healgate/aggregate@v1` workflow and security notes (never use `pull_request_target` with secrets on fork PRs).
+Need multi-shard Playwright aggregation into **one** grouped PR comment? See [packages/action/README.md](./packages/action/README.md) for the `ProMehedi/healgate/aggregate@v0` workflow and security notes (never use `pull_request_target` with secrets on fork PRs).
 
 ---
 

@@ -1,6 +1,6 @@
 {
   "name": "@healgate/reporter",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Drop-in fail-safe Playwright reporter for healgate failure triage",
   "author": {
     "name": "ProMehedi",
@@ -24,8 +24,7 @@
     "directory": "packages/reporter"
   },
   "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "access": "public"
   },
   "license": "MIT",
   "type": "module",

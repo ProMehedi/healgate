@@ -15,7 +15,7 @@ import { loadGatekeeperConfig } from './config.js';
 import { formatDemoJson, formatDemoReport, runOfflineDemo } from './demo.js';
 import { formatTriageJson, formatTriageReport, shouldUseColor } from './format.js';
 
-export const CLI_VERSION = '0.0.0' as const;
+export const CLI_VERSION = '0.1.0' as const;
 
 export interface CliIo {
   stdout: (chunk: string) => void;

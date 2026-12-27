@@ -46,7 +46,7 @@ jobs:
         continue-on-error: true
 
       - if: steps.pw.outcome == 'failure'
-        uses: ProMehedi/healgate@v1
+        uses: ProMehedi/healgate@v0
         with:
           github-token: ${{ github.token }}
 
@@ -114,7 +114,7 @@ jobs:
           pattern: healgate-shard-*
           path: .gatekeeper-shards
 
-      - uses: ProMehedi/healgate/aggregate@v1
+      - uses: ProMehedi/healgate/aggregate@v0
         with:
           github-token: ${{ github.token }}
           artifact-glob: ".gatekeeper-shards/**/*.jsonl"
