@@ -1,7 +1,17 @@
-export const VERDICTS = ['FLAKE', 'APP_ERROR', 'VALUE_MISMATCH', 'UI_DRIFT', 'UNKNOWN'] as const;
-
-export type Verdict = (typeof VERDICTS)[number];
-
+export {
+  clusterVerdicts,
+  confirmTargetInDom,
+  type DecisionStep,
+  type DomConfirmationResult,
+  type FailureCluster,
+  type TriageOptions,
+  type TriageReport,
+  triageBundle,
+  triageRun,
+  VERDICTS,
+  type Verdict,
+  type VerdictReport,
+} from './classifier.js';
 export {
   type ClassifyFailureTypeOptions,
   classifyFailureType,
@@ -21,6 +31,21 @@ export {
   type ReproRunner,
   type ReproRunResult,
 } from './flake.js';
+export {
+  type CorrelateGitDiffOptions,
+  correlateGitDiff,
+  DIFF_CORRELATION_OUTCOMES,
+  type DiffCandidate,
+  type DiffCorrelationOutcome,
+  type DiffCorrelationResult,
+  type DiffHunk,
+  type DiffHunkLine,
+  type DiffSourceKind,
+  type GitRunner,
+  type GitRunResult,
+  type ParsedDiffFile,
+  parseUnifiedDiff,
+} from './git-diff.js';
 export {
   type ClassifyOriginInput,
   classifyOrigin,
