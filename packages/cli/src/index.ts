@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
   DEFAULT_STORE_DIR_NAME,
@@ -11,6 +12,7 @@ import {
 } from '@healgate/core';
 import { type TriageReport, triageRun, VERDICTS } from '@healgate/gatekeeper';
 import { loadGatekeeperConfig } from './config.js';
+import { formatDemoJson, formatDemoReport, runOfflineDemo } from './demo.js';
 import { formatTriageJson, formatTriageReport, shouldUseColor } from './format.js';
 
 export const CLI_VERSION = '0.0.0' as const;
@@ -31,7 +33,12 @@ export function getHelpText(): string {
     `healgate ${CLI_VERSION} — deterministic Playwright failure triage & pre-heal gate`,
     '',
     'Usage:',
+    '  healgate demo [options]',
     '  healgate triage [options]',
+    '',
+    'Options (demo):',
+    '  --json               Output machine-readable JSON demo report',
+    '  --explain            Print stage-by-stage decision tree for each demo scene',
     '',
     'Options (triage):',
     '  --run-id <id>        Read .gatekeeper/runs/<id>.jsonl instead of latest.json',
@@ -179,6 +186,52 @@ async function runTriageCommand(args: string[], io: CliIo): Promise<number> {
   return getExitCodeForReport(report);
 }
 
+async function runDemoCommand(args: string[], io: CliIo): Promise<number> {
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args,
+      strict: true,
+      allowPositionals: false,
+      options: {
+        json: { type: 'boolean', default: false },
+        explain: { type: 'boolean', default: false },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate demo: ${msg}\nRun "healgate demo --help" for usage.\n`);
+    return 2;
+  }
+
+  const values = parsed.values;
+  if (values.help === true) {
+    io.stdout(getHelpText());
+    return 0;
+  }
+
+  try {
+    const report = await runOfflineDemo();
+    if (values.json === true) {
+      io.stdout(formatDemoJson(report));
+    } else {
+      const color = shouldUseColor(io.isTTY, io.env);
+      io.stdout(
+        formatDemoReport(report, {
+          color,
+          explain: values.explain === true,
+        }),
+      );
+    }
+    return 0;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate demo: ${msg}\n`);
+    return 2;
+  }
+}
+
 /**
  * Programmatic CLI entrypoint (returns numeric exit code `0 | 1 | 2`).
  */
@@ -208,6 +261,9 @@ export async function runCli(argv: string[], io?: CliIo): Promise<number> {
     effectiveIo.stdout(`${getVersionLine()}\n`);
     return 0;
   }
+  if (cmd === 'demo') {
+    return runDemoCommand(rest, effectiveIo);
+  }
   if (cmd === 'triage') {
     return runTriageCommand(rest, effectiveIo);
   }
@@ -226,18 +282,40 @@ export async function runCli(argv: string[], io?: CliIo): Promise<number> {
 
 export { ConfigError, type GatekeeperConfig, loadGatekeeperConfig } from './config.js';
 export {
+  DEMO_BANNER,
+  type DemoCompanionFinding,
+  type DemoReport,
+  type DemoSceneResult,
+  type DemoSuggestedChange,
+  type FormatDemoOptions,
+  formatDemoJson,
+  formatDemoReport,
+  type PreHealGateDecision,
+  type RunDemoOptions,
+  runOfflineDemo,
+} from './demo.js';
+export {
   type FormatOptions,
   formatTriageJson,
   formatTriageReport,
   shouldUseColor,
 } from './format.js';
 
-const isMain =
-  process.argv[1]?.endsWith('dist/index.js') ||
-  process.argv[1]?.endsWith('dist\\index.js') ||
-  process.argv[1]?.endsWith('healgate');
+function isDirectCliInvocation(): boolean {
+  const argv1 = process.argv[1];
+  if (!argv1) return false;
+  try {
+    return fs.realpathSync(argv1) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return (
+      argv1.endsWith('dist/index.js') ||
+      argv1.endsWith('dist\\index.js') ||
+      argv1.endsWith('healgate')
+    );
+  }
+}
 
-if (isMain) {
+if (isDirectCliInvocation()) {
   runCli(process.argv.slice(2))
     .then((code) => {
       process.exitCode = code;

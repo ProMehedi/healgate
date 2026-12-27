@@ -10,6 +10,7 @@
       "!**/evals/corpus",
       "!**/evals/triage-corpus/cases",
       "!**/packages/core/test/fixtures",
+      "!**/packages/cli/assets",
       "!**/scripts/spike",
       "!**/.agents"
     ]
