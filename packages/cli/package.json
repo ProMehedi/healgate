@@ -28,7 +28,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "fflate": "^0.8.4"
+    "fflate": "^0.8.4",
+    "typescript": "5.9.3"
   },
   "devDependencies": {
     "@healgate/core": "workspace:*",

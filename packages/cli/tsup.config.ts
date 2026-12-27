@@ -7,7 +7,7 @@ export default defineConfig({
   target: 'node20',
   sourcemap: true,
   noExternal: ['@healgate/core', '@healgate/gatekeeper'],
-  external: ['fflate'],
+  external: ['fflate', 'typescript'],
   banner: {
     js: '#!/usr/bin/env node',
   },

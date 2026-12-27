@@ -277,6 +277,10 @@ export class HealGateReporter implements Reporter {
   }
 
   onTestEnd(test: TestCase, result: TestResult): void {
+    // Skip recording during Stage 1 isolated flake repro runs so latest.json is never overwritten
+    if (process.env.HEALGATE_REPRO === '1') {
+      return;
+    }
     // Fast path: ignore passing/skipped tests on attempt 0 (<15 ms budget on 100-test suites)
     if (result.retry === 0 && (result.status === 'passed' || result.status === 'skipped')) {
       return;
@@ -368,6 +372,9 @@ export class HealGateReporter implements Reporter {
   }
 
   onEnd(_result: FullResult): void {
+    if (process.env.HEALGATE_REPRO === '1') {
+      return;
+    }
     try {
       const candidates = [...this.buffered.values()].filter((entry) => entry.hasFailure);
       if (candidates.length === 0) {

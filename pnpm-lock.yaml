@@ -206,6 +206,9 @@ importers:
       fflate:
         specifier: ^0.8.4
         version: 0.8.4
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
     devDependencies:
       '@healgate/core':
         specifier: workspace:*
@@ -225,6 +228,9 @@ importers:
       '@healgate/core':
         specifier: workspace:*
         version: link:../core
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
 
   packages/reporter:
     dependencies:

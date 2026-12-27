@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@healgate/core": "workspace:*"
+    "@healgate/core": "workspace:*",
+    "typescript": "5.9.3"
   }
 }
