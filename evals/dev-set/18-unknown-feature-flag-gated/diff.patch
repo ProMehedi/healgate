@@ -1,0 +1,9 @@
+diff --git a/src/Reports.tsx b/src/Reports.tsx
+--- a/src/Reports.tsx
++++ b/src/Reports.tsx
+@@ -7,5 +7,5 @@ export function Reports({ isExportEnabled }: Props) {
+   return (
+-    <button>Export CSV</button>
++    {isExportEnabled && <button>Export CSV</button>}
+   );
+ }

@@ -479,12 +479,13 @@ async function resolveGitDiffSource(options: CorrelateGitDiffOptions): Promise<{
   reason: string;
 }> {
   if (options.rawDiff !== undefined) {
+    const empty = options.rawDiff.trim().length === 0;
     return {
       rawDiff: options.rawDiff,
-      diffSource: 'injected',
-      confidence: 'high',
+      diffSource: empty ? 'none' : 'injected',
+      confidence: empty ? 'low' : 'high',
       isShallowClone: false,
-      reason: 'Using provided diff content.',
+      reason: empty ? 'No git diff available (empty diff).' : 'Using provided diff content.',
     };
   }
 

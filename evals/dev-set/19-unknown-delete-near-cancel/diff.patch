@@ -1,0 +1,9 @@
+diff --git a/src/AccountSettings.tsx b/src/AccountSettings.tsx
+--- a/src/AccountSettings.tsx
++++ b/src/AccountSettings.tsx
+@@ -10,5 +10,5 @@ export function AccountSettings() {
+   return (
+-    <button>Delete Account</button>
++    <button>Cancel</button>
+   );
+ }

@@ -1,0 +1,6 @@
+{
+  "id": "04-app-error-unexpected-403",
+  "expectedVerdict": "APP_ERROR",
+  "expectedEvidencePrefix": "network[",
+  "notes": "Unexpected API 403 hides Delete button (no login redirect)"
+}

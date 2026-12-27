@@ -1,0 +1,6 @@
+{
+  "id": "08-value-mismatch-total",
+  "expectedVerdict": "VALUE_MISMATCH",
+  "expectedEvidencePrefix": "spec:",
+  "notes": "toHaveText($49) receives $59 with clean app signals"
+}

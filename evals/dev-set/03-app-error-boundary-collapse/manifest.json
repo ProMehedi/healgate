@@ -1,0 +1,6 @@
+{
+  "id": "03-app-error-boundary-collapse",
+  "expectedVerdict": "APP_ERROR",
+  "expectedEvidencePrefix": "errorBoundary:",
+  "notes": "Error Boundary DOM collapse (>=25% drop) + Something went wrong + React console error"
+}

@@ -1,0 +1,6 @@
+{
+  "id": "06-app-error-pageerror",
+  "expectedVerdict": "APP_ERROR",
+  "expectedEvidencePrefix": "pageError[",
+  "notes": "Uncaught runtime pageerror prevents UI render"
+}

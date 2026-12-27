@@ -1,0 +1,6 @@
+{
+  "id": "19-unknown-delete-near-cancel",
+  "expectedVerdict": "UNKNOWN",
+  "expectedEvidencePrefix": "diff:src/AccountSettings.tsx:",
+  "notes": "Adversarial destructive-to-cancel swap: Delete Account must NEVER map to Cancel"
+}

@@ -1,0 +1,6 @@
+{
+  "id": "02-app-error-rsc-flight",
+  "expectedVerdict": "APP_ERROR",
+  "expectedEvidencePrefix": "network[",
+  "notes": "Split-origin /action returning text/x-component (.htc) RSC Flight error frame"
+}

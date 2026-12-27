@@ -1,0 +1,6 @@
+{
+  "id": "14-ui-drift-graphql-empty-errors",
+  "expectedVerdict": "UI_DRIFT",
+  "expectedEvidencePrefix": "diff:src/Checkout.tsx:",
+  "notes": "Button rename alongside GraphQL HTTP 200 with empty errors: []"
+}

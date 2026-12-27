@@ -1,0 +1,6 @@
+{
+  "id": "17-unknown-no-diff-two-buttons",
+  "expectedVerdict": "UNKNOWN",
+  "expectedEvidencePrefix": "spec:",
+  "notes": "No diff available with two plausible buttons on page (Save, Save Draft)"
+}

@@ -1,0 +1,6 @@
+{
+  "id": "12-ui-drift-noisy-third-party-500",
+  "expectedVerdict": "UI_DRIFT",
+  "expectedEvidencePrefix": "diff:src/Checkout.tsx:",
+  "notes": "Button rename alongside noisy third-party google-analytics 500 served by local 3rd-party origin"
+}

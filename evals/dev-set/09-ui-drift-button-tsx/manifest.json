@@ -1,0 +1,6 @@
+{
+  "id": "09-ui-drift-button-tsx",
+  "expectedVerdict": "UI_DRIFT",
+  "expectedEvidencePrefix": "diff:src/Checkout.tsx:",
+  "notes": "Clean TSX button rename confirmed uniquely in DOM snapshot"
+}

@@ -1,0 +1,6 @@
+{
+  "id": "11-ui-drift-locator-assertion",
+  "expectedVerdict": "UI_DRIFT",
+  "expectedEvidencePrefix": "diff:src/Checkout.tsx:",
+  "notes": "Button rename failing inside expect(locator).toBeVisible()"
+}

@@ -90,8 +90,9 @@ function isBenignLoggedOutProbe(
 ): boolean {
   if (event.status !== 401 && event.status !== 403) return false;
 
-  const testContextText = `${bundle.test.title} ${bundle.failingStep?.title ?? ''} ${bundle.failingStep?.errorMessage ?? ''}`;
-  if (NEGATIVE_AUTH_TEST_RE.test(testContextText)) {
+  // Only treat as intentional negative auth test when the failing assertion/step itself expects auth/401/403
+  const stepContextText = `${bundle.failingStep?.title ?? ''} ${bundle.failingStep?.errorMessage ?? ''}`;
+  if (NEGATIVE_AUTH_TEST_RE.test(stepContextText)) {
     return true;
   }
 

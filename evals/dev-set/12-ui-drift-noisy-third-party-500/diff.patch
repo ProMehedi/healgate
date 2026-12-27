@@ -1,0 +1,9 @@
+diff --git a/src/Checkout.tsx b/src/Checkout.tsx
+--- a/src/Checkout.tsx
++++ b/src/Checkout.tsx
+@@ -10,5 +10,5 @@ export function Checkout() {
+   return (
+-    <button>Pay now</button>
++    <button>Complete purchase</button>
+   );
+ }

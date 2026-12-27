@@ -1,0 +1,9 @@
+diff --git a/src/Login.tsx b/src/Login.tsx
+--- a/src/Login.tsx
++++ b/src/Login.tsx
+@@ -8,5 +8,5 @@ export function Login() {
+   return (
+-    <button>Log in</button>
++    <button>Sign in now</button>
+   );
+ }

@@ -1,0 +1,6 @@
+diff --git a/src/Checkout.tsx b/src/Checkout.tsx
+--- a/src/Checkout.tsx
++++ b/src/Checkout.tsx
+@@ -12,3 +12,3 @@ export function Checkout() {
+-  <span data-testid="total">$49</span>
++  <span data-testid="total">$59</span>

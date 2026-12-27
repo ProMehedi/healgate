@@ -1,0 +1,6 @@
+{
+  "id": "13-ui-drift-benign-401-me",
+  "expectedVerdict": "UI_DRIFT",
+  "expectedEvidencePrefix": "diff:src/Login.tsx:",
+  "notes": "Benign logged-out 401 /api/me followed by redirect to /login where button was renamed"
+}

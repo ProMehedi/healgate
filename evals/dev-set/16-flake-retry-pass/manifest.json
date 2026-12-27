@@ -1,0 +1,6 @@
+{
+  "id": "16-flake-retry-pass",
+  "expectedVerdict": "FLAKE",
+  "expectedEvidencePrefix": "attempts[",
+  "notes": "One-off delay fails attempt 0 and passes on retry attempt 1"
+}

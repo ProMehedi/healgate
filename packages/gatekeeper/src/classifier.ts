@@ -121,6 +121,16 @@ const HTML_TAG_TO_ARIA_ROLE: Record<string, string> = {
 const NUMERIC_OR_UUID_SEGMENT_RE =
   /^(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24,})$/i;
 
+const DESTRUCTIVE_LABEL_RE = /\b(?:delete|remove|destroy|revoke|drop|purge|erase)\b/i;
+const DISMISS_LABEL_RE = /\b(?:cancel|close|dismiss|back|abort|nevermind|keep)\b/i;
+
+function isDestructiveToCancelSwap(oldLiteral: string, newLiteral: string): boolean {
+  return (
+    (DESTRUCTIVE_LABEL_RE.test(oldLiteral) && DISMISS_LABEL_RE.test(newLiteral)) ||
+    (DISMISS_LABEL_RE.test(oldLiteral) && DESTRUCTIVE_LABEL_RE.test(newLiteral))
+  );
+}
+
 function getLocatorTargetLiteral(locator: ExtractedLocator | undefined): string | undefined {
   if (!locator || locator.hasDynamicArgs) return undefined;
   return (
@@ -526,6 +536,28 @@ export async function triageBundle(
     (diff.outcome !== 'I18N_RENAME' || diff.candidates[0].uiKeyConfirmed === true)
   ) {
     const candidate = diff.candidates[0];
+    if (isDestructiveToCancelSwap(candidate.oldLiteral, candidate.newLiteral)) {
+      const reason = `Refused destructive/dismissal swap ("${candidate.oldLiteral}" -> "${candidate.newLiteral}").`;
+      decisionTrace.push({
+        stage: 'Stage 3 (Verdict)',
+        result: `UNKNOWN — ${reason}`,
+        evidenceIds: [candidate.evidenceId],
+      });
+      return {
+        ...baseFields,
+        verdict: 'UNKNOWN',
+        summary: `Blocked: ${reason}`,
+        evidenceIds: [candidate.evidenceId],
+        rootCauseKey: `unknown:${bundle.test.file}:${bundle.test.line}:destructive-swap`,
+        diffCandidate: candidate,
+        diffExcerpts: [candidate.excerpt],
+        hypotheses: [reason],
+        stage1,
+        stage2: { signals, failureType, diff },
+        decisionTrace,
+      };
+    }
+
     const domConfirmation = confirmTargetInDom(
       bundle.signals.domContext,
       failureType.locator,

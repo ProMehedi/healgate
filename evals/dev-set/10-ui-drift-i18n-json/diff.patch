@@ -1,0 +1,8 @@
+diff --git a/src/locales/en.json b/src/locales/en.json
+--- a/src/locales/en.json
++++ b/src/locales/en.json
+@@ -2,4 +2,4 @@
+   "checkout.title": "Checkout",
+-  "checkout.pay_cta": "Pay now",
++  "checkout.pay_cta": "Complete purchase",
+   "checkout.cancel": "Cancel"

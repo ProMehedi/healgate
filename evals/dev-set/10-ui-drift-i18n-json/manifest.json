@@ -1,0 +1,7 @@
+{
+  "id": "10-ui-drift-i18n-json",
+  "expectedVerdict": "UI_DRIFT",
+  "expectedEvidencePrefix": "diff:src/locales/en.json:",
+  "uiKeys": ["checkout.pay_cta"],
+  "notes": "Button rename only in en.json locale file with confirmed UI key reference"
+}

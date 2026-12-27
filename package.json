@@ -26,10 +26,12 @@
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
-    "audit:deps": "node scripts/audit-deps.mjs"
+    "audit:deps": "node scripts/audit-deps.mjs",
+    "eval:dev": "node scripts/run-dev-eval.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "^1.57.0",
     "@types/node": "^22.20.8",
     "tsup": "^8.5.1",
     "typescript": "5.9.3",

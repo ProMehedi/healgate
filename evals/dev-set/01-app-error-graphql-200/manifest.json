@@ -1,0 +1,6 @@
+{
+  "id": "01-app-error-graphql-200",
+  "expectedVerdict": "APP_ERROR",
+  "expectedEvidencePrefix": "network[",
+  "notes": "GraphQL HTTP 200 with non-empty errors[] plus Authorization/Set-Cookie secret canaries"
+}

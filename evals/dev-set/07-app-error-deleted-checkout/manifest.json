@@ -1,0 +1,6 @@
+{
+  "id": "07-app-error-deleted-checkout",
+  "expectedVerdict": "APP_ERROR",
+  "expectedEvidencePrefix": "diff:",
+  "notes": "Proceed to Checkout removed in TSX diff with no replacement (DELETED_ONLY -> APP_ERROR)"
+}

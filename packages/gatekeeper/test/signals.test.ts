@@ -336,6 +336,44 @@ describe('Stage 2a signal classifier (signals.ts)', () => {
       'NETWORK_4XX_UNEXPECTED',
       'NETWORK_TRANSPORT_ERROR',
     ]);
+
+    // Unexpected 403 must NOT be suppressed merely because the test title mentions "403"
+    const permSignals = makeEmptySignals({
+      networkEvents: [
+        {
+          url: 'https://api.acme.com/api/permissions',
+          origin: 'https://api.acme.com',
+          method: 'GET',
+          status: 403,
+          resourceType: 'fetch',
+          mimeType: 'application/json',
+          startTime: 1000,
+          inFailingWindow: true,
+        },
+      ],
+    });
+    const permRes = classifySignals(
+      makeBundleWithSignals(permSignals, {
+        test: {
+          id: 'perm-403',
+          title: 'unexpected-403 hides Delete',
+          titlePath: ['perm.spec.ts', 'unexpected-403 hides Delete'],
+          file: 'tests/perm.spec.ts',
+          absoluteFile: '/workspace/app/tests/perm.spec.ts',
+          line: 10,
+          column: 5,
+          projectName: 'chromium',
+        },
+        failingStep: {
+          title: "locator.getByRole('button', { name: 'Delete' }).click()",
+          startTime: 1000,
+          endTime: 2200,
+          errorMessage: 'Timeout 1200ms exceeded.',
+        },
+      }),
+    );
+    expect(permRes.hasAppError).toBe(true);
+    expect(permRes.appErrors[0]?.kind).toBe('NETWORK_4XX_UNEXPECTED');
   });
 
   it('respects intentional negative-test GraphQL validation errors when test asserts an error state', () => {

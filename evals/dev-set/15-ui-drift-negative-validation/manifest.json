@@ -1,0 +1,6 @@
+{
+  "id": "15-ui-drift-negative-validation",
+  "expectedVerdict": "UI_DRIFT",
+  "expectedEvidencePrefix": "diff:src/Register.tsx:",
+  "notes": "Copy rename inside an intentional negative-validation test with expected GraphQL BAD_USER_INPUT error"
+}

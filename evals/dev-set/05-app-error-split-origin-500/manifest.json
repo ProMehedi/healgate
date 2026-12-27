@@ -1,0 +1,6 @@
+{
+  "id": "05-app-error-split-origin-500",
+  "expectedVerdict": "APP_ERROR",
+  "expectedEvidencePrefix": "network[",
+  "notes": "Split-origin API 500 with canary API token in response body"
+}

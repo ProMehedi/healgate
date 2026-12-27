@@ -1,0 +1,6 @@
+{
+  "id": "18-unknown-feature-flag-gated",
+  "expectedVerdict": "UNKNOWN",
+  "expectedEvidencePrefix": "diff:src/Reports.tsx:",
+  "notes": "Target button wrapped in feature-flag conditional (CONDITIONAL_GATED -> UNKNOWN)"
+}
