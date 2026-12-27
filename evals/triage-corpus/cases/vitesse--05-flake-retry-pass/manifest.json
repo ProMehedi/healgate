@@ -1,0 +1,11 @@
+{
+  "id": "vitesse--05-flake-retry-pass",
+  "repo": "antfu-collective/vitesse-lite",
+  "license": "MIT",
+  "commitSha": "0b352977755e",
+  "framework": "Vue 3 + Vite (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "FLAKE",
+  "rationale": "Vitesse Lite greeting navigation fails on attempt 0 and passes on retry 1."
+}

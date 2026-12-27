@@ -1,0 +1,11 @@
+{
+  "id": "vue3-rw--03-app-error-api-500-articles",
+  "repo": "mutoe/vue3-realworld-example-app",
+  "license": "MIT",
+  "commitSha": "741c215ef0f6",
+  "framework": "Vue 3 + Pinia + Vue Router (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "APP_ERROR",
+  "rationale": "Conduit /api/articles returns HTTP 500 in failing window."
+}

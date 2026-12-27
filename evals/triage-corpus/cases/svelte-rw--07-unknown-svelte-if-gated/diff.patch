@@ -1,0 +1,8 @@
+diff --git a/src/routes/Nav.svelte b/src/routes/Nav.svelte
+--- a/src/routes/Nav.svelte
++++ b/src/routes/Nav.svelte
+@@ -14,5 +14,6 @@
+-			<li class="nav-item"><a href="/editor">New Post</a></li>
++			{#if page.data.user}
++				<li class="nav-item"><a href="/editor">New Post</a></li>
++			{/if}

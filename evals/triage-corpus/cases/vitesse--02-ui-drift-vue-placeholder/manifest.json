@@ -1,0 +1,11 @@
+{
+  "id": "vitesse--02-ui-drift-vue-placeholder",
+  "repo": "antfu-collective/vitesse-lite",
+  "license": "MIT",
+  "commitSha": "0b352977755e",
+  "framework": "Vue 3 + Vite (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "held-out",
+  "expectedVerdict": "UI_DRIFT",
+  "rationale": "Vue SFC index.vue renames input placeholder \"Enter your name\" -> \"What's your name?\"; clean signals."
+}

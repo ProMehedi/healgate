@@ -1,0 +1,11 @@
+{
+  "id": "svelte-rw--01-ui-drift-svelte-btn",
+  "repo": "sveltejs/realworld",
+  "license": "MIT",
+  "commitSha": "df796708040f",
+  "framework": "SvelteKit (.svelte)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "UI_DRIFT",
+  "rationale": "SvelteKit login/+page.svelte renames button \"Log in\" -> \"Sign in\"; clean signals and single DOM button."
+}

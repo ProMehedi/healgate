@@ -1,0 +1,8 @@
+diff --git a/src/pages/index.vue b/src/pages/index.vue
+--- a/src/pages/index.vue
++++ b/src/pages/index.vue
+@@ -21,4 +21,4 @@
+     <p>
+-      <em text-sm op75>Vite Starter Kit</em>
++      <em text-sm op75>Opinionated Vite Starter Template</em>
+     </p>

@@ -1,0 +1,11 @@
+{
+  "id": "todomvc--05-flake-retry-pass",
+  "repo": "tastejs/todomvc",
+  "license": "MIT",
+  "commitSha": "ff43b02e59df",
+  "framework": "React 18 (.jsx)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "FLAKE",
+  "rationale": "Fails on retry 0 due to transient timing condition and passes cleanly on retry 1."
+}

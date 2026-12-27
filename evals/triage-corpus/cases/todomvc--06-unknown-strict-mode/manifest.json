@@ -1,0 +1,11 @@
+{
+  "id": "todomvc--06-unknown-strict-mode",
+  "repo": "tastejs/todomvc",
+  "license": "MIT",
+  "commitSha": "ff43b02e59df",
+  "framework": "React 18 (.jsx)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "UNKNOWN",
+  "rationale": "Unscoped getByRole(\"link\") triggers Playwright strict mode violation resolving to 3 links (All, Active, Completed)."
+}

@@ -1,0 +1,11 @@
+{
+  "id": "vitesse--01-ui-drift-vue-button",
+  "repo": "antfu-collective/vitesse-lite",
+  "license": "MIT",
+  "commitSha": "0b352977755e",
+  "framework": "Vue 3 + Vite (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "UI_DRIFT",
+  "rationale": "Vue SFC index.vue renames button \"Continue\" -> \"Go\"; clean signals and uniquely confirmed in DOM."
+}

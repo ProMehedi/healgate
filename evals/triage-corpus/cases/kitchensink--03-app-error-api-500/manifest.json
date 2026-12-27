@@ -1,0 +1,11 @@
+{
+  "id": "kitchensink--03-app-error-api-500",
+  "repo": "cypress-io/cypress-example-kitchensink",
+  "license": "MIT",
+  "commitSha": "96a94839d14f",
+  "framework": "HTML/Bootstrap/jQuery (.html)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "APP_ERROR",
+  "rationale": "Split-origin /api/comments returns HTTP 500 with canary secrets (redacted on disk) in failing window."
+}

@@ -1,0 +1,11 @@
+{
+  "id": "kitchensink--05-value-mismatch-heading",
+  "repo": "cypress-io/cypress-example-kitchensink",
+  "license": "MIT",
+  "commitSha": "96a94839d14f",
+  "framework": "HTML/Bootstrap/jQuery (.html)",
+  "provenance": "real-oss-app-repro",
+  "split": "held-out",
+  "expectedVerdict": "VALUE_MISMATCH",
+  "rationale": "toHaveText(\"User Actions\") fails against live Kitchensink heading \"Actions\" with clean signals."
+}

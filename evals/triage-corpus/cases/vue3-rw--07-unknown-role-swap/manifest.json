@@ -1,0 +1,11 @@
+{
+  "id": "vue3-rw--07-unknown-role-swap",
+  "repo": "mutoe/vue3-realworld-example-app",
+  "license": "MIT",
+  "commitSha": "741c215ef0f6",
+  "framework": "Vue 3 + Pinia + Vue Router (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "UNKNOWN",
+  "rationale": "Control changed from button to link (\"Need an account?\"); DOM has role=link not button -> fail-closed UNKNOWN."
+}

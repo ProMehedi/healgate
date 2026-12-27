@@ -1,0 +1,11 @@
+{
+  "id": "next-tpl--04-app-error-infra-econnrefused",
+  "repo": "shadcn-ui/next-template",
+  "license": "MIT",
+  "commitSha": "d117bd0fd897",
+  "framework": "Next.js App Router + Radix UI (.tsx)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "APP_ERROR",
+  "rationale": "Navigation hits dead port (net::ERR_CONNECTION_REFUSED) -> Stage 1 INFRA_ERROR -> APP_ERROR."
+}

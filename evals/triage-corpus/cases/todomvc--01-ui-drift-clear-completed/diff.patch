@@ -1,0 +1,13 @@
+diff --git a/examples/react/src/todo/components/footer.jsx b/examples/react/src/todo/components/footer.jsx
+--- a/examples/react/src/todo/components/footer.jsx
++++ b/examples/react/src/todo/components/footer.jsx
+@@ -28,7 +28,7 @@ export function Footer({ todos, dispatch }) {
+             <button
+                 className="clear-completed"
+                 hidden={completedCount === 0}
+                 onClick={removeCompleted}
+             >
+-                Remove completed
++                Clear completed
+             </button>
+         </footer>

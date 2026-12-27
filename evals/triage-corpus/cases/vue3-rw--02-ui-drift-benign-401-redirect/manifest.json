@@ -1,0 +1,11 @@
+{
+  "id": "vue3-rw--02-ui-drift-benign-401-redirect",
+  "repo": "mutoe/vue3-realworld-example-app",
+  "license": "MIT",
+  "commitSha": "741c215ef0f6",
+  "framework": "Vue 3 + Pinia + Vue Router (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "held-out",
+  "expectedVerdict": "UI_DRIFT",
+  "rationale": "Benign logged-out 401 /api/user probe while user is on /#/login route where Login.vue renamed button \"Log in\" -> \"Sign in\"."
+}

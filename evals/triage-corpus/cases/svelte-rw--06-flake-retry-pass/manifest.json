@@ -1,0 +1,11 @@
+{
+  "id": "svelte-rw--06-flake-retry-pass",
+  "repo": "sveltejs/realworld",
+  "license": "MIT",
+  "commitSha": "df796708040f",
+  "framework": "SvelteKit (.svelte)",
+  "provenance": "real-oss-app-repro",
+  "split": "held-out",
+  "expectedVerdict": "FLAKE",
+  "rationale": "SvelteKit register page assertion fails attempt 0 and passes on retry 1."
+}

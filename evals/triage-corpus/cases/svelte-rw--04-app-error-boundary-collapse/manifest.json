@@ -1,0 +1,11 @@
+{
+  "id": "svelte-rw--04-app-error-boundary-collapse",
+  "repo": "sveltejs/realworld",
+  "license": "MIT",
+  "commitSha": "df796708040f",
+  "framework": "SvelteKit (.svelte)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "APP_ERROR",
+  "rationale": "SvelteKit page collapses DOM (>25% node drop) into Something went wrong + Retry with boundary console error."
+}

@@ -8,6 +8,7 @@
       "!**/.gatekeeper",
       "!**/docs/plan",
       "!**/evals/corpus",
+      "!**/evals/triage-corpus/cases",
       "!**/packages/core/test/fixtures",
       "!**/scripts/spike",
       "!**/.agents"

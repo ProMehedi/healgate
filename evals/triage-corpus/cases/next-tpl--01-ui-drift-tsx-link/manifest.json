@@ -1,0 +1,11 @@
+{
+  "id": "next-tpl--01-ui-drift-tsx-link",
+  "repo": "shadcn-ui/next-template",
+  "license": "MIT",
+  "commitSha": "d117bd0fd897",
+  "framework": "Next.js App Router + Radix UI (.tsx)",
+  "provenance": "real-oss-app-repro",
+  "split": "held-out",
+  "expectedVerdict": "UI_DRIFT",
+  "rationale": "Next.js app/page.tsx renames CTA link \"Read Docs\" -> \"Documentation\"; clean signals and unique DOM link."
+}

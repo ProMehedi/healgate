@@ -1,0 +1,11 @@
+{
+  "id": "svelte-rw--02-ui-drift-graphql-empty",
+  "repo": "sveltejs/realworld",
+  "license": "MIT",
+  "commitSha": "df796708040f",
+  "framework": "SvelteKit (.svelte)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "UI_DRIFT",
+  "rationale": "Nav.svelte renames link \"Register\" -> \"Sign up\" alongside GraphQL HTTP 200 with empty errors: []."
+}

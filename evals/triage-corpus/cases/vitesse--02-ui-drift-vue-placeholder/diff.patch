@@ -1,0 +1,9 @@
+diff --git a/src/pages/index.vue b/src/pages/index.vue
+--- a/src/pages/index.vue
++++ b/src/pages/index.vue
+@@ -28,6 +28,6 @@
+     <TheInput
+       v-model="name"
+-      placeholder="Enter your name"
++      placeholder="What's your name?"
+       autocomplete="false"

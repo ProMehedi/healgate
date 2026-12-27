@@ -1,0 +1,6 @@
+diff --git a/src/routes/login/+page.svelte b/src/routes/login/+page.svelte
+--- a/src/routes/login/+page.svelte
++++ b/src/routes/login/+page.svelte
+@@ -40,3 +40,3 @@
+-					<button class="btn btn-lg btn-primary pull-xs-right" type="submit">Log in</button>
++					<button class="btn btn-lg btn-primary pull-xs-right" type="submit">Sign in</button>

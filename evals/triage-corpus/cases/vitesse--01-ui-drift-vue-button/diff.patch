@@ -1,0 +1,12 @@
+diff --git a/src/pages/index.vue b/src/pages/index.vue
+--- a/src/pages/index.vue
++++ b/src/pages/index.vue
+@@ -36,8 +36,8 @@
+       <button
+         class="text-sm m-3 btn"
+         :disabled="!name"
+         @click="go"
+       >
+-        Continue
++        Go
+       </button>

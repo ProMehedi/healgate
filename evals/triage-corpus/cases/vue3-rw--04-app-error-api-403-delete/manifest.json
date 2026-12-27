@@ -1,0 +1,11 @@
+{
+  "id": "vue3-rw--04-app-error-api-403-delete",
+  "repo": "mutoe/vue3-realworld-example-app",
+  "license": "MIT",
+  "commitSha": "741c215ef0f6",
+  "framework": "Vue 3 + Pinia + Vue Router (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "held-out",
+  "expectedVerdict": "APP_ERROR",
+  "rationale": "Unexpected HTTP 403 on /api/articles/delete-guard without login redirect."
+}

@@ -1,0 +1,11 @@
+{
+  "id": "svelte-rw--05-value-mismatch-title",
+  "repo": "sveltejs/realworld",
+  "license": "MIT",
+  "commitSha": "df796708040f",
+  "framework": "SvelteKit (.svelte)",
+  "provenance": "real-oss-app-repro",
+  "split": "held-out",
+  "expectedVerdict": "VALUE_MISMATCH",
+  "rationale": "toHaveTitle(\"Login • RealWorld\") mismatches live SvelteKit title \"Sign in • Conduit\" with clean signals."
+}

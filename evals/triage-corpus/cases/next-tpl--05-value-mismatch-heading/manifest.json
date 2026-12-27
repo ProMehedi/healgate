@@ -1,0 +1,11 @@
+{
+  "id": "next-tpl--05-value-mismatch-heading",
+  "repo": "shadcn-ui/next-template",
+  "license": "MIT",
+  "commitSha": "d117bd0fd897",
+  "framework": "Next.js App Router + Radix UI (.tsx)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "VALUE_MISMATCH",
+  "rationale": "toContainText(\"Next.js 15 Starter\") fails against live Next.js template h1 with clean signals."
+}

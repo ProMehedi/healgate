@@ -1,0 +1,11 @@
+{
+  "id": "vitesse--07-unknown-dynamic-locator",
+  "repo": "antfu-collective/vitesse-lite",
+  "license": "MIT",
+  "commitSha": "0b352977755e",
+  "framework": "Vue 3 + Vite (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "held-out",
+  "expectedVerdict": "UNKNOWN",
+  "rationale": "Locator name comes from dynamic runtime variable (hasDynamicArgs -> UNKNOWN even if diff exists)."
+}

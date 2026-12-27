@@ -1,0 +1,11 @@
+{
+  "id": "vue3-rw--06-flake-retry-pass",
+  "repo": "mutoe/vue3-realworld-example-app",
+  "license": "MIT",
+  "commitSha": "741c215ef0f6",
+  "framework": "Vue 3 + Pinia + Vue Router (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "FLAKE",
+  "rationale": "Vue3 RealWorld login page check fails attempt 0 and passes attempt 1."
+}

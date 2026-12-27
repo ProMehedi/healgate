@@ -1,0 +1,11 @@
+{
+  "id": "vitesse--03-app-error-console-crash",
+  "repo": "antfu-collective/vitesse-lite",
+  "license": "MIT",
+  "commitSha": "0b352977755e",
+  "framework": "Vue 3 + Vite (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "held-out",
+  "expectedVerdict": "APP_ERROR",
+  "rationale": "Fatal app-origin console.error emitted on Vitesse Lite Vue page during test."
+}

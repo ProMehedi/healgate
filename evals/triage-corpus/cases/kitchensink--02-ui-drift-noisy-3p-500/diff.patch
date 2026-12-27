@@ -1,0 +1,6 @@
+diff --git a/app/commands/actions.html b/app/commands/actions.html
+--- a/app/commands/actions.html
++++ b/app/commands/actions.html
+@@ -210,3 +210,3 @@
+-<button type="button" class="btn btn-lg btn-danger action-btn" data-toggle="popover" title="Popover" data-placement="top" data-content="This popover shows up on click">Show popover</button>
++<button type="button" class="btn btn-lg btn-danger action-btn" data-toggle="popover" title="Popover" data-placement="top" data-content="This popover shows up on click">Click to toggle popover</button>

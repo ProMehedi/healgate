@@ -1,0 +1,11 @@
+{
+  "id": "next-tpl--06-flake-retry-pass",
+  "repo": "shadcn-ui/next-template",
+  "license": "MIT",
+  "commitSha": "d117bd0fd897",
+  "framework": "Next.js App Router + Radix UI (.tsx)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "FLAKE",
+  "rationale": "Next.js template check fails on retry 0 and passes cleanly on retry 1."
+}

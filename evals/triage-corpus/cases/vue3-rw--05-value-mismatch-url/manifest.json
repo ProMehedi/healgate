@@ -1,0 +1,11 @@
+{
+  "id": "vue3-rw--05-value-mismatch-url",
+  "repo": "mutoe/vue3-realworld-example-app",
+  "license": "MIT",
+  "commitSha": "741c215ef0f6",
+  "framework": "Vue 3 + Pinia + Vue Router (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "VALUE_MISMATCH",
+  "rationale": "toHaveURL(\"/#/dashboard\") fails cleanly on /#/login with zero app errors."
+}

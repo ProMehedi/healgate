@@ -1,0 +1,11 @@
+{
+  "id": "svelte-rw--07-unknown-svelte-if-gated",
+  "repo": "sveltejs/realworld",
+  "license": "MIT",
+  "commitSha": "df796708040f",
+  "framework": "SvelteKit (.svelte)",
+  "provenance": "real-oss-app-repro",
+  "split": "held-out",
+  "expectedVerdict": "UNKNOWN",
+  "rationale": "Nav.svelte gates \"New Post\" behind {#if page.data.user} conditional (CONDITIONAL_GATED -> UNKNOWN)."
+}

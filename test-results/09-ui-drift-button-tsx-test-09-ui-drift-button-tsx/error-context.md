@@ -22,21 +22,21 @@ Call log:
 
 ```yaml
 - generic [active] [ref=e1]:
-  - banner [ref=e2]:
-    - navigation [ref=e3]:
-      - link "Home" [ref=e4] [cursor=pointer]:
-        - /url: /home
-      - link "Products" [ref=e5] [cursor=pointer]:
-        - /url: /products
-      - link "Billing" [ref=e6] [cursor=pointer]:
-        - /url: /billing
-      - link "Settings" [ref=e7] [cursor=pointer]:
-        - /url: /settings
-  - main [ref=e8]:
-    - heading "Checkout" [level=1] [ref=e9]
-    - paragraph [ref=e10]: "Total: $49"
-    - button "Complete purchase" [ref=e11]
-  - contentinfo [ref=e12]: healgate dev-set app
+    - banner [ref=e2]:
+        - navigation [ref=e3]:
+            - link "Home" [ref=e4] [cursor=pointer]:
+                - /url: /home
+            - link "Products" [ref=e5] [cursor=pointer]:
+                - /url: /products
+            - link "Billing" [ref=e6] [cursor=pointer]:
+                - /url: /billing
+            - link "Settings" [ref=e7] [cursor=pointer]:
+                - /url: /settings
+    - main [ref=e8]:
+        - heading "Checkout" [level=1] [ref=e9]
+        - paragraph [ref=e10]: "Total: $49"
+        - button "Complete purchase" [ref=e11]
+    - contentinfo [ref=e12]: healgate dev-set app
 ```
 
 # Test source

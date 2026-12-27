@@ -1,0 +1,14 @@
+{
+  "id": "next-tpl--02-ui-drift-i18n-json",
+  "repo": "shadcn-ui/next-template",
+  "license": "MIT",
+  "commitSha": "d117bd0fd897",
+  "framework": "Next.js App Router + Radix UI (.tsx)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "UI_DRIFT",
+  "uiKeys": [
+    "hero.docs_cta"
+  ],
+  "rationale": "Locale en.json renames \"hero.docs_cta\": \"Read Docs\" -> \"Documentation\" with UI key confirmed."
+}

@@ -1,0 +1,12 @@
+diff --git a/src/pages/Login.vue b/src/pages/Login.vue
+--- a/src/pages/Login.vue
++++ b/src/pages/Login.vue
+@@ -50,7 +50,7 @@
+             <button
+               type="submit"
+               class="btn btn-lg btn-primary pull-xs-right"
+               :disabled="!form.email || !form.password"
+             >
+-              Log in
++              Sign in
+             </button>

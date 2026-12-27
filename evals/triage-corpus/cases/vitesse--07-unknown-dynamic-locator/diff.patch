@@ -1,0 +1,6 @@
+diff --git a/src/pages/index.vue b/src/pages/index.vue
+--- a/src/pages/index.vue
++++ b/src/pages/index.vue
+@@ -41,2 +41,2 @@
+-        Continue
++        Go

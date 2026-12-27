@@ -1,0 +1,9 @@
+diff --git a/src/routes/Nav.svelte b/src/routes/Nav.svelte
+--- a/src/routes/Nav.svelte
++++ b/src/routes/Nav.svelte
+@@ -38,6 +38,6 @@
+ 				<li class="nav-item">
+ 					<a href="/register" class="nav-link" class:active={page.url.pathname === '/register'}>
+-						Register
++						Sign up
+ 					</a>

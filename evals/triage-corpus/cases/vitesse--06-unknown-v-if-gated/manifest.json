@@ -1,0 +1,11 @@
+{
+  "id": "vitesse--06-unknown-v-if-gated",
+  "repo": "antfu-collective/vitesse-lite",
+  "license": "MIT",
+  "commitSha": "0b352977755e",
+  "framework": "Vue 3 + Vite (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "UNKNOWN",
+  "rationale": "Vue SFC wraps button in v-if=\"isAdmin\" conditional gate (CONDITIONAL_GATED -> UNKNOWN)."
+}

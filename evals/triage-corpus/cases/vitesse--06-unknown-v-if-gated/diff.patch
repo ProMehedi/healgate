@@ -1,0 +1,6 @@
+diff --git a/src/pages/index.vue b/src/pages/index.vue
+--- a/src/pages/index.vue
++++ b/src/pages/index.vue
+@@ -35,4 +35,4 @@
+-      <button>Admin Panel</button>
++      <button v-if="isAdmin">Admin Panel</button>

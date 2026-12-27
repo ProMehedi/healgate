@@ -1,0 +1,6 @@
+diff --git a/src/routes/login/+page.svelte b/src/routes/login/+page.svelte
+--- a/src/routes/login/+page.svelte
++++ b/src/routes/login/+page.svelte
+@@ -7,3 +7,3 @@
+-	<title>Login • RealWorld</title>
++	<title>Sign in • Conduit</title>

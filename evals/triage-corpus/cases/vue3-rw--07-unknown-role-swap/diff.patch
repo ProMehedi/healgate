@@ -1,0 +1,6 @@
+diff --git a/src/pages/Login.vue b/src/pages/Login.vue
+--- a/src/pages/Login.vue
++++ b/src/pages/Login.vue
+@@ -10,3 +10,3 @@
+-              Create account?
++              Need an account?

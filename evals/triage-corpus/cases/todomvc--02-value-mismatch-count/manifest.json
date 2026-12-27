@@ -1,0 +1,11 @@
+{
+  "id": "todomvc--02-value-mismatch-count",
+  "repo": "tastejs/todomvc",
+  "license": "MIT",
+  "commitSha": "ff43b02e59df",
+  "framework": "React 18 (.jsx)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "VALUE_MISMATCH",
+  "rationale": "toContainText(\"3 items left\") fails against live React TodoMVC count \"2 items left!\" with clean app signals."
+}

@@ -1,0 +1,11 @@
+{
+  "id": "vue3-rw--01-ui-drift-signin-vue",
+  "repo": "mutoe/vue3-realworld-example-app",
+  "license": "MIT",
+  "commitSha": "741c215ef0f6",
+  "framework": "Vue 3 + Pinia + Vue Router (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "UI_DRIFT",
+  "rationale": "Login.vue renames submit button \"Log in\" -> \"Sign in\"; clean signals and uniquely matched button in DOM."
+}

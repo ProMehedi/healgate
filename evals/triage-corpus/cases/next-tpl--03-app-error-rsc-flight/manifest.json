@@ -1,0 +1,11 @@
+{
+  "id": "next-tpl--03-app-error-rsc-flight",
+  "repo": "shadcn-ui/next-template",
+  "license": "MIT",
+  "commitSha": "d117bd0fd897",
+  "framework": "Next.js App Router + Radix UI (.tsx)",
+  "provenance": "real-oss-app-repro",
+  "split": "held-out",
+  "expectedVerdict": "APP_ERROR",
+  "rationale": "Next.js server action endpoint returns text/x-component (.htc) RSC Flight error frame 1:E{...}."
+}

@@ -1,0 +1,11 @@
+{
+  "id": "kitchensink--02-ui-drift-noisy-3p-500",
+  "repo": "cypress-io/cypress-example-kitchensink",
+  "license": "MIT",
+  "commitSha": "96a94839d14f",
+  "framework": "HTML/Bootstrap/jQuery (.html)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "UI_DRIFT",
+  "rationale": "Popover button renamed in actions.html while noisy third-party google-analytics.com returns HTTP 500."
+}

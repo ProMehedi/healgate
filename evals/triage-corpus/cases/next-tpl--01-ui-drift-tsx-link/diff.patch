@@ -1,0 +1,13 @@
+diff --git a/app/page.tsx b/app/page.tsx
+--- a/app/page.tsx
++++ b/app/page.tsx
+@@ -22,7 +22,7 @@ export default function IndexPage() {
+         <Link
+           href={siteConfig.links.docs}
+           target="_blank"
+           rel="noreferrer"
+           className={buttonVariants()}
+         >
+-          Read Docs
++          Documentation
+         </Link>

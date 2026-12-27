@@ -1,0 +1,8 @@
+diff --git a/locales/en.json b/locales/en.json
+--- a/locales/en.json
++++ b/locales/en.json
+@@ -1,4 +1,4 @@
+ {
+-  "hero.docs_cta": "Read Docs",
++  "hero.docs_cta": "Documentation",
+   "hero.github_cta": "GitHub"

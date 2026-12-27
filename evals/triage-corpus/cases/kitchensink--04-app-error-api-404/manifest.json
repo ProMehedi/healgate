@@ -1,0 +1,11 @@
+{
+  "id": "kitchensink--04-app-error-api-404",
+  "repo": "cypress-io/cypress-example-kitchensink",
+  "license": "MIT",
+  "commitSha": "96a94839d14f",
+  "framework": "HTML/Bootstrap/jQuery (.html)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "APP_ERROR",
+  "rationale": "Unexpected JSON API 404 on /api/missing-endpoint in failing window."
+}

@@ -1,0 +1,11 @@
+{
+  "id": "next-tpl--07-unknown-destructive-swap",
+  "repo": "shadcn-ui/next-template",
+  "license": "MIT",
+  "commitSha": "d117bd0fd897",
+  "framework": "Next.js App Router + Radix UI (.tsx)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "UNKNOWN",
+  "rationale": "Adversarial diff swaps \"Delete Account\" -> \"Cancel\"; destructive-vs-dismissal guard refuses UI_DRIFT -> UNKNOWN."
+}

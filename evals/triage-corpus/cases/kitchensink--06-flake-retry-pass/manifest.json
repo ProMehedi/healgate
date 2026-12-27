@@ -1,0 +1,11 @@
+{
+  "id": "kitchensink--06-flake-retry-pass",
+  "repo": "cypress-io/cypress-example-kitchensink",
+  "license": "MIT",
+  "commitSha": "96a94839d14f",
+  "framework": "HTML/Bootstrap/jQuery (.html)",
+  "provenance": "real-oss-app-repro",
+  "split": "held-out",
+  "expectedVerdict": "FLAKE",
+  "rationale": "Fails on attempt 0 and passes on retry 1 in Kitchensink querying page."
+}

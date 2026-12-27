@@ -1,6 +1,6 @@
 # healgate
 
-> **Status:** Pre-release (Phase 0 complete — packages are not published to npm yet).
+> **Status:** Pre-release (Phase 1 triage vertical slice built & measured — packages are not published to npm yet).
 
 A drop-in Playwright reporter and post-failure **evidence gate** that tells humans and coding agents **why** a test failed—separating `APP_ERROR`, `VALUE_MISMATCH`, `FLAKE`, `UI_DRIFT`, and `UNKNOWN` from redacted `trace.zip` and `git diff` evidence—so silent backend bugs are never masked as "UI drift."
 
@@ -65,7 +65,7 @@ npx healgate triage --explain  # signal-by-signal decision tree
 
 ## Measured Evidence & Planned Benchmarks
 
-Full Phase 0 reports: [docs/spike-findings.md](./docs/spike-findings.md) and [docs/corpus-findings.md](./docs/corpus-findings.md).
+Full reports: [docs/spike-findings.md](./docs/spike-findings.md), [docs/corpus-findings.md](./docs/corpus-findings.md), and [docs/triage-eval-findings.md](./docs/triage-eval-findings.md).
 
 ### Why v1 is triage-only _(Phase 0 scope-sizing study)_
 
@@ -80,12 +80,17 @@ Mined from `74` candidate commits across `13` permissive-licensed OSS Playwright
 | `MULTI_FILE_OR_POM` _(incl. `2` multi-spec ARIA role swaps)_                                                            | `17 / 47` | `36.2%` |
 | `VALUE_ASSERTION_ONLY` (`toHaveText`, `toHaveValue`, `toHaveAttribute`)                                                 | `7 / 47`  | `14.9%` |
 
-### Triage classifier accuracy _(placeholders — populated in Phase 1)_
+### Triage classifier accuracy _(Phase 1 real-app evaluation)_
 
-| Dataset                                             | Purpose                                                                                                       |                  `n` | Accuracy / False-Safe-to-Heal Rate | 95% CI |
-| :-------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ | -------------------: | :--------------------------------- | :----- |
-| Real-world Triage Eval Set (`evals/triage-corpus/`) | Real failing Playwright traces/runs labeled `APP_ERROR` / `VALUE_MISMATCH` / `FLAKE` / `UI_DRIFT` / `UNKNOWN` | _TBD (target 30–50)_ | _TBD_                              | _TBD_  |
-| Synthetic `evals/dev-set/`                          | Deterministic regression suite (never quoted as a benchmark)                                                  |          _TBD (~16)_ | _regression gate only_             | —      |
+Evaluated on `evals/triage-corpus/` (`n = 42` Playwright failure runs recorded live via `@healgate/reporter` across `6` distinct MIT-licensed OSS apps — React, Vue 3, SvelteKit, Next.js App Router, Bootstrap/HTML; `7` cases per repo, `16.7%` max repo share; single annotator; controlled real-app reproductions, not organic production CI dumps — see [docs/triage-eval-findings.md](./docs/triage-eval-findings.md) and [evals/triage-corpus/NOTICE.md](./evals/triage-corpus/NOTICE.md)):
+
+| Dataset & Split                                                 |  `n` | Verdict Accuracy (95% Wilson CI)      | `UNKNOWN` Rate (95% CI)         | False-`UI_DRIFT` Rate (95% Upper Bound) |
+| :-------------------------------------------------------------- | ---: | :------------------------------------ | :------------------------------ | :-------------------------------------- |
+| **Frozen `held-out` (`evals/triage-corpus/`)**                  | `15` | **`14/15` = `93.3%`** (`70.2%–98.8%`) | `2/15` = `13.3%` (`3.7%–37.9%`) | **`0/11` = `0.0%`** (`≤ 23.8%`)         |
+| `tuning` (`evals/triage-corpus/`)                               | `27` | `24/27` = `88.9%` (`71.9%–96.1%`)     | `4/27` = `14.8%` (`5.9%–32.5%`) | `0/20` = `0.0%` (`≤ 13.9%`)             |
+| Synthetic `evals/dev-set/` _(regression only, not a benchmark)_ | `20` | `20/20` regression gate + CJS smoke   | —                               | —                                       |
+
+**Known failure class observed during evaluation:** Optional background app-origin XHR/fetch `404`s inside the failing window (e.g., TodoMVC's `GET /learn.json` sidebar probe when `learn.json` is absent) conservatively trigger `APP_ERROR` (`1/15` held-out, `3/27` tuning) rather than risking hidden API `404`s. Add known benign `404` paths to `ignoredEndpoints` in `gatekeeper.config.{json,ts}`.
 
 ---
 

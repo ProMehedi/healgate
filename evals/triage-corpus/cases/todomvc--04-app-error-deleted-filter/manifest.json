@@ -1,0 +1,11 @@
+{
+  "id": "todomvc--04-app-error-deleted-filter",
+  "repo": "tastejs/todomvc",
+  "license": "MIT",
+  "commitSha": "ff43b02e59df",
+  "framework": "React 18 (.jsx)",
+  "provenance": "real-oss-app-repro",
+  "split": "held-out",
+  "expectedVerdict": "APP_ERROR",
+  "rationale": "Archived filter link removed from footer.jsx with no replacement (DELETED_ONLY -> APP_ERROR)."
+}

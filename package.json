@@ -27,7 +27,8 @@
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
     "audit:deps": "node scripts/audit-deps.mjs",
-    "eval:dev": "node scripts/run-dev-eval.mjs"
+    "eval:dev": "node scripts/run-dev-eval.mjs",
+    "eval:triage": "node scripts/run-triage-eval.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",

@@ -1,0 +1,11 @@
+{
+  "id": "vitesse--04-value-mismatch-subtitle",
+  "repo": "antfu-collective/vitesse-lite",
+  "license": "MIT",
+  "commitSha": "0b352977755e",
+  "framework": "Vue 3 + Vite (.vue)",
+  "provenance": "real-oss-app-repro",
+  "split": "tuning",
+  "expectedVerdict": "VALUE_MISMATCH",
+  "rationale": "toHaveText(\"Vite Starter Kit\") mismatches live Vitesse subtitle with clean signals."
+}

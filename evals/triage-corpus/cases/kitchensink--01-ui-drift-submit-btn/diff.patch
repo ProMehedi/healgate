@@ -1,0 +1,9 @@
+diff --git a/app/commands/actions.html b/app/commands/actions.html
+--- a/app/commands/actions.html
++++ b/app/commands/actions.html
+@@ -165,5 +165,5 @@
+           <form class="action-form">
+             <div class="form-group">
+-              <button type="submit" class="btn btn-primary">Send Coupon</button>
++              <button type="submit" class="btn btn-primary">Submit</button>
+             </div>
