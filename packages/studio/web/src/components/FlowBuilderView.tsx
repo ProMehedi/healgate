@@ -4,7 +4,6 @@ import {
   ArrowUpRight,
   Code2,
   Compass,
-  Eye,
   Layers,
   Loader2,
   Play,
@@ -13,9 +12,16 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { type CreateFlowStreamEvent, streamCreateFlow, updateFlowStepsApi } from '../api';
+import { cn } from '../lib/utils';
 import type { ResolvedTheme } from '../theme';
 import type { ProjectOverview, PublicSettings, RecordedStep, RunRecord } from '../types';
 import { CodeBlock } from './CodeBlock';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Switch } from './ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
+import { Textarea } from './ui/textarea';
 import { VisualFlowEditor } from './VisualFlowEditor';
 
 interface FlowBuilderViewProps {
@@ -31,6 +37,7 @@ interface FlowBuilderViewProps {
 }
 
 type BuilderPhase = 'idle' | 'exploring' | 'verifying' | 'passed' | 'failed' | 'error';
+type BuilderTab = 'visual' | 'code';
 
 export function FlowBuilderView({
   project,
@@ -59,7 +66,7 @@ export function FlowBuilderView({
   const failIdRef = useRef(0);
   const [liveCode, setLiveCode] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [builderTab, setBuilderTab] = useState<'visual' | 'code'>('visual');
+  const [builderTab, setBuilderTab] = useState<BuilderTab>('visual');
   const stepsRef = useRef<RecordedStep[]>([]);
   const [result, setResult] = useState<{
     slug: string;
@@ -219,107 +226,102 @@ export function FlowBuilderView({
       {/* Studio Header */}
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-[0.75rem] font-medium transition hover:underline"
-            style={{ color: 'var(--hg-text-2)' }}
+            className="-ml-2 rounded-full text-foreground-2"
           >
-            <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+            <ArrowLeft aria-hidden="true" />
             Back to flows
-          </button>
+          </Button>
           <h1
             id="main-heading"
             tabIndex={-1}
-            className="text-[1.5rem] font-bold tracking-tight"
-            style={{ color: 'var(--hg-text)' }}
+            className="text-[1.5rem] font-bold tracking-tight text-foreground"
           >
             Flow builder
           </h1>
-          <p className="text-[0.8125rem]" style={{ color: 'var(--hg-text-2)' }}>
+          <p className="text-[0.8125rem] text-foreground-2">
             AI explores <span className="font-mono text-xs">{baseURL}</span> via ARIA snapshots and
             compiles verified Playwright steps live.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="hg-btn-secondary !text-[0.75rem]"
-          >
+          <Button type="button" variant="outline" size="sm" onClick={onOpenSettings}>
             <span
               aria-hidden="true"
-              className="h-2 w-2 rounded-full"
-              style={{ background: providerConfigured ? 'var(--hg-pass)' : 'var(--hg-warn)' }}
+              className={cn(
+                'h-2 w-2 rounded-full',
+                providerConfigured ? 'bg-success' : 'bg-warning',
+              )}
             />
             <span className="font-mono">
               {activeProvider}/{activeModel}
             </span>
-          </button>
+          </Button>
         </div>
       </header>
 
       {!providerConfigured ? (
         <div
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-[0.8125rem]"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-[0.8125rem] text-foreground"
           style={{
             background: 'var(--hg-warn-soft)',
             borderColor: 'var(--hg-warn-border)',
-            color: 'var(--hg-text)',
           }}
         >
           <span>
             No API key configured for <strong>{activeProvider}</strong> yet. Add a BYOK key to run
             the live browser explorer.
           </span>
-          <button type="button" onClick={onOpenSettings} className="hg-btn-primary">
+          <Button type="button" size="sm" onClick={onOpenSettings}>
             Open Settings
-          </button>
+          </Button>
         </div>
       ) : null}
 
       {/* Full-Page 2-Pane Live Builder */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left Pane: Composer + Slim Status + Warnings */}
+        {/* Left Pane: Composer + Warnings (status strip lives inside the composer card) */}
         <section className="space-y-4 lg:col-span-5">
-          <div className="hg-card space-y-4 p-5">
+          <div className="hg-card space-y-4 overflow-hidden p-5">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="builder-flow-name"
-                  className="block text-[0.75rem] font-medium"
-                  style={{ color: 'var(--hg-text-2)' }}
+                  className="block text-[0.75rem] font-medium text-foreground-2"
                 >
-                  Flow name <span style={{ color: 'var(--hg-muted)' }}>(optional)</span>
+                  Flow name <span className="text-muted-foreground">(optional)</span>
                 </label>
-                <input
+                <Input
                   id="builder-flow-name"
                   type="text"
                   disabled={isBusy}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Primary CTA check"
-                  className="hg-input mt-1 !py-1.5 !text-[0.8125rem]"
+                  className="mt-1 h-8 text-[0.8125rem]"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="builder-start-path"
-                  className="block text-[0.75rem] font-medium"
-                  style={{ color: 'var(--hg-text-2)' }}
+                  className="block text-[0.75rem] font-medium text-foreground-2"
                 >
                   Starting route
                 </label>
-                <input
+                <Input
                   id="builder-start-path"
                   type="text"
                   disabled={isBusy}
                   value={startPath}
                   onChange={(e) => setStartPath(e.target.value)}
                   placeholder="/"
-                  className="hg-input mt-1 !py-1.5 font-mono !text-[0.8125rem]"
+                  className="mt-1 h-8 font-mono text-[0.8125rem]"
                 />
               </div>
             </div>
@@ -328,16 +330,13 @@ export function FlowBuilderView({
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="builder-prompt"
-                  className="block text-[0.75rem] font-medium"
-                  style={{ color: 'var(--hg-text-2)' }}
+                  className="block text-[0.75rem] font-medium text-foreground-2"
                 >
                   Describe what to test
                 </label>
-                <span className="font-mono text-[0.6875rem]" style={{ color: 'var(--hg-muted)' }}>
-                  ⌘↵ to run
-                </span>
+                <span className="font-mono text-[0.6875rem] text-muted-foreground">⌘↵ to run</span>
               </div>
-              <textarea
+              <Textarea
                 id="builder-prompt"
                 rows={4}
                 disabled={isBusy}
@@ -350,85 +349,75 @@ export function FlowBuilderView({
                   }
                 }}
                 placeholder="Example: Open the homepage, verify the main heading is visible, click Get Started, and assert the next screen loads."
-                className="hg-input mt-1.5 resize-y !text-[0.875rem] leading-relaxed"
+                className="mt-1.5 resize-y text-[0.875rem] leading-relaxed"
               />
             </div>
 
-            <div
-              className="flex flex-wrap items-center justify-between gap-3 border-t pt-3.5"
-              style={{ borderColor: 'var(--hg-border)' }}
-            >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5">
               <label
-                className="inline-flex cursor-pointer items-center gap-2 text-[0.75rem] font-medium"
-                style={{ color: 'var(--hg-text-2)' }}
+                htmlFor="builder-headed"
+                className="inline-flex cursor-pointer items-center gap-2 text-[0.75rem] font-medium text-foreground-2"
               >
-                <input
-                  type="checkbox"
+                <Switch
+                  id="builder-headed"
                   checked={headed}
                   disabled={isBusy}
-                  onChange={(e) => setHeaded(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded"
+                  onCheckedChange={(checked) => setHeaded(checked)}
+                  aria-label="Watch live browser"
                 />
-                <Eye aria-hidden="true" className="h-3.5 w-3.5" />
-                Watch live browser
+                <span>Watch live browser</span>
               </label>
 
               <div className="flex items-center gap-2">
                 {phase !== 'idle' && !isBusy ? (
-                  <button type="button" onClick={resetBuilder} className="hg-btn-secondary">
-                    <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                  <Button type="button" variant="outline" onClick={resetBuilder}>
+                    <RotateCcw aria-hidden="true" />
                     Reset
-                  </button>
+                  </Button>
                 ) : null}
-                <button
+                <Button
                   type="button"
                   disabled={!prompt.trim() || isBusy || !providerConfigured}
                   onClick={handleStart}
-                  className="hg-btn-primary"
                 >
                   {isBusy ? (
                     <>
-                      <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 aria-hidden="true" className="animate-spin" />
                       {phase === 'verifying' ? 'Verifying ($0)...' : 'Exploring app...'}
                     </>
                   ) : (
                     <>
-                      <Compass aria-hidden="true" className="h-3.5 w-3.5" />
+                      <Compass aria-hidden="true" />
                       Explore & compile
                     </>
                   )}
-                </button>
+                </Button>
               </div>
             </div>
-          </div>
 
-          {/* Slim system status bar (server/app state, never mixed into test steps) */}
-          {statusMessage || isBusy ? (
-            <div
-              className="hg-card flex items-center gap-2.5 px-4 py-3 text-[0.75rem]"
-              style={{ color: 'var(--hg-text-2)' }}
-            >
-              {isBusy ? (
-                <Loader2
-                  aria-hidden="true"
-                  className="h-3.5 w-3.5 shrink-0 animate-spin"
-                  style={{ color: 'var(--hg-accent-text)' }}
-                />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{
-                    background:
-                      phase === 'failed' || phase === 'error' ? 'var(--hg-fail)' : 'var(--hg-pass)',
-                  }}
-                />
-              )}
-              <span className="min-w-0 flex-1 break-words">
-                {statusMessage ?? 'Preparing live browser session...'}
-              </span>
-            </div>
-          ) : null}
+            {/* Slim system status strip (server/app state, never mixed into test steps) */}
+            {statusMessage || isBusy ? (
+              <div className="-mx-5 -mb-5 flex items-center gap-2.5 border-t border-border bg-secondary px-5 py-3 text-[0.75rem] text-foreground-2">
+                {isBusy ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 shrink-0 animate-spin text-accent-foreground"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'h-2 w-2 shrink-0 rounded-full',
+                      phase === 'failed' || phase === 'error' ? 'bg-destructive' : 'bg-success',
+                    )}
+                  />
+                )}
+                <span className="min-w-0 flex-1 break-words">
+                  {statusMessage ?? 'Preparing live browser session...'}
+                </span>
+              </div>
+            ) : null}
+          </div>
 
           {errorMessage ? (
             <div
@@ -454,10 +443,7 @@ export function FlowBuilderView({
                 borderColor: 'var(--hg-warn-border)',
               }}
             >
-              <div
-                className="flex items-center gap-1.5 text-[0.75rem] font-semibold"
-                style={{ color: 'var(--hg-warn)' }}
-              >
+              <div className="flex items-center gap-1.5 text-[0.75rem] font-semibold text-warning">
                 <XCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   {failedAttempts.length} skipped attempt{failedAttempts.length === 1 ? '' : 's'}
@@ -465,11 +451,7 @@ export function FlowBuilderView({
               </div>
               <ul className="space-y-1">
                 {failedAttempts.map((attempt) => (
-                  <li
-                    key={attempt.id}
-                    className="text-[0.72rem] leading-relaxed"
-                    style={{ color: 'var(--hg-text-2)' }}
-                  >
+                  <li key={attempt.id} className="text-[0.72rem] leading-relaxed text-foreground-2">
                     <span className="break-words">{attempt.message}</span>
                   </li>
                 ))}
@@ -481,201 +463,149 @@ export function FlowBuilderView({
         {/* Right Pane: Visual Flow pipeline (centerpiece) | compiled spec code */}
         <section className="lg:col-span-7">
           <div className="hg-card overflow-hidden">
-            <div
-              className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3"
-              style={{
-                background: 'var(--hg-surface)',
-                borderColor: 'var(--hg-border)',
-              }}
-            >
-              <div
-                className="inline-flex items-center gap-0.5 rounded-lg border p-0.5"
-                style={{ borderColor: 'var(--hg-border)', background: 'var(--hg-surface-2)' }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setBuilderTab('visual')}
-                  aria-pressed={builderTab === 'visual'}
-                  className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[0.75rem] font-semibold transition"
-                  style={{
-                    background: builderTab === 'visual' ? 'var(--hg-surface)' : 'transparent',
-                    color: builderTab === 'visual' ? 'var(--hg-text)' : 'var(--hg-text-2)',
-                  }}
-                >
-                  <span>Visual Flow</span>
-                  {liveSteps.length > 0 ? (
-                    <span
-                      className="rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] leading-none tabular-nums"
-                      style={{
-                        background: 'var(--hg-surface-2)',
-                        color: 'var(--hg-text-2)',
-                      }}
-                    >
-                      {liveSteps.length}
+            <Tabs value={builderTab} onValueChange={(value) => setBuilderTab(value as BuilderTab)}>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2.5">
+                <TabsList>
+                  <TabsTrigger value="visual">
+                    <span>Visual Flow</span>
+                    {liveSteps.length > 0 ? (
+                      <Badge
+                        variant="muted"
+                        className="rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] leading-none tabular-nums"
+                      >
+                        {liveSteps.length}
+                      </Badge>
+                    ) : null}
+                  </TabsTrigger>
+                  <TabsTrigger value="code">Code</TabsTrigger>
+                </TabsList>
+
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5 font-mono text-[0.72rem]">
+                    <Code2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-foreground-2" />
+                    <span className="truncate font-semibold text-foreground">
+                      {specFilenamePreview}
                     </span>
+                  </div>
+
+                  {result ? (
+                    <Badge
+                      variant={result.verified ? 'success' : 'destructive'}
+                      className="font-mono"
+                    >
+                      {result.verified
+                        ? `Verified · ${result.totalTokens.toLocaleString()} tokens`
+                        : `Verify failed · ${result.totalTokens.toLocaleString()} tokens`}
+                    </Badge>
+                  ) : isBusy ? (
+                    <Badge variant="accent" className="font-mono">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
+                      {phase === 'verifying' ? 'Verifying ($0)' : 'Live'}
+                    </Badge>
                   ) : null}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBuilderTab('code')}
-                  aria-pressed={builderTab === 'code'}
-                  className="rounded-md px-2.5 py-1 text-[0.75rem] font-semibold transition"
-                  style={{
-                    background: builderTab === 'code' ? 'var(--hg-surface)' : 'transparent',
-                    color: builderTab === 'code' ? 'var(--hg-text)' : 'var(--hg-text-2)',
-                  }}
-                >
-                  Code
-                </button>
+                </div>
               </div>
 
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <div className="flex min-w-0 items-center gap-1.5 font-mono text-[0.72rem]">
-                  <Code2
-                    aria-hidden="true"
-                    className="h-3.5 w-3.5 shrink-0"
-                    style={{ color: 'var(--hg-text-2)' }}
-                  />
-                  <span className="truncate font-semibold" style={{ color: 'var(--hg-text)' }}>
-                    {specFilenamePreview}
-                  </span>
-                </div>
+              <TabsContent value="visual" className="flex-1">
+                {showPipeline ? (
+                  <div className="p-5 bg-secondary">
+                    <VisualFlowEditor
+                      steps={liveSteps}
+                      readOnly={isBusy || !result}
+                      dirty={stepsDirty}
+                      saving={savingSteps}
+                      liveActivity={liveActivity}
+                      error={saveError}
+                      onChange={(next) => {
+                        stepsRef.current = next;
+                        setLiveSteps(next);
+                        setStepsDirty(true);
+                        setSaveError(null);
+                      }}
+                      onSave={handleSaveBuilderSteps}
+                      onReset={() => {
+                        stepsRef.current = savedSteps;
+                        setLiveSteps(savedSteps);
+                        setStepsDirty(false);
+                        setSaveError(null);
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div className="flex min-h-[22rem] flex-col items-center justify-center p-8 text-center bg-secondary">
+                    <Layers
+                      aria-hidden="true"
+                      className="h-6 w-6 opacity-40 text-accent-foreground"
+                    />
+                    <p className="mt-3 text-[0.875rem] font-medium text-foreground">
+                      Your flow pipeline will assemble here live
+                    </p>
+                    <p className="mt-1 max-w-sm text-[0.75rem] text-foreground-2">
+                      Only actions that actually succeed against your live app are added — zero
+                      invented routes, zero <code>waitForTimeout</code>, zero LLM tokens on future
+                      runs.
+                    </p>
+                  </div>
+                )}
+              </TabsContent>
 
-                {result ? (
-                  <span
-                    className="rounded-full px-2.5 py-0.5 font-mono text-[0.6875rem] font-semibold"
-                    style={{
-                      background: result.verified ? 'var(--hg-pass-soft)' : 'var(--hg-fail-soft)',
-                      color: result.verified ? 'var(--hg-pass)' : 'var(--hg-fail)',
-                    }}
-                  >
-                    {result.verified
-                      ? `Verified · ${result.totalTokens.toLocaleString()} tokens`
-                      : `Verify failed · ${result.totalTokens.toLocaleString()} tokens`}
-                  </span>
-                ) : isBusy ? (
-                  <span
-                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[0.6875rem] font-semibold"
-                    style={{ background: 'var(--hg-accent-soft)', color: 'var(--hg-accent-text)' }}
-                  >
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
-                    {phase === 'verifying' ? 'Verifying ($0)' : 'Live'}
-                  </span>
-                ) : null}
-              </div>
-            </div>
-
-            {builderTab === 'visual' ? (
-              showPipeline ? (
-                <div className="p-5" style={{ background: 'var(--hg-surface-2)' }}>
-                  <VisualFlowEditor
-                    steps={liveSteps}
-                    readOnly={isBusy || !result}
-                    dirty={stepsDirty}
-                    saving={savingSteps}
-                    liveActivity={liveActivity}
-                    error={saveError}
-                    onChange={(next) => {
-                      stepsRef.current = next;
-                      setLiveSteps(next);
-                      setStepsDirty(true);
-                      setSaveError(null);
-                    }}
-                    onSave={handleSaveBuilderSteps}
-                    onReset={() => {
-                      stepsRef.current = savedSteps;
-                      setLiveSteps(savedSteps);
-                      setStepsDirty(false);
-                      setSaveError(null);
-                    }}
+              <TabsContent value="code" className="flex-1">
+                {liveCode ? (
+                  <CodeBlock
+                    code={liveCode}
+                    language="typescript"
+                    theme={theme}
+                    maxHeightClass="max-h-[540px]"
                   />
-                </div>
-              ) : (
-                <div
-                  className="flex min-h-[22rem] flex-col items-center justify-center p-8 text-center"
-                  style={{ background: 'var(--hg-surface-2)' }}
-                >
-                  <Layers
-                    aria-hidden="true"
-                    className="h-6 w-6 opacity-40"
-                    style={{ color: 'var(--hg-accent-text)' }}
-                  />
-                  <p
-                    className="mt-3 text-[0.875rem] font-medium"
-                    style={{ color: 'var(--hg-text)' }}
-                  >
-                    Your flow pipeline will assemble here live
-                  </p>
-                  <p className="mt-1 max-w-sm text-[0.75rem]" style={{ color: 'var(--hg-text-2)' }}>
-                    Only actions that actually succeed against your live app are added — zero
-                    invented routes, zero <code>waitForTimeout</code>, zero LLM tokens on future
-                    runs.
-                  </p>
-                </div>
-              )
-            ) : liveCode ? (
-              <CodeBlock
-                code={liveCode}
-                language="typescript"
-                theme={theme}
-                maxHeightClass="max-h-[540px]"
-              />
-            ) : (
-              <div
-                className="flex min-h-[22rem] flex-col items-center justify-center p-8 text-center font-mono text-[0.78rem]"
-                style={{ background: 'var(--hg-code-surface)', color: 'var(--hg-text-2)' }}
-              >
-                {'// Compiled Playwright spec will stream here as steps are verified.'}
-              </div>
-            )}
+                ) : (
+                  <div className="flex min-h-[22rem] flex-col items-center justify-center p-8 text-center bg-code-surface font-mono text-[0.78rem] text-foreground-2">
+                    {'// Compiled Playwright spec will stream here as steps are verified.'}
+                  </div>
+                )}
+              </TabsContent>
+            </Tabs>
 
             {result ? (
-              <div
-                className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"
-                style={{
-                  background: 'var(--hg-surface)',
-                  borderColor: 'var(--hg-border)',
-                }}
-              >
-                <span className="text-[0.75rem]" style={{ color: 'var(--hg-text-2)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-4 py-3">
+                <span className="text-[0.75rem] text-foreground-2">
                   {result.stepsCount} {result.stepsCount === 1 ? 'step' : 'steps'} · compiled once
                   with {result.provider}/{result.model}
                   {stepsDirty ? (
-                    <span className="ml-2 font-medium" style={{ color: 'var(--hg-warn)' }}>
-                      · Unsaved edits
-                    </span>
+                    <span className="ml-2 font-medium text-warning">· Unsaved edits</span>
                   ) : null}
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   {result.verificationRun && !result.verified ? (
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
+                      className="text-destructive hover:bg-destructive-soft"
                       onClick={() => {
                         if (result.verificationRun) onInspectRun(result.verificationRun.runId);
                       }}
-                      className="hg-btn-secondary"
-                      style={{ color: 'var(--hg-fail)' }}
                     >
                       Inspect failure
-                      <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
-                    </button>
+                      <ArrowUpRight aria-hidden="true" />
+                    </Button>
                   ) : null}
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => onCreated(result.slug)}
-                    className="hg-btn-secondary"
                   >
                     Open in Flows
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    size="sm"
                     disabled={savingSteps}
                     onClick={() => onRunFlow(result.slug)}
-                    className="hg-btn-primary"
                   >
-                    <Play aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
+                    <Play aria-hidden="true" className="fill-current" />
                     Run at $0
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : null}

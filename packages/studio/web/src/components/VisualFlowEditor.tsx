@@ -1,6 +1,28 @@
-import { AlertCircle, ChevronDown, ChevronRight, ChevronUp, Loader2, X } from 'lucide-react';
+import { AlertCircle, ChevronDown, ChevronRight, ChevronUp, Loader2, Plus, X } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
+import { cn } from '../lib/utils';
 import type { AriaRole, RecordedStep } from '../types';
+import { Badge, type BadgeVariant } from './ui/badge';
+import { Button } from './ui/button';
+import { Checkbox } from './ui/checkbox';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
+import { Input } from './ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 
 const ARIA_ROLES: AriaRole[] = [
   'button',
@@ -27,11 +49,11 @@ const ARIA_ROLES: AriaRole[] = [
 
 type StepCategory = 'Navigate' | 'Action' | 'Assert';
 
-const CATEGORY_STYLES: Record<StepCategory, { background: string; color: string }> = {
-  Navigate: { background: 'var(--hg-surface-2)', color: 'var(--hg-text-2)' },
-  Action: { background: 'var(--hg-accent-soft)', color: 'var(--hg-accent-text)' },
-  Assert: { background: 'var(--hg-pass-soft)', color: 'var(--hg-pass)' },
-};
+const CATEGORY_BADGE: Record<StepCategory, BadgeVariant> = {
+  Navigate: 'muted',
+  Action: 'accent',
+  Assert: 'success',
+} as const;
 
 function categoryOf(kind: RecordedStep['kind']): StepCategory {
   if (kind === 'goto') return 'Navigate';
@@ -70,12 +92,13 @@ function TokenChip({ children, mono = false }: { children: string; mono?: boolea
   const empty = children.trim().length === 0;
   return (
     <span
-      className={`rounded px-1.5 py-0.5 text-[0.72rem] ${mono ? 'font-mono' : 'font-medium'}`}
-      style={{
-        background: 'var(--hg-surface-2)',
-        color: empty ? 'var(--hg-muted)' : 'var(--hg-text)',
-        border: '1px solid var(--hg-border)',
-      }}
+      className={cn(
+        'rounded-sm border px-1.5 py-0.5 text-[0.72rem]',
+        mono ? 'font-mono' : 'font-medium',
+        empty
+          ? 'border-border bg-muted text-muted-foreground'
+          : 'border-border bg-muted text-foreground',
+      )}
     >
       {empty ? 'not set' : children}
     </span>
@@ -110,7 +133,7 @@ function renderStepSummary(step: RecordedStep): ReactNode {
         <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
           <span>Fill</span>
           <TokenChip>{step.label}</TokenChip>
-          <span style={{ color: 'var(--hg-muted)' }}>with</span>
+          <span className="text-muted-foreground">with</span>
           <TokenChip mono>{step.value || '""'}</TokenChip>
         </span>
       );
@@ -119,7 +142,7 @@ function renderStepSummary(step: RecordedStep): ReactNode {
         <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
           <span>Fill placeholder</span>
           <TokenChip>{step.placeholder}</TokenChip>
-          <span style={{ color: 'var(--hg-muted)' }}>with</span>
+          <span className="text-muted-foreground">with</span>
           <TokenChip mono>{step.value || '""'}</TokenChip>
         </span>
       );
@@ -128,7 +151,7 @@ function renderStepSummary(step: RecordedStep): ReactNode {
         <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
           <span>Select</span>
           <TokenChip mono>{step.value || '""'}</TokenChip>
-          <span style={{ color: 'var(--hg-muted)' }}>in</span>
+          <span className="text-muted-foreground">in</span>
           <TokenChip>{step.label}</TokenChip>
         </span>
       );
@@ -144,7 +167,7 @@ function renderStepSummary(step: RecordedStep): ReactNode {
         <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
           <span>Expect {step.role}</span>
           <TokenChip>{step.name}</TokenChip>
-          <span style={{ color: 'var(--hg-text-2)' }}>visible</span>
+          <span className="text-foreground-2">visible</span>
         </span>
       );
     case 'assertVisibleText':
@@ -152,7 +175,7 @@ function renderStepSummary(step: RecordedStep): ReactNode {
         <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
           <span>Expect text</span>
           <TokenChip>{step.text}</TokenChip>
-          <span style={{ color: 'var(--hg-text-2)' }}>visible</span>
+          <span className="text-foreground-2">visible</span>
         </span>
       );
     case 'assertUrlContains':
@@ -234,6 +257,8 @@ const ADD_STEP_OPTIONS: StepOption[] = [
     make: () => ({ kind: 'goto', path: '/' }),
   },
 ];
+
+const ADD_STEP_GROUP_ORDER: StepCategory[] = ['Assert', 'Action', 'Navigate'];
 
 export interface VisualFlowEditorProps {
   steps: RecordedStep[];
@@ -360,15 +385,10 @@ export function VisualFlowEditor({
 
   const renderStepFields = (row: StepRow, showInvalid: boolean) => {
     const { step } = row;
-    const inputClass = 'hg-input !py-1.5 !text-[0.78rem]';
-    const labelClass = 'block text-[0.6875rem] font-medium';
-    const labelStyle = { color: 'var(--hg-text-2)' };
+    const inputClass = 'mt-1 h-8 rounded-md px-2.5 text-[0.78rem]';
+    const labelClass = 'block text-[0.6875rem] font-medium text-foreground-2';
     const invalidProps = showInvalid
-      ? {
-          'aria-invalid': true as const,
-          'aria-describedby': errorId(row.id),
-          style: { borderColor: 'var(--hg-fail)' },
-        }
+      ? { 'aria-invalid': true as const, 'aria-describedby': errorId(row.id) }
       : { 'aria-invalid': false as const };
 
     const exactCheckbox =
@@ -377,14 +397,13 @@ export function VisualFlowEditor({
       step.kind === 'assertVisibleRole' ||
       step.kind === 'assertVisibleText' ? (
         <label
-          className="inline-flex cursor-pointer items-center gap-1.5 pt-0.5 text-[0.72rem] font-medium"
-          style={labelStyle}
+          htmlFor={fieldId(row.id, 'exact')}
+          className="inline-flex cursor-pointer items-center gap-1.5 pt-0.5 text-[0.72rem] font-medium text-foreground-2"
         >
-          <input
-            type="checkbox"
+          <Checkbox
+            id={fieldId(row.id, 'exact')}
             checked={step.exact ?? false}
-            onChange={(e) => patchStep(row, { exact: e.target.checked })}
-            className="h-3.5 w-3.5 rounded"
+            onCheckedChange={(checked) => patchStep(row, { exact: checked === true })}
           />
           Exact match
         </label>
@@ -395,17 +414,17 @@ export function VisualFlowEditor({
         case 'goto':
           return (
             <div>
-              <label htmlFor={fieldId(row.id, 'path')} className={labelClass} style={labelStyle}>
+              <label htmlFor={fieldId(row.id, 'path')} className={labelClass}>
                 Route path
               </label>
-              <input
+              <Input
                 id={fieldId(row.id, 'path')}
                 type="text"
                 value={step.path}
                 onBlur={() => markTouched(row.id)}
                 onChange={(e) => patchStep(row, { path: e.target.value })}
                 placeholder="/pricing"
-                className={`${inputClass} mt-1 font-mono`}
+                className={cn(inputClass, 'font-mono')}
                 {...invalidProps}
               />
             </div>
@@ -416,42 +435,44 @@ export function VisualFlowEditor({
             <div className="space-y-2.5">
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <div>
-                  <label
-                    htmlFor={fieldId(row.id, 'role')}
-                    className={labelClass}
-                    style={labelStyle}
-                  >
+                  <label htmlFor={fieldId(row.id, 'role')} className={labelClass}>
                     ARIA role
                   </label>
-                  <select
-                    id={fieldId(row.id, 'role')}
+                  <Select
                     value={step.role}
-                    onChange={(e) => patchStep(row, { role: e.target.value as AriaRole })}
-                    className={`${inputClass} mt-1`}
+                    onValueChange={(value) => patchStep(row, { role: value as AriaRole })}
                   >
-                    {ARIA_ROLES.map((role) => (
-                      <option key={role} value={role}>
-                        {role}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger
+                      id={fieldId(row.id, 'role')}
+                      size="sm"
+                      className="mt-1"
+                      aria-label="ARIA role"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {ARIA_ROLES.map((role) => (
+                          <SelectItem key={role} value={role} className="text-[0.78rem]">
+                            {role}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div>
-                  <label
-                    htmlFor={fieldId(row.id, 'name')}
-                    className={labelClass}
-                    style={labelStyle}
-                  >
+                  <label htmlFor={fieldId(row.id, 'name')} className={labelClass}>
                     Accessible name
                   </label>
-                  <input
+                  <Input
                     id={fieldId(row.id, 'name')}
                     type="text"
                     value={step.name}
                     onBlur={() => markTouched(row.id)}
                     onChange={(e) => patchStep(row, { name: e.target.value })}
                     placeholder="e.g. Sign in"
-                    className={`${inputClass} mt-1`}
+                    className={inputClass}
                     {...invalidProps}
                   />
                 </div>
@@ -464,17 +485,17 @@ export function VisualFlowEditor({
           return (
             <div className="space-y-2.5">
               <div>
-                <label htmlFor={fieldId(row.id, 'text')} className={labelClass} style={labelStyle}>
+                <label htmlFor={fieldId(row.id, 'text')} className={labelClass}>
                   Visible text
                 </label>
-                <input
+                <Input
                   id={fieldId(row.id, 'text')}
                   type="text"
                   value={step.text}
                   onBlur={() => markTouched(row.id)}
                   onChange={(e) => patchStep(row, { text: e.target.value })}
                   placeholder="e.g. Get Started"
-                  className={`${inputClass} mt-1`}
+                  className={inputClass}
                   {...invalidProps}
                 />
               </div>
@@ -486,31 +507,31 @@ export function VisualFlowEditor({
           return (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div>
-                <label htmlFor={fieldId(row.id, 'label')} className={labelClass} style={labelStyle}>
+                <label htmlFor={fieldId(row.id, 'label')} className={labelClass}>
                   Field label
                 </label>
-                <input
+                <Input
                   id={fieldId(row.id, 'label')}
                   type="text"
                   value={step.label}
                   onBlur={() => markTouched(row.id)}
                   onChange={(e) => patchStep(row, { label: e.target.value })}
                   placeholder="e.g. Email"
-                  className={`${inputClass} mt-1`}
+                  className={inputClass}
                   {...invalidProps}
                 />
               </div>
               <div>
-                <label htmlFor={fieldId(row.id, 'value')} className={labelClass} style={labelStyle}>
+                <label htmlFor={fieldId(row.id, 'value')} className={labelClass}>
                   Value
                 </label>
-                <input
+                <Input
                   id={fieldId(row.id, 'value')}
                   type="text"
                   value={step.value}
                   onChange={(e) => patchStep(row, { value: e.target.value })}
                   placeholder="e.g. ada@example.com"
-                  className={`${inputClass} mt-1`}
+                  className={inputClass}
                 />
               </div>
             </div>
@@ -519,35 +540,31 @@ export function VisualFlowEditor({
           return (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div>
-                <label
-                  htmlFor={fieldId(row.id, 'placeholder')}
-                  className={labelClass}
-                  style={labelStyle}
-                >
+                <label htmlFor={fieldId(row.id, 'placeholder')} className={labelClass}>
                   Placeholder
                 </label>
-                <input
+                <Input
                   id={fieldId(row.id, 'placeholder')}
                   type="text"
                   value={step.placeholder}
                   onBlur={() => markTouched(row.id)}
                   onChange={(e) => patchStep(row, { placeholder: e.target.value })}
                   placeholder="e.g. Search docs"
-                  className={`${inputClass} mt-1`}
+                  className={inputClass}
                   {...invalidProps}
                 />
               </div>
               <div>
-                <label htmlFor={fieldId(row.id, 'value')} className={labelClass} style={labelStyle}>
+                <label htmlFor={fieldId(row.id, 'value')} className={labelClass}>
                   Value
                 </label>
-                <input
+                <Input
                   id={fieldId(row.id, 'value')}
                   type="text"
                   value={step.value}
                   onChange={(e) => patchStep(row, { value: e.target.value })}
                   placeholder="e.g. async hooks"
-                  className={`${inputClass} mt-1`}
+                  className={inputClass}
                 />
               </div>
             </div>
@@ -555,17 +572,17 @@ export function VisualFlowEditor({
         case 'pressKey':
           return (
             <div>
-              <label htmlFor={fieldId(row.id, 'key')} className={labelClass} style={labelStyle}>
+              <label htmlFor={fieldId(row.id, 'key')} className={labelClass}>
                 Key
               </label>
-              <input
+              <Input
                 id={fieldId(row.id, 'key')}
                 type="text"
                 value={step.key}
                 onBlur={() => markTouched(row.id)}
                 onChange={(e) => patchStep(row, { key: e.target.value })}
                 placeholder="Enter, Tab, Escape..."
-                className={`${inputClass} mt-1 font-mono`}
+                className={cn(inputClass, 'font-mono')}
                 {...invalidProps}
               />
             </div>
@@ -573,21 +590,17 @@ export function VisualFlowEditor({
         case 'assertUrlContains':
           return (
             <div>
-              <label
-                htmlFor={fieldId(row.id, 'substring')}
-                className={labelClass}
-                style={labelStyle}
-              >
+              <label htmlFor={fieldId(row.id, 'substring')} className={labelClass}>
                 URL substring
               </label>
-              <input
+              <Input
                 id={fieldId(row.id, 'substring')}
                 type="text"
                 value={step.substring}
                 onBlur={() => markTouched(row.id)}
                 onChange={(e) => patchStep(row, { substring: e.target.value })}
                 placeholder="/dashboard"
-                className={`${inputClass} mt-1 font-mono`}
+                className={cn(inputClass, 'font-mono')}
                 {...invalidProps}
               />
             </div>
@@ -601,8 +614,7 @@ export function VisualFlowEditor({
         {showInvalid && row.validationError ? (
           <p
             id={errorId(row.id)}
-            className="flex items-center gap-1.5 text-[0.72rem]"
-            style={{ color: 'var(--hg-fail)' }}
+            className="flex items-center gap-1.5 text-[0.72rem] text-destructive"
           >
             <AlertCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             <span>{row.validationError}</span>
@@ -618,17 +630,13 @@ export function VisualFlowEditor({
   return (
     <div className="space-y-3">
       {rows.length === 0 && !liveActivity ? (
-        <div
-          className="rounded-xl border border-dashed p-6 text-center text-[0.75rem]"
-          style={{ borderColor: 'var(--hg-border-strong)', color: 'var(--hg-text-2)' }}
-        >
+        <div className="rounded-xl border border-dashed p-6 text-center text-[0.75rem] text-foreground-2">
           No steps yet. Steps appear here as they are verified on the live app.
         </div>
       ) : (
         <ol className="space-y-0">
           {rows.map((row) => {
             const category = categoryOf(row.step.kind);
-            const pill = CATEGORY_STYLES[category];
             const active = editable && activeId === row.id;
             const showInvalid =
               editable && row.validationError !== null && (attemptedSave || touchedIds.has(row.id));
@@ -636,153 +644,122 @@ export function VisualFlowEditor({
 
             return (
               <li key={row.id} className="flex gap-3">
-                <div className="flex flex-col items-center pt-3">
+                <div className="flex flex-col items-center pt-2.5">
                   <span
                     aria-hidden="true"
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border font-mono text-[0.6875rem] font-semibold"
-                    style={{
-                      borderColor: showInvalid
-                        ? 'var(--hg-fail)'
+                    className={cn(
+                      'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border font-mono text-[0.6875rem] font-semibold',
+                      showInvalid
+                        ? 'border-destructive bg-destructive-soft text-destructive'
                         : active
-                          ? 'var(--hg-accent)'
-                          : 'var(--hg-border-strong)',
-                      background: showInvalid ? 'var(--hg-fail-soft)' : 'var(--hg-surface)',
-                      color: showInvalid
-                        ? 'var(--hg-fail)'
-                        : active
-                          ? 'var(--hg-accent-text)'
-                          : 'var(--hg-text-2)',
-                    }}
+                          ? 'border-ring bg-card text-accent-foreground'
+                          : 'border-border-strong bg-card text-muted-foreground',
+                    )}
                   >
                     {row.index + 1}
                   </span>
                   {hasConnectorBelow ? (
-                    <span
-                      aria-hidden="true"
-                      className="mt-1 w-px flex-1"
-                      style={{ background: 'var(--hg-border-strong)', minHeight: '1.1rem' }}
-                    />
+                    <span aria-hidden="true" className="-mb-2.5 w-px flex-1 bg-border-strong" />
                   ) : null}
                 </div>
 
+                {/* overflow-hidden keeps the expanded panel inside the rounded card corners */}
                 <div
-                  className="mb-2.5 min-w-0 flex-1 rounded-xl border transition"
-                  style={{
-                    background: 'var(--hg-surface)',
-                    borderColor: showInvalid
-                      ? 'var(--hg-fail-border)'
+                  className={cn(
+                    'mb-2.5 min-w-0 flex-1 overflow-hidden rounded-xl border bg-card transition-colors',
+                    showInvalid
+                      ? 'border-destructive'
                       : active
-                        ? 'var(--hg-accent)'
-                        : 'var(--hg-border)',
-                  }}
+                        ? 'border-ring'
+                        : editable
+                          ? 'border-border hover:border-border-strong'
+                          : 'border-border',
+                  )}
                 >
-                  <div className="flex items-center gap-2 px-3 py-2.5">
+                  <div className="flex items-center gap-2 px-3 py-2">
                     {editable ? (
                       <button
                         type="button"
                         onClick={() => setActiveId(active ? null : row.id)}
                         aria-expanded={active}
-                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md py-1 text-left"
                       >
                         <ChevronRight
                           aria-hidden="true"
-                          className={`h-3.5 w-3.5 shrink-0 transition-transform ${active ? 'rotate-90' : ''}`}
-                          style={{ color: 'var(--hg-muted)' }}
+                          className={cn(
+                            'h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform',
+                            active && 'rotate-90',
+                          )}
                         />
-                        <span
-                          className="shrink-0 rounded-full px-2 py-0.5 text-[0.625rem] font-semibold tracking-wide"
-                          style={{ background: pill.background, color: pill.color }}
+                        <Badge
+                          variant={CATEGORY_BADGE[category]}
+                          className="shrink-0 px-2 py-0.5 text-[0.625rem] tracking-wide"
                         >
                           {category}
-                        </span>
-                        <span
-                          className="min-w-0 flex-1 text-[0.78rem]"
-                          style={{ color: 'var(--hg-text)' }}
-                        >
+                        </Badge>
+                        <span className="min-w-0 flex-1 text-[0.78rem] text-foreground">
                           {renderStepSummary(row.step)}
                         </span>
                         {showInvalid && !active ? (
                           <AlertCircle
                             aria-label={row.validationError ?? 'Invalid step'}
-                            className="h-3.5 w-3.5 shrink-0"
-                            style={{ color: 'var(--hg-fail)' }}
+                            className="h-3.5 w-3.5 shrink-0 text-destructive"
                           />
                         ) : null}
                       </button>
                     ) : (
-                      <div className="flex min-w-0 flex-1 items-center gap-2">
-                        <span
-                          className="shrink-0 rounded-full px-2 py-0.5 text-[0.625rem] font-semibold tracking-wide"
-                          style={{ background: pill.background, color: pill.color }}
+                      <div className="flex min-w-0 flex-1 items-center gap-2 py-1">
+                        <Badge
+                          variant={CATEGORY_BADGE[category]}
+                          className="shrink-0 px-2 py-0.5 text-[0.625rem] tracking-wide"
                         >
                           {category}
-                        </span>
-                        <span
-                          className="min-w-0 flex-1 text-[0.78rem]"
-                          style={{ color: 'var(--hg-text)' }}
-                        >
+                        </Badge>
+                        <span className="min-w-0 flex-1 text-[0.78rem] text-foreground">
                           {renderStepSummary(row.step)}
                         </span>
                       </div>
                     )}
 
                     {editable ? (
-                      <span className="flex shrink-0 items-center gap-1">
-                        <button
+                      <span className="flex shrink-0 items-center gap-0.5">
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-sm"
                           disabled={row.index === 0}
                           onClick={() => moveStep(row.index, -1)}
                           aria-label={`Move step ${row.index + 1} up`}
-                          className="rounded-md border p-1 transition hover:opacity-85 disabled:opacity-30"
-                          style={{
-                            background: 'var(--hg-surface)',
-                            borderColor: 'var(--hg-border-strong)',
-                            color: 'var(--hg-text-2)',
-                          }}
                         >
-                          <ChevronUp aria-hidden="true" className="h-3 w-3" />
-                        </button>
-                        <button
+                          <ChevronUp aria-hidden="true" />
+                        </Button>
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-sm"
                           disabled={row.index === rows.length - 1}
                           onClick={() => moveStep(row.index, 1)}
                           aria-label={`Move step ${row.index + 1} down`}
-                          className="rounded-md border p-1 transition hover:opacity-85 disabled:opacity-30"
-                          style={{
-                            background: 'var(--hg-surface)',
-                            borderColor: 'var(--hg-border-strong)',
-                            color: 'var(--hg-text-2)',
-                          }}
                         >
-                          <ChevronDown aria-hidden="true" className="h-3 w-3" />
-                        </button>
-                        <button
+                          <ChevronDown aria-hidden="true" />
+                        </Button>
+                        <Button
                           type="button"
+                          variant="destructiveGhost"
+                          size="icon-sm"
                           disabled={!canDelete}
                           title={canDelete ? 'Delete step' : 'Flow must keep at least one step'}
                           onClick={() => removeStep(row)}
                           aria-label={`Delete step ${row.index + 1}`}
-                          className="rounded-md border p-1 transition hover:opacity-85 disabled:opacity-30"
-                          style={{
-                            background: 'var(--hg-surface)',
-                            borderColor: 'var(--hg-border-strong)',
-                            color: 'var(--hg-fail)',
-                          }}
                         >
-                          <X aria-hidden="true" className="h-3 w-3" />
-                        </button>
+                          <X aria-hidden="true" />
+                        </Button>
                       </span>
                     ) : null}
                   </div>
 
                   {active ? (
-                    <div
-                      className="border-t px-3.5 py-3"
-                      style={{
-                        borderColor: 'var(--hg-border)',
-                        background: 'var(--hg-surface-2)',
-                      }}
-                    >
+                    <div className="border-t border-border bg-secondary px-3.5 py-3">
                       {renderStepFields(row, showInvalid)}
                     </div>
                   ) : null}
@@ -793,27 +770,15 @@ export function VisualFlowEditor({
 
           {liveActivity ? (
             <li className="flex gap-3">
-              <div className="flex flex-col items-center pt-3">
+              <div className="flex flex-col items-center pt-2.5">
                 <span
                   aria-hidden="true"
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border"
-                  style={{
-                    borderColor: 'var(--hg-accent)',
-                    background: 'var(--hg-accent-soft)',
-                    color: 'var(--hg-accent-text)',
-                  }}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-ring bg-accent text-accent-foreground"
                 >
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 </span>
               </div>
-              <div
-                className="flex min-w-0 flex-1 items-center rounded-xl border border-dashed px-3.5 py-2.5 text-[0.78rem]"
-                style={{
-                  borderColor: 'var(--hg-accent)',
-                  background: 'var(--hg-surface)',
-                  color: 'var(--hg-text-2)',
-                }}
-              >
+              <div className="flex min-w-0 flex-1 items-center rounded-xl border border-dashed border-ring bg-card px-3.5 py-2.5 text-[0.78rem] text-foreground-2">
                 {liveActivity}
               </div>
             </li>
@@ -824,12 +789,7 @@ export function VisualFlowEditor({
       {error ? (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
-          style={{
-            background: 'var(--hg-fail-soft)',
-            borderColor: 'var(--hg-fail-border)',
-            color: 'var(--hg-fail)',
-          }}
+          className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive-soft px-3.5 py-2.5 text-xs text-destructive"
         >
           <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="break-words">{error}</span>
@@ -837,63 +797,55 @@ export function VisualFlowEditor({
       ) : null}
 
       {editable ? (
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"
-          style={{ borderColor: 'var(--hg-border)' }}
-        >
-          <select
-            value=""
-            onChange={(e) => {
-              if (e.target.value) addStep(e.target.value as RecordedStep['kind']);
-            }}
-            aria-label="Add step"
-            className="hg-input !w-auto !py-1.5 !text-[0.75rem]"
-            style={{ color: 'var(--hg-text-2)' }}
-          >
-            <option value="" disabled>
-              + Add step
-            </option>
-            <optgroup label="Assertions">
-              {ADD_STEP_OPTIONS.filter((o) => o.group === 'Assert').map((option) => (
-                <option key={option.kind} value={option.kind}>
-                  {option.label}
-                </option>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="Add step"
+                className="text-foreground-2"
+              >
+                <Plus aria-hidden="true" />
+                Add step
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-52">
+              {ADD_STEP_GROUP_ORDER.map((group, groupIdx) => (
+                <DropdownMenuGroup key={group}>
+                  {groupIdx > 0 ? <DropdownMenuSeparator /> : null}
+                  <DropdownMenuLabel>
+                    {group === 'Assert'
+                      ? 'Assertions'
+                      : group === 'Action'
+                        ? 'Actions'
+                        : 'Navigation'}
+                  </DropdownMenuLabel>
+                  {ADD_STEP_OPTIONS.filter((o) => o.group === group).map((option) => (
+                    <DropdownMenuItem key={option.kind} onSelect={() => addStep(option.kind)}>
+                      {option.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
               ))}
-            </optgroup>
-            <optgroup label="Actions">
-              {ADD_STEP_OPTIONS.filter((o) => o.group === 'Action').map((option) => (
-                <option key={option.kind} value={option.kind}>
-                  {option.label}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Navigation">
-              {ADD_STEP_OPTIONS.filter((o) => o.group === 'Navigate').map((option) => (
-                <option key={option.kind} value={option.kind}>
-                  {option.label}
-                </option>
-              ))}
-            </optgroup>
-          </select>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           {dirty ? (
             <div className="flex items-center gap-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 disabled={saving}
                 onClick={handleResetClick}
-                className="hg-btn-secondary"
               >
                 Discard
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleSaveClick}
-                className="hg-btn-primary"
-              >
+              </Button>
+              <Button type="button" size="sm" disabled={saving} onClick={handleSaveClick}>
                 {saving ? 'Saving...' : 'Save ($0)'}
-              </button>
+              </Button>
             </div>
           ) : null}
         </div>

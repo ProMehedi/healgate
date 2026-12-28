@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { RunRecord, TriageVerdict } from '../types';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 
 interface ActivityPoint {
   key: string;
@@ -114,88 +115,56 @@ export function TestActivityChart({ runs }: { runs: RunRecord[] }) {
       ? `${linePath} L ${lastCoord.x.toFixed(1)} ${(pad.top + plotH).toFixed(1)} L ${firstCoord.x.toFixed(1)} ${(pad.top + plotH).toFixed(1)} Z`
       : '';
 
+  const subtitleTitle = hovered
+    ? `${hovered.fullLabel} — ${hovered.passed} passed, ${hovered.failed} failed (${hovered.passRate}%)`
+    : modeLabel;
+
   return (
-    <section className="hg-card flex flex-col p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-[0.9375rem] font-semibold" style={{ color: 'var(--hg-text)' }}>
-            Test activity
-          </h2>
-          <p className="mt-0.5 text-[0.75rem]" style={{ color: 'var(--hg-text-2)' }}>
-            {hovered
-              ? `${hovered.fullLabel} — ${hovered.passed} passed, ${hovered.failed} failed (${hovered.passRate}%)`
-              : modeLabel}
+    <section className="hg-card flex min-w-0 flex-col p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[0.9375rem] font-semibold text-foreground">Test activity</h2>
+          <p
+            className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden text-[0.75rem] text-foreground-2"
+            title={subtitleTitle}
+          >
+            {hovered ? (
+              <>
+                <span className="truncate font-mono text-[0.72rem]">{hovered.fullLabel}</span>
+                <span className="shrink-0 whitespace-nowrap tabular-nums">
+                  · {hovered.passed} passed, {hovered.failed} failed ({hovered.passRate}%)
+                </span>
+              </>
+            ) : (
+              <span className="truncate">{modeLabel}</span>
+            )}
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3">
           {mode === 'volume' ? (
-            <div
-              className="hidden items-center gap-3 text-[0.6875rem] sm:flex"
-              style={{ color: 'var(--hg-text-2)' }}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className="h-2.5 w-2.5 rounded-[3px]"
-                  style={{ background: 'var(--hg-accent)' }}
-                />
+            <div className="hidden items-center gap-3 text-[0.6875rem] text-foreground-2 sm:flex">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[3px] bg-primary" />
                 Passed
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className="h-2.5 w-2.5 rounded-[3px]"
-                  style={{ background: 'var(--hg-fail)' }}
-                />
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[3px] bg-destructive" />
                 Failed
               </span>
             </div>
           ) : null}
 
-          <fieldset
-            className="inline-flex rounded-lg border p-0.5 text-[0.6875rem] font-medium"
-            style={{
-              borderColor: 'var(--hg-border)',
-              background: 'var(--hg-surface-2)',
-            }}
-          >
-            <legend className="visually-hidden">Chart display mode</legend>
-            <button
-              type="button"
-              onClick={() => setMode('volume')}
-              aria-pressed={mode === 'volume'}
-              className="rounded-md px-2.5 py-1 transition"
-              style={
-                mode === 'volume'
-                  ? {
-                      background: 'var(--hg-surface)',
-                      color: 'var(--hg-text)',
-                      boxShadow: 'var(--hg-shadow)',
-                    }
-                  : { color: 'var(--hg-text-2)' }
-              }
-            >
-              Volume
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('trend')}
-              aria-pressed={mode === 'trend'}
-              className="rounded-md px-2.5 py-1 transition"
-              style={
-                mode === 'trend'
-                  ? {
-                      background: 'var(--hg-surface)',
-                      color: 'var(--hg-text)',
-                      boxShadow: 'var(--hg-shadow)',
-                    }
-                  : { color: 'var(--hg-text-2)' }
-              }
-            >
-              Pass %
-            </button>
-          </fieldset>
+          <Tabs value={mode} onValueChange={(v) => setMode(v as 'volume' | 'trend')}>
+            <TabsList aria-label="Chart display mode" className="h-7.5">
+              <TabsTrigger value="volume" className="px-2.5 text-[0.6875rem]">
+                Volume
+              </TabsTrigger>
+              <TabsTrigger value="trend" className="px-2.5 text-[0.6875rem]">
+                Pass %
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
         </div>
       </div>
 

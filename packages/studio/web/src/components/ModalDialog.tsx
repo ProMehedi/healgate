@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { Button } from './ui/button';
 
 interface ModalDialogProps {
   open: boolean;
@@ -79,15 +80,15 @@ export function ModalDialog({
             </p>
           ) : null}
         </div>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           onClick={() => dialogRef.current?.close()}
           aria-label="Close dialog"
-          className="rounded-lg p-1.5 transition"
-          style={{ color: 'var(--hg-text-2)' }}
         >
-          <X aria-hidden="true" className="h-4 w-4" />
-        </button>
+          <X aria-hidden="true" />
+        </Button>
       </div>
       <div className="p-6">{children}</div>
     </dialog>
