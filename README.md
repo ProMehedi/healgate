@@ -2,7 +2,7 @@
 
 # healgate
 
-**Describe Playwright tests in plain English once with AI — run them forever at $0 tokens, protected by a deterministic Pre-Heal Gate.**
+**Local-first AI QA Studio for Playwright — create tests once in plain English, edit visually, and run forever at $0 tokens.**
 
 [![CI](https://github.com/ProMehedi/healgate/actions/workflows/ci.yml/badge.svg)](https://github.com/ProMehedi/healgate/actions/workflows/ci.yml)
 [![npm healgate](https://img.shields.io/npm/v/healgate?label=healgate)](https://www.npmjs.com/package/healgate)
@@ -12,7 +12,11 @@
 [![Node >=20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](./package.json)
 [![Playwright >=1.57](https://img.shields.io/badge/playwright-%3E%3D1.57.0-45ba4b.svg)](./docs/spike-findings.md)
 
-[Local AI QA Studio (`healgate studio`)](#local-ai-qa-studio-zero-token-runs) · [35ms offline demo](#try-the-offline-demo-no-setup) · [Drop-in CI setup](#30-second-drop-in-setup) · [GitHub Action](./packages/action/README.md) · [Benchmarks](#measured-evidence--benchmarks)
+[Quickstart (10s)](#quickstart-in-10-seconds) · [Visual Flow Editor](#create-once-with-ai--edit-visually-at-0) · [Pre-Heal Gate](#0-runs-protected-by-the-pre-heal-gate) · [Headless / CI-Only Setup](#headless--ci-only-setup-without-studio) · [Benchmarks](#measured-evidence--benchmarks)
+
+<br />
+
+<img src="./docs/assets/studio-dashboard.png" alt="healgate Studio Dashboard — multi-project switcher, KPI cards, test activity chart, Pre-Heal Gate verdict breakdown, and $0 Playwright run history" width="920" />
 
 </div>
 
@@ -20,89 +24,115 @@
 
 ## Why healgate?
 
-A Playwright test times out waiting for `getByRole('button', { name: 'Submit' })`.
+Most AI QA tools charge you tokens on **every test run** — and when a test breaks, naive "self-healing" agents look at a crashed page and **silently rewrite your test to pass, hiding a real bug**.
 
-- Maybe the API returned **`200 OK`** with GraphQL `errors[]` or a Next.js Server Action (`text/x-component`) crash.
-- Maybe a React Error Boundary collapsed the page and rendered a clickable **`Retry`** button (no `500`, no `pageerror`).
-- Or maybe a developer actually renamed `Submit` → `Create Project` in this PR.
+**`healgate`** fixes both:
 
-Naive AI test healers and self-healing locators look at the broken DOM and **silently rewrite your test to pass — hiding a real bug**.
-
-**`healgate`** is a deterministic, **zero-token** pre-heal evidence gate for Playwright. It inspects redacted `trace.zip` artifacts and your PR's `git diff` to separate **`APP_ERROR`**, **`VALUE_MISMATCH`**, **`FLAKE`**, **`UI_DRIFT`**, and **`UNKNOWN`** — with cited evidence IDs and zero LLM calls.
-
-- **Zero tokens. Zero LLMs.** Pure TypeScript AST, `trace.zip` extraction, and `git diff` correlation.
-- **Zero cost on green runs.** Drop-in Playwright reporter (`@healgate/reporter`, `fflate`-only, zero native deps) that fast-paths passing tests.
-- **Read-only & comment-only in v1.** Posts one upserted PR triage comment (`contents: read`, `pull-requests: write`) — never edits your test files behind your back.
-- **Built-in secret redaction.** Scrubs `Authorization`, cookies, JWTs, API keys, DB URLs, and password inputs before writing `.gatekeeper/` JSONL and again before PR comments.
+1. **Create once with BYOK AI:** Bring your own **OpenAI, Anthropic Claude, Google Gemini, or DeepSeek** key. AI explores your live app via ARIA snapshots and compiles standard, readable Playwright `tests/*.spec.ts` files.
+2. **Edit visually or in code at $0:** Adjust steps inline in the **Visual Flow Editor** or edit raw TypeScript — no LLM calls required.
+3. **Run forever at $0 tokens:** Every test run executes plain Playwright locally or in CI with **zero LLM calls** and **zero vendor lock-in**.
+4. **Never mask a real bug:** When a run fails, the deterministic **Pre-Heal Gate** inspects redacted `trace.zip` artifacts and `git diff` to separate **`APP_ERROR`** (blocked) from diff-proven **`UI_DRIFT`** (1-click `$0` fix with atomic rollback).
 
 ---
 
-## Local AI QA Studio (Zero-Token Runs)
+## Quickstart in 10 seconds
 
-Want to create, visually edit, and run Playwright tests across **both local repos and live websites** — without paying LLM tokens on every test run?
+Requirements: **Node.js `>= 22`** for Studio (`>= 20` for headless CI/triage).
+
+### Option A — Test any live website (zero repo setup)
+
+Point Studio at any staging, preview, or production URL. It creates an isolated workspace under `~/.healgate/workspaces/` with one shared Playwright install:
 
 ```bash
-# Option A: Test any live website URL immediately (no repo setup needed)
 npx healgate studio --url https://staging.your-app.com
-
-# Option B: Set up a local repository (Next.js / Vite / SvelteKit / Nuxt / Astro)
-npx healgate init
-npx healgate studio                                 # Local dashboard at http://localhost:4100 (127.0.0.1 only)
-
-# Or drive everything from the CLI:
-npx healgate create "Open home page, click Create Project, and verify the dashboard loads"
-npx healgate run                                    # Always $0 tokens — plain Playwright + healgate triage
-npx healgate rewrite home "Also assert the URL"     # Explicit BYOK AI edit with diff preview + rollback
 ```
 
-- **One-time BYOK AI (`@healgate/studio`):** Bring your own **OpenAI, Anthropic Claude, Google Gemini, or DeepSeek** key (stored locally in `~/.healgate/.env.local` or per-project `.healgate/.env.local` with `0600` permissions — never echoed raw). AI explores your live app via ARIA snapshots, rejects 404 routes automatically, and compiles standard `tests/*.spec.ts` files.
-- **Visual Flow Editor + $0 manual edits:** Inspect and edit flows visually (add, reorder, edit, or delete steps with inline validation) or switch to the **Code** tab to edit raw Playwright TypeScript — all recompiled locally at **$0 tokens**.
-- **Multi-project & website switcher:** Manage local repositories and remote website URLs (`~/.healgate/workspaces/` with one shared Playwright install) from one sidebar switcher, with Light / Dark / System themes.
-- **$0 tokens forever on runs:** `healgate run` and CI execute plain Playwright with **zero LLM calls**, protected by the deterministic Pre-Heal Gate (`APP_ERROR` blocked; diff-proven `UI_DRIFT` offers a 1-click $0 fix with atomic rollback).
-- **Zero bloat in CI:** `healgate triage`, `@healgate/reporter` (`fflate`-only), and `ProMehedi/healgate@v0` remain 100% zero-LLM — `@healgate/studio` is only loaded when you invoke `init`, `studio`, `create`, `run`, or `rewrite`.
+### Option B — Inside an existing repo (Next.js, Vite, SvelteKit, Nuxt, Astro)
+
+Auto-detects your framework & package manager, wires `@playwright/test` + `@healgate/reporter`, and keeps `tests/*.spec.ts` right in your git repo:
+
+```bash
+npx healgate init
+npx healgate studio
+```
+
+Studio opens locally at **`http://localhost:4100`** (bound strictly to `127.0.0.1` — your API keys and files never leave your machine).
+
+- **Add your BYOK key once** in **Settings** (saved to `~/.healgate/.env.local` with `0600` permissions and shared across all projects, or scoped per-project).
+- **Switch projects anytime** from the top-left **Project Switcher** — manage multiple live websites and local repositories in one dashboard with **Light / Dark / System** themes.
 
 ---
 
-## Try the offline demo (no setup)
+## Create once with AI — edit visually at $0
+
+Open **Flow builder**, describe what you want to verify in plain English, and watch Chromium explore your live app via ARIA snapshots. Only actions that actually succeed against the live DOM are compiled (HTTP `4xx/5xx` routes and zero-assertion flows are rejected automatically).
+
+Once compiled, every flow lives as a standard `tests/<slug>.spec.ts` file with a **Visual Flow | Code** editor:
+
+<img src="./docs/assets/studio-flow-builder.png" alt="healgate Studio Visual Flow Editor — inspect and edit Playwright steps inline or switch to Code at $0 tokens" width="920" />
+
+- **Inline step editing at $0:** Expand any step to edit its ARIA role, accessible name, route, or assertion; reorder or add steps and click **Save ($0)** to recompile deterministically.
+- **Direct code editing at $0:** Switch to the **Code** tab to edit the Playwright TypeScript file directly, or use **Edit with AI** for an explicit diff preview + live verification with byte-exact rollback.
+- **Zero lock-in:** Your tests are plain `@playwright/test` specs — run them with `npx playwright test`, `npx healgate run`, or any CI runner.
+
+---
+
+## $0 runs, protected by the Pre-Heal Gate
+
+Clicking **Run ($0)** (or running `npx healgate run`) executes plain Playwright with **zero tokens**. When a test fails, `healgate` automatically triages the `trace.zip` artifact and your PR's `git diff` to explain _why_ it failed before anyone heals a locator:
+
+<img src="./docs/assets/studio-triage.png" alt="healgate Studio Runs & Triage Inspector — APP_ERROR Pre-Heal Gate blocking AI rewrite with cited network evidence and Playwright logs" width="920" />
+
+- **Real app bugs are blocked (`APP_ERROR`):** Catches HTTP `5xx`, unexpected `401/403/404`, silent HTTP **`200 OK` GraphQL `errors[]`**, Next.js Server Action RSC Flight crashes (`.htc`), uncaught `pageerror`, and React Error Boundary DOM collapses (even when a clickable `Retry` button is on screen).
+- **Legitimate UI renames are proven (`UI_DRIFT`):** When app signals are spotless _and_ your `git diff` + ARIA snapshot prove a rename (e.g. `Submit` → `Create Project`), Studio offers a **1-click $0 deterministic fix** verified live with Playwright and rolled back byte-for-byte if verification fails.
+- **Built-in secret redaction:** Scrubs `Authorization`, cookies, JWTs, API keys, DB URLs, and password fields before writing `.gatekeeper/` JSONL or PR comments.
+
+---
+
+## CLI reference
+
+Everything in Studio also works straight from the terminal:
+
+```bash
+npx healgate studio --url https://your-site.com   # Launch Studio for any live website
+npx healgate init                                 # Auto-configure Playwright + @healgate/reporter in a repo
+npx healgate studio                               # Launch Studio for the current repo (127.0.0.1:4100)
+npx healgate create "Verify checkout flow"        # One-time BYOK AI exploration -> tests/*.spec.ts
+npx healgate run                                  # Run all specs at $0 tokens + automatic triage
+npx healgate rewrite checkout "Also check total"  # Explicit BYOK rewrite with diff preview + rollback
+npx healgate demo                                 # 35ms offline triage demo (no API key, no browser)
+npx healgate triage --explain                     # Deterministic CI/local failure triage (zero LLM)
+```
+
+---
+
+## Headless / CI-Only Setup (Without Studio)
+
+Already have a Playwright suite and only want the **zero-LLM Pre-Heal Gate** in CI or in front of Claude Code / Cursor / Codex? `@healgate/reporter` (`fflate`-only, zero native deps) and `healgate triage` never install or load `@healgate/studio`.
+
+### Try the 35ms offline demo first (zero setup)
 
 ```bash
 npx healgate demo
 ```
 
-Replays 4 bundled golden Playwright `v10` traces through the real extractor, secret redactor, and verdict engine (`~35 ms` offline — **no API key, no Chromium download, zero files modified**):
+Replays 4 bundled golden Playwright `v10` traces through the real extractor, secret redactor, and verdict engine — **no API key, no Chromium download, zero files modified**:
 
 ```text
-[DEMO: replaying recorded golden traces — no API key, no browser, no edits to your repo]
-
 Scene 1 — Silent App Error Blocked (GraphQL HTTP 200 errors[])
-  [APP_ERROR] · Pre-Heal Gate: BLOCKED
-  Evidence: network[2]
+  [APP_ERROR] · Pre-Heal Gate: BLOCKED · Evidence: network[2]
   • HTTP status was 200 OK on POST http://127.0.0.1:4311/graphql (fools status-code checks).
-  • Redacted headers (6 redactions): Authorization: [REDACTED:authorization], Set-Cookie: [REDACTED:set-cookie]
   • Redacted body: {"data":null,"errors":[{"message":"Inventory lock failed","extensions":{"code":"CONFLICT"}}]}
-  Also caught: [APP_ERROR] Next.js Server Action RSC Flight (text/x-component stored as .htc)
 
 Scene 2 — Error Boundary DOM Collapse Blocked (heuristic)
-  [APP_ERROR] · Pre-Heal Gate: BLOCKED
-  Evidence: console[0], errorBoundary:1.00
-  • HTTP 5xx: 0 · Uncaught pageerror: 0
-  • Frame-snapshot DOM collapse: 16 -> 11 nodes (-31%) with fallback UI ("Something went wrong" + clickable "Retry").
+  [APP_ERROR] · Pre-Heal Gate: BLOCKED · Evidence: console[0], errorBoundary:1.00
+  • HTTP 5xx: 0 · Uncaught pageerror: 0 · DOM collapse: 16 -> 11 nodes (-31%) with fallback "Retry".
 
 Scene 3 — Diff-Proven UI Drift Identified ("Submit" -> "Create Project")
-  [UI_DRIFT] · Pre-Heal Gate: SAFE TO HEAL
-  Evidence: diff:src/components/Button.tsx:14, dom:aria-yaml:button:Create Project
-  • App-origin network, console, pageerror, and Error Boundary checks: clean (0 errors).
-  • PR diff match (EXACT_RENAME): "Submit" -> "Create Project" at src/components/Button.tsx:14.
-  Suggested 1-line locator update (read-only, tests/checkout.spec.ts:23):
-    - await page.getByRole('button', { name: 'Submit' }).click({ timeout: 1500 });
-    + await page.getByRole('button', { name: 'Create Project' }).click({ timeout: 1500 });
+  [UI_DRIFT] · Pre-Heal Gate: SAFE TO HEAL · Evidence: diff:src/components/Button.tsx:14
+  - await page.getByRole('button', { name: 'Submit' }).click({ timeout: 1500 });
+  + await page.getByRole('button', { name: 'Create Project' }).click({ timeout: 1500 });
 ```
-
----
-
-## 30-second drop-in setup
-
-Requirements: **Node.js `>= 20`**, **Playwright `>= 1.57.0`** (trace format `v8–v10`), and `trace: 'retain-on-failure'`.
 
 ### 1. Install the tiny Playwright reporter (`fflate`-only)
 
@@ -120,7 +150,7 @@ export default defineConfig({
 });
 ```
 
-### 2. Run deterministic triage locally (or pipe `--json` to a coding agent)
+### 2. Run deterministic triage locally or pipe `--json` to a coding agent
 
 ```bash
 npx healgate triage            # clustered verdicts + cited evidence; never edits files
@@ -156,15 +186,26 @@ Running Playwright across shards? See [packages/action/README.md](./packages/act
 
 ---
 
-## How the Pre-Heal Gate Decides
+## How the Pre-Heal Gate decides
 
 | Verdict          | Deterministic Evidence Condition                                                                                                                                                        | Pre-Heal Gate                                                    |
 | :--------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------- |
 | `FLAKE`          | Failed then passed on Playwright retry or isolated re-run                                                                                                                               | **BLOCKED** — report as timing/env flake                         |
 | `APP_ERROR`      | App-origin `5xx`, unexpected `401/403/404`, non-empty HTTP `200` GraphQL `errors[]`, RSC Flight error frame, `pageerror`, Error Boundary heuristic, `DELETED_ONLY` diff, or infra crash | **BLOCKED** — surface redacted error payload                     |
 | `VALUE_MISMATCH` | Value assertion failed (`toHaveText`, `toHaveValue`, `toHaveURL`, `toHaveAttribute`) with clean signals                                                                                 | **BLOCKED** — show expected vs actual; never weaken assertions   |
-| `UI_DRIFT`       | Locator failure + clean signals + diff-proven rename (`EXACT_RENAME` / `I18N_RENAME`) + DOM/ARIA snapshot confirms new target once with matching role                                   | **SAFE TO HEAL** — cite diff ref & read-only 1-line locator diff |
-| `UNKNOWN`        | Missing/shallow diff, conditional gating, strict-mode violation, destructive→cancel swap, unrelated diff, or uncorroborated target                                                      | **BLOCKED** — fail closed with hypotheses; human review required |
+| `UI_DRIFT`       | Locator failure + clean signals + diff-proven rename (`EXACT_RENAME` / `I18N_RENAME`) + DOM/ARIA snapshot confirms new target once with matching role                                   | **SAFE TO HEAL** — cite diff ref & 1-line `$0` locator fix       |
+| `UNKNOWN`        | Missing/shallow diff, URL-only workspace without repo diff, conditional gating, strict-mode violation, destructive→cancel swap, or uncorroborated target                                | **BLOCKED** — fail closed with hypotheses; human review required |
+
+---
+
+## How this compares
+
+| Approach                                     | Visual Studio + plain `.spec.ts`?  | Cost on test runs | Catches silent `200` GraphQL / RSC & Error Boundaries? | Local-only privacy?         |
+| :------------------------------------------- | :--------------------------------- | :---------------- | :----------------------------------------------------- | :-------------------------- |
+| **`healgate` + Studio**                      | **Yes** (Visual Flow + TS Code)    | **$0 forever**    | **Yes** — deterministic `trace.zip` + `git diff` gate  | **Yes** (`127.0.0.1`, BYOK) |
+| Cloud AI QA platforms (token-per-run agents) | Proprietary runner / cloud lock-in | Paid per run      | Relies on LLM judgment over screenshots/DOM            | Cloud-hosted                |
+| DIY coding agent (feeding error text to LLM) | No visual studio                   | Tokens per retry  | Misses `trace.zip` HTTP `200` bodies & DOM collapse    | Varies                      |
+| Runtime self-healing selector libraries      | No                                 | Runtime overhead  | **No** — falls back silently to wrong controls         | Local                       |
 
 ---
 
@@ -184,9 +225,10 @@ Evaluated on `evals/triage-corpus/` (`n = 42` Playwright failure runs recorded l
 
 **Observed failure class:** Optional background app-origin XHR/fetch `404`s inside the failing window (e.g. TodoMVC's `GET /learn.json` sidebar probe when `learn.json` is absent) conservatively trigger `APP_ERROR` (`1/15` held-out, `3/27` tuning) rather than risking hidden API `404`s. Add known benign `404` paths to `ignoredEndpoints` in `gatekeeper.config.{json,ts}`.
 
-### Why v1 doesn't auto-edit your tests _(OSS drift study)_
+<details>
+<summary><strong>OSS drift study: why CI auto-healing stays strictly evidence-gated (47 real commits)</strong></summary>
 
-Before writing a single line of auto-healing code, we mined `74` candidate commits across `13` permissive-licensed OSS Playwright repos (`47` valid drift cases; single-annotator; top 5 repos = `30/47` clustered — see [docs/corpus-findings.md](./docs/corpus-findings.md) and [evals/corpus/NOTICE.md](./evals/corpus/NOTICE.md)):
+Before writing any healing logic, we mined `74` candidate commits across `13` permissive-licensed OSS Playwright repos (`47` valid drift cases; single-annotator; top 5 repos = `30/47` clustered — see [docs/corpus-findings.md](./docs/corpus-findings.md) and [evals/corpus/NOTICE.md](./evals/corpus/NOTICE.md)):
 
 | Real-World Drift Pattern                                                                                                | `k / n`   |   Share |
 | :---------------------------------------------------------------------------------------------------------------------- | :-------- | ------: |
@@ -197,29 +239,17 @@ Before writing a single line of auto-healing code, we mined `74` candidate commi
 | `MULTI_FILE_OR_POM` _(incl. `2` multi-spec ARIA role swaps)_                                                            | `17 / 47` | `36.2%` |
 | `VALUE_ASSERTION_ONLY` (`toHaveText`, `toHaveValue`, `toHaveAttribute`)                                                 | `7 / 47`  | `14.9%` |
 
-Narrow literal auto-patching only covers `4.3%–8.5%` of real drift commits (below our `10%` gate). So v1 ships **trustworthy deterministic triage** first — zero code-write permissions, zero fake "self-healing" magic.
+Narrow literal auto-patching only covers `4.3%–8.5%` of real drift commits. That's why CI (`ProMehedi/healgate@v0`) stays strictly comment-only, and Studio only enables 1-click `$0` healing when `git diff` + DOM snapshot prove an exact rename.
 
----
-
-## How this compares
-
-| Approach                                        | Catches silent `200` GraphQL / RSC & Error Boundaries? | Needs LLM / API key? | Modifies test code in CI?  | Cost on green runs |
-| :---------------------------------------------- | :----------------------------------------------------- | :------------------- | :------------------------- | :----------------- |
-| **`healgate` (v1)**                             | **Yes** — deterministic `trace.zip` + `git diff` gate  | **No**               | **No** (comment-only gate) | **Zero**           |
-| Playwright Healer / AI coding agents            | Relies on LLM judgment over raw logs/DOM               | Yes                  | Yes                        | Zero / on failure  |
-| DIY LLM CI action (feeding error text to model) | Misses `trace.zip` HTTP `200` bodies & DOM collapse    | Yes                  | Optional                   | Zero / on failure  |
-| Runtime self-healing selector libraries         | **No** — falls back silently to wrong controls         | Varies               | Swaps selectors at runtime | Runtime overhead   |
-
-`healgate` works great _in front of_ Claude Code, Cursor, Codex, or Playwright Healer: run `healgate triage --json` first, and only allow an agent (or human) to update a locator when the gate returns `UI_DRIFT`.
+</details>
 
 ---
 
 ## When NOT to use healgate
 
-- **Expecting automatic PRs that rewrite broken tests in v1:** v1 is a **triage & pre-heal gate** (`comment`-only Action, never edits files).
-- **Separate-repo E2E suites** running against staging with no app `git diff` — `healgate` still catches `APP_ERROR` / `FLAKE` / `VALUE_MISMATCH` from `trace.zip`, but clean locator timeouts without a diff conservatively return `UNKNOWN`.
-- **Dynamic / runtime-interpolated UI labels** or **Page Object Model indirection** where the failing literal is absent from the PR diff — these fail closed to `UNKNOWN`.
-- **Playwright `< 1.57.0`** or suites with `trace: 'off'` (v1 requires trace format `v8–v10`).
+- **Expecting silent autonomous PR commits in CI:** The GitHub Action (`ProMehedi/healgate@v0`) is strictly comment-only and never pushes commits behind your back.
+- **URL-only websites expecting git-diff `UI_DRIFT` healing:** Remote URL workspaces still get full `APP_ERROR` protection (HTTP 5xx, GraphQL 200 errors, RSC Flight, Error Boundaries), while diff-proven `UI_DRIFT` requires linking a local repository.
+- **Playwright `< 1.57.0`** or suites with `trace: 'off'` (triage requires Playwright trace format `v8–v10`).
 
 ---
 
@@ -229,13 +259,6 @@ Found a real Playwright failure that tricked `healgate` (especially a false `UI_
 
 - Open a **[Submit a failure that tricked healgate](https://github.com/ProMehedi/healgate/issues/new?template=tricky-failure.yml)** issue with redacted `npx healgate triage --explain` output.
 - Frozen `held-out` splits are never edited retroactively; community cases feed future benchmark splits. See [CONTRIBUTING.md](./CONTRIBUTING.md) and [CHANGELOG.md](./CHANGELOG.md).
-
----
-
-## Roadmap (v1.1+)
-
-- **`healgate guard` (`packages/ast-guard`):** deterministic TypeScript AST anti-cheat gate for AI-edited Playwright diffs (blocks `waitForTimeout`, `force: true`, deleted/softened assertions, `.first()`, and destructive swaps).
-- **Evidence-gated `healgate fix`:** allowlist-validated literal & single-hop POM/ARIA locator updates with live verification and atomic rollback, gated on an expanded multi-repo benchmark.
 
 ---
 
