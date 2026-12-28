@@ -14,6 +14,7 @@ import { ModalDialog } from './ModalDialog';
 
 interface FlowsViewProps {
   flows: FlowItem[];
+  initialSelectedSlug?: string | null;
   settings: PublicSettings | null;
   isRunning: boolean;
   onRunFlow: (slug: string) => void;
@@ -26,6 +27,7 @@ interface FlowsViewProps {
 
 export function FlowsView({
   flows,
+  initialSelectedSlug,
   settings,
   isRunning,
   onRunFlow,
@@ -35,7 +37,15 @@ export function FlowsView({
   newFlowModalOpen,
   onSetNewFlowModalOpen,
 }: FlowsViewProps) {
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(flows[0]?.slug ?? null);
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(
+    initialSelectedSlug ?? flows[0]?.slug ?? null,
+  );
+
+  useEffect(() => {
+    if (initialSelectedSlug) {
+      setSelectedSlug(initialSelectedSlug);
+    }
+  }, [initialSelectedSlug]);
   const [specCode, setSpecCode] = useState<string | null>(null);
   const [loadingCode, setLoadingCode] = useState(false);
   const [newPrompt, setNewPrompt] = useState('');

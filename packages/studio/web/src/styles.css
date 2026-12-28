@@ -2,13 +2,213 @@
 
 :root {
   color-scheme: dark;
-  accent-color: #10b981;
+  --bg-canvas: #09090b;
+  --bg-rail: #0d0d10;
+  --bg-surface: #111115;
+  --bg-elevated: #17171c;
+  --border-hairline: rgb(255 255 255 / 0.08);
+  --border-strong: rgb(255 255 255 / 0.14);
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --focus-ring: #e4e4e7;
+  accent-color: #34d399;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
 }
 
+html {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family:
+    ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  min-block-size: 100dvb;
+}
+
+::selection {
+  background: rgb(52 211 153 / 0.25);
+  color: #ecfdf5;
+}
+
+:where(a:any-link, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Visually hidden utility (reveals on keyboard focus for skip links) */
+@layer utilities {
+  .visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute;
+    clip-path: inset(50%);
+    overflow: hidden;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    white-space: nowrap;
+  }
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 60;
+  border-radius: 0.5rem;
+  background: #f4f4f5;
+  color: #09090b;
+  padding-inline: 0.875rem;
+  padding-block: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* Workbench CSS Grid shell */
+.studio-shell {
+  display: grid;
+  min-block-size: 100dvb;
+  grid-template-columns: 14.5rem minmax(0, 1fr);
+  grid-template-areas: "rail main";
+}
+
+.studio-rail {
+  grid-area: rail;
+  position: sticky;
+  inset-block-start: 0;
+  block-size: 100dvb;
+  display: flex;
+  flex-direction: column;
+  border-inline-end: 1px solid var(--border-hairline);
+  background: var(--bg-rail);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.studio-main {
+  grid-area: main;
+  min-inline-size: 0;
+  container: studio-main / inline-size;
+}
+
+@media (width < 56rem) {
+  .studio-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "rail"
+      "main";
+  }
+
+  .studio-rail {
+    position: sticky;
+    block-size: auto;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--border-hairline);
+  }
+}
+
+/* Container-aware overview telemetry & operational grid */
+.telemetry-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border-hairline);
+  border-radius: 0.625rem;
+  background: var(--bg-surface);
+  overflow: clip;
+}
+
+.telemetry-cell {
+  min-inline-size: 0;
+  padding-inline: 1.125rem;
+  padding-block: 0.9375rem;
+}
+
+.telemetry-cell + .telemetry-cell {
+  border-inline-start: 1px solid var(--border-hairline);
+}
+
+@container studio-main (inline-size < 46rem) {
+  .telemetry-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .telemetry-cell:nth-child(3) {
+    border-inline-start: 0;
+  }
+
+  .telemetry-cell:nth-child(n + 3) {
+    border-block-start: 1px solid var(--border-hairline);
+  }
+}
+
+@container studio-main (inline-size < 26rem) {
+  .telemetry-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .telemetry-cell + .telemetry-cell {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--border-hairline);
+  }
+}
+
+.workbench-split {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@container studio-main (inline-size < 54rem) {
+  .workbench-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Semantic table region with sticky header */
+.data-table-region {
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  max-block-size: 26rem;
+}
+
+.data-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: start;
+}
+
+.data-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--bg-surface);
+  border-block-end: 1px solid var(--border-hairline);
+  text-wrap: balance;
+}
+
+.data-table tbody tr + tr td,
+.data-table tbody tr + tr th {
+  border-block-start: 1px solid rgb(255 255 255 / 0.05);
+}
+
+/* Native <dialog> modal scroll containment (Modern Web Guidance) */
 dialog:modal {
   overscroll-behavior: contain;
   margin: auto;
-  max-height: calc(100dvh - 2rem);
+  max-block-size: calc(100dvb - 2rem);
 }
 
 dialog::backdrop {

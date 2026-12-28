@@ -1,12 +1,4 @@
-import {
-  Activity,
-  FileCode2,
-  LayoutDashboard,
-  Play,
-  RefreshCw,
-  Settings,
-  ShieldCheck,
-} from 'lucide-react';
+import { Activity, FileCode2, LayoutGrid, Settings } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
   fetchFlows,
@@ -24,6 +16,13 @@ import type { FlowItem, ProjectOverview, PublicSettings, RunRecord } from './typ
 
 type TabId = 'overview' | 'flows' | 'runs' | 'settings';
 
+const TAB_TITLES: Record<TabId, string> = {
+  overview: 'Overview',
+  flows: 'Flows',
+  runs: 'Runs & Triage',
+  settings: 'Settings',
+};
+
 export function App() {
   const [tab, setTab] = useState<TabId>('overview');
   const [project, setProject] = useState<ProjectOverview | null>(null);
@@ -31,6 +30,7 @@ export function App() {
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [settings, setSettings] = useState<PublicSettings | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [selectedFlowSlug, setSelectedFlowSlug] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -40,6 +40,13 @@ export function App() {
   const [liveStatus, setLiveStatus] = useState('');
   const [liveLogs, setLiveLogs] = useState('');
   const [newFlowModalOpen, setNewFlowModalOpen] = useState(false);
+
+  useEffect(() => {
+    const projectName = project?.detected.name;
+    document.title = projectName
+      ? `${TAB_TITLES[tab]} · ${projectName} · healgate Studio`
+      : `${TAB_TITLES[tab]} · healgate Studio`;
+  }, [tab, project?.detected.name]);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -82,8 +89,8 @@ export function App() {
       setLiveLogs('');
       setLiveStatus(
         flowSlug
-          ? `Running flow "${flowSlug}" at $0 tokens...`
-          : 'Running all specs at $0 tokens...',
+          ? `Running "${flowSlug}" via plain Playwright ($0 tokens)...`
+          : 'Running suite via plain Playwright ($0 tokens)...',
       );
 
       await streamTestRun(
@@ -95,13 +102,10 @@ export function App() {
             setIsRunning(false);
             setLiveStatus(
               run.status === 'passed'
-                ? `Passed in ${(run.durationMs / 1000).toFixed(1)}s (0 tokens)`
-                : `Failed in ${(run.durationMs / 1000).toFixed(1)}s — inspect healgate triage`,
+                ? `Passed in ${(run.durationMs / 1000).toFixed(1)}s · 0 tokens`
+                : `Failed in ${(run.durationMs / 1000).toFixed(1)}s · triaged by healgate`,
             );
             setSelectedRunId(run.runId);
-            if (run.status !== 'passed') {
-              setTab('runs');
-            }
             refreshAll();
           },
           onError: (message) => {
@@ -120,7 +124,7 @@ export function App() {
     setIsInitializing(true);
     try {
       await initProjectApi();
-      notify('Project initialized with Playwright + @healgate/reporter.');
+      notify('Project configured with Playwright and @healgate/reporter.');
       await refreshAll();
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Auto-setup failed.');
@@ -129,152 +133,236 @@ export function App() {
     }
   }, [notify, refreshAll]);
 
-  const navItems: Array<{ id: TabId; label: string; icon: typeof LayoutDashboard }> = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'flows', label: 'Flows', icon: FileCode2 },
-    { id: 'runs', label: 'Runs & Triage', icon: Activity },
+  const latestRun = runs[0] ?? null;
+  const hasLatestFailure = latestRun !== null && latestRun.status !== 'passed';
+  const hasConfiguredByok = Boolean(settings?.providers.some((p) => p.configured));
+
+  const navItems: Array<{
+    id: TabId;
+    label: string;
+    icon: typeof LayoutGrid;
+    badge?: string;
+    alertDot?: boolean;
+  }> = [
+    { id: 'overview', label: 'Overview', icon: LayoutGrid },
+    {
+      id: 'flows',
+      label: 'Flows',
+      icon: FileCode2,
+      badge: flows.length > 0 ? String(flows.length) : undefined,
+    },
+    {
+      id: 'runs',
+      label: 'Runs & Triage',
+      icon: Activity,
+      badge: runs.length > 0 ? String(runs.length) : undefined,
+      alertDot: hasLatestFailure,
+    },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      {/* Top Header */}
-      <header className="sticky top-0 z-20 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
-              <ShieldCheck className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold tracking-tight text-zinc-100">healgate</span>
-                <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
-                  $0 RUNS
-                </span>
+    <div className="studio-shell">
+      <a href="#main-heading" className="skip-link visually-hidden">
+        Skip to content
+      </a>
+
+      {/* Left Workbench Rail */}
+      <aside className="studio-rail">
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-white/15 bg-white/[0.06] font-mono text-[0.6875rem] font-bold tracking-tighter text-zinc-100"
+            >
+              hg
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-[0.8125rem] font-semibold tracking-tight text-zinc-100">
+                healgate
               </div>
-              <p className="text-[11px] text-zinc-400">
-                {project?.detected.name ?? 'Local QA Studio'}
-              </p>
+              <div className="truncate font-mono text-[0.6875rem] text-zinc-500">
+                {project?.detected.name ?? 'studio'}
+              </div>
             </div>
           </div>
-
-          <nav className="flex items-center gap-1" aria-label="Primary navigation">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
-                    active
-                      ? 'bg-zinc-800 text-zinc-100'
-                      : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={refreshAll}
-              aria-label="Refresh project state"
-              className="rounded-xl border border-zinc-800 p-2 text-zinc-400 transition hover:bg-zinc-900 hover:text-zinc-200"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={isRunning}
-              onClick={() => handleRun()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-              {isRunning ? 'Running...' : 'Run All'}
-            </button>
-          </div>
+          {isRunning ? (
+            <span
+              title="Test run active"
+              className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-400"
+            />
+          ) : null}
         </div>
-      </header>
 
-      {/* Main Content */}
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-        {loading ? (
-          <div className="py-20 text-center text-sm text-zinc-400">Loading healgate Studio...</div>
-        ) : error || !project ? (
-          <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-200">
-            {error ?? 'Could not load project.'}
+        <nav aria-label="Primary" className="flex flex-1 flex-row gap-1 p-2.5 md:flex-col">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => setTab(item.id)}
+                className={`flex min-h-[2.125rem] flex-1 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[0.8125rem] font-medium transition md:flex-none ${
+                  active
+                    ? 'bg-white/[0.09] text-zinc-100'
+                    : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <Icon
+                    aria-hidden="true"
+                    className={`h-4 w-4 shrink-0 ${active ? 'text-zinc-100' : 'text-zinc-500'}`}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                <span className="hidden items-center gap-1.5 md:flex">
+                  {item.alertDot ? (
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+                  ) : null}
+                  {item.badge ? (
+                    <span className="font-mono text-[0.6875rem] tabular-nums text-zinc-500">
+                      {item.badge}
+                    </span>
+                  ) : null}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Quiet Environment Footer */}
+        {project ? (
+          <div className="hidden border-t border-white/[0.08] px-4 py-3.5 md:block">
+            <dl className="space-y-2 text-[0.75rem]">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-zinc-500">Target</dt>
+                <dd className="truncate font-mono text-zinc-300">
+                  {(project.config?.baseURL ?? project.detected.baseURL).replace(
+                    /^https?:\/\//,
+                    '',
+                  )}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-zinc-500">Stack</dt>
+                <dd className="truncate text-zinc-300">
+                  {project.detected.frameworkLabel} · {project.detected.packageManager}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-zinc-500">BYOK AI</dt>
+                <dd className="flex items-center gap-1.5 text-zinc-300">
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      hasConfiguredByok ? 'bg-emerald-400' : 'bg-zinc-600'
+                    }`}
+                  />
+                  <span>{hasConfiguredByok ? settings?.defaultProvider : 'Not set'}</span>
+                </dd>
+              </div>
+            </dl>
+            <div className="mt-3 border-t border-white/[0.06] pt-2.5 font-mono text-[0.6875rem] text-zinc-500">
+              127.0.0.1 · $0 tokens / run
+            </div>
           </div>
-        ) : (
-          <>
-            {tab === 'overview' ? (
-              <OverviewView
-                project={project}
-                runs={runs}
-                isRunning={isRunning}
-                isInitializing={isInitializing}
-                liveStatus={liveStatus}
-                liveLogs={liveLogs}
-                onRunAll={() => handleRun()}
-                onAutoSetup={handleAutoSetup}
-                onSelectRun={(runId) => {
-                  setSelectedRunId(runId);
-                  setTab('runs');
-                }}
-                onOpenNewFlow={() => {
-                  setTab('flows');
-                  setNewFlowModalOpen(true);
-                }}
-              />
-            ) : null}
+        ) : null}
+      </aside>
 
-            {tab === 'flows' ? (
-              <FlowsView
-                flows={flows}
-                settings={settings}
-                isRunning={isRunning}
-                onRunFlow={(slug) => handleRun(slug)}
-                onRefresh={refreshAll}
-                onNotify={notify}
-                onOpenSettings={() => setTab('settings')}
-                newFlowModalOpen={newFlowModalOpen}
-                onSetNewFlowModalOpen={setNewFlowModalOpen}
-              />
-            ) : null}
+      {/* Main Content Area */}
+      <main className="studio-main px-5 py-6 sm:px-8 sm:py-7">
+        <div className="mx-auto max-w-[72rem]">
+          {loading ? (
+            <div className="py-24 text-center text-sm text-zinc-500">
+              Connecting to local healgate Studio...
+            </div>
+          ) : error || !project ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-5 text-sm text-rose-200"
+            >
+              {error ?? 'Could not load project.'}
+            </div>
+          ) : (
+            <>
+              {tab === 'overview' ? (
+                <OverviewView
+                  project={project}
+                  flows={flows}
+                  runs={runs}
+                  isRunning={isRunning}
+                  isInitializing={isInitializing}
+                  liveStatus={liveStatus}
+                  liveLogs={liveLogs}
+                  onClearLogs={() => {
+                    setLiveLogs('');
+                    setLiveStatus('');
+                  }}
+                  onRefresh={refreshAll}
+                  onRunAll={() => handleRun()}
+                  onRunFlow={(slug) => handleRun(slug)}
+                  onAutoSetup={handleAutoSetup}
+                  onSelectRun={(runId) => {
+                    setSelectedRunId(runId);
+                    setTab('runs');
+                  }}
+                  onSelectFlow={(slug) => {
+                    setSelectedFlowSlug(slug);
+                    setTab('flows');
+                  }}
+                  onOpenNewFlow={() => {
+                    setTab('flows');
+                    setNewFlowModalOpen(true);
+                  }}
+                />
+              ) : null}
 
-            {tab === 'runs' ? (
-              <RunInspectorView
-                runs={runs}
-                selectedRunId={selectedRunId}
-                onSelectRun={setSelectedRunId}
-                isRunning={isRunning}
-                onRerun={(slug) => handleRun(slug)}
-                onRefresh={refreshAll}
-                onNotify={notify}
-              />
-            ) : null}
+              {tab === 'flows' ? (
+                <FlowsView
+                  flows={flows}
+                  initialSelectedSlug={selectedFlowSlug}
+                  settings={settings}
+                  isRunning={isRunning}
+                  onRunFlow={(slug) => handleRun(slug)}
+                  onRefresh={refreshAll}
+                  onNotify={notify}
+                  onOpenSettings={() => setTab('settings')}
+                  newFlowModalOpen={newFlowModalOpen}
+                  onSetNewFlowModalOpen={setNewFlowModalOpen}
+                />
+              ) : null}
 
-            {tab === 'settings' && settings ? (
-              <SettingsView
-                settings={settings}
-                onUpdated={(next) => setSettings(next)}
-                onNotify={notify}
-              />
-            ) : null}
-          </>
-        )}
+              {tab === 'runs' ? (
+                <RunInspectorView
+                  runs={runs}
+                  selectedRunId={selectedRunId}
+                  onSelectRun={setSelectedRunId}
+                  isRunning={isRunning}
+                  onRerun={(slug) => handleRun(slug)}
+                  onRefresh={refreshAll}
+                  onNotify={notify}
+                />
+              ) : null}
+
+              {tab === 'settings' && settings ? (
+                <SettingsView
+                  settings={settings}
+                  onUpdated={(next) => setSettings(next)}
+                  onNotify={notify}
+                />
+              ) : null}
+            </>
+          )}
+        </div>
       </main>
 
       {toast ? (
         <div
           role="status"
           aria-live="polite"
-          className="fixed right-5 bottom-5 z-50 max-w-md rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-xs text-zinc-100 shadow-2xl"
+          className="fixed right-5 bottom-5 z-50 max-w-md rounded-lg border border-white/15 bg-[#17171c] px-4 py-2.5 text-[0.8125rem] text-zinc-100 shadow-2xl"
         >
           {toast}
         </div>
