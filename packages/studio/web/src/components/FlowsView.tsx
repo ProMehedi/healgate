@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   ArrowUpRight,
   CheckCircle2,
   Code2,
@@ -16,12 +17,15 @@ import {
   fetchFlowDetail,
   previewRewriteApi,
   type RewritePreviewResponse,
+  updateFlowCodeApi,
+  updateFlowStepsApi,
 } from '../api';
 import type { ResolvedTheme } from '../theme';
-import type { FlowItem, PublicSettings } from '../types';
+import type { FlowItem, PublicSettings, RecordedStep } from '../types';
 import { CodeBlock } from './CodeBlock';
 import { DiffBlock } from './DiffBlock';
 import { ModalDialog } from './ModalDialog';
+import { VisualFlowEditor } from './VisualFlowEditor';
 
 interface FlowsViewProps {
   flows: FlowItem[];
@@ -62,6 +66,16 @@ export function FlowsView({
   const [specCode, setSpecCode] = useState<string | null>(null);
   const [loadingCode, setLoadingCode] = useState(false);
 
+  const [specTab, setSpecTab] = useState<'visual' | 'code'>('code');
+  const [baselineSteps, setBaselineSteps] = useState<RecordedStep[]>([]);
+  const [draftSteps, setDraftSteps] = useState<RecordedStep[]>([]);
+  const [stepsDirty, setStepsDirty] = useState(false);
+  const [savingSteps, setSavingSteps] = useState(false);
+  const [codeEditing, setCodeEditing] = useState(false);
+  const [codeDraft, setCodeDraft] = useState('');
+  const [savingCode, setSavingCode] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editPrompt, setEditPrompt] = useState('');
   const [rewritePreview, setRewritePreview] = useState<RewritePreviewResponse['preview'] | null>(
@@ -96,16 +110,35 @@ export function FlowsView({
   useEffect(() => {
     if (!activeSlug) {
       setSpecCode(null);
+      setBaselineSteps([]);
+      setDraftSteps([]);
+      setStepsDirty(false);
+      setCodeEditing(false);
+      setSaveError(null);
+      setSpecTab('code');
       return;
     }
     let cancelled = false;
     setLoadingCode(true);
+    setSaveError(null);
     fetchFlowDetail(activeSlug)
       .then((res) => {
-        if (!cancelled) setSpecCode(res.specCode);
+        if (cancelled) return;
+        setSpecCode(res.specCode);
+        const steps = res.flow.steps ?? [];
+        setBaselineSteps(steps);
+        setDraftSteps(steps);
+        setStepsDirty(false);
+        setCodeEditing(false);
+        setSpecTab(steps.length > 0 ? 'visual' : 'code');
       })
       .catch(() => {
-        if (!cancelled) setSpecCode(null);
+        if (cancelled) return;
+        setSpecCode(null);
+        setBaselineSteps([]);
+        setDraftSteps([]);
+        setStepsDirty(false);
+        setSpecTab('code');
       })
       .finally(() => {
         if (!cancelled) setLoadingCode(false);
@@ -114,6 +147,57 @@ export function FlowsView({
       cancelled = true;
     };
   }, [activeSlug]);
+
+  const handleSaveSteps = async () => {
+    if (!selectedFlow || savingSteps) return;
+    setSavingSteps(true);
+    setSaveError(null);
+    try {
+      const res = await updateFlowStepsApi(selectedFlow.slug, { steps: draftSteps });
+      const persisted = res.flow.steps ?? draftSteps;
+      setSpecCode(res.specCode);
+      setBaselineSteps(persisted);
+      setDraftSteps(persisted);
+      setStepsDirty(false);
+      onNotify('Saved & recompiled at $0 tokens.');
+      onRefresh();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to save steps.';
+      setSaveError(msg);
+      onNotify(msg);
+    } finally {
+      setSavingSteps(false);
+    }
+  };
+
+  const handleResetSteps = () => {
+    setDraftSteps(baselineSteps);
+    setStepsDirty(false);
+    setSaveError(null);
+  };
+
+  const handleSaveCode = async () => {
+    if (!selectedFlow || savingCode) return;
+    setSavingCode(true);
+    setSaveError(null);
+    try {
+      const res = await updateFlowCodeApi(selectedFlow.slug, codeDraft);
+      setSpecCode(res.specCode);
+      setCodeEditing(false);
+      setBaselineSteps([]);
+      setDraftSteps([]);
+      setStepsDirty(false);
+      setSpecTab('code');
+      onNotify('Saved code at $0 tokens.');
+      onRefresh();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to save code.';
+      setSaveError(msg);
+      onNotify(msg);
+    } finally {
+      setSavingCode(false);
+    }
+  };
 
   const handlePreviewRewrite = async () => {
     if (!selectedFlow || !editPrompt.trim() || rewriteLoading) return;
@@ -146,6 +230,12 @@ export function FlowsView({
       onNotify(res.result.message);
       if (res.result.applied) {
         setSpecCode(rewritePreview.afterContent);
+        // Raw code changed outside the step compiler — visual steps are stale.
+        setBaselineSteps([]);
+        setDraftSteps([]);
+        setStepsDirty(false);
+        setCodeEditing(false);
+        setSpecTab('code');
         setEditModalOpen(false);
         setRewritePreview(null);
         setEditPrompt('');
@@ -398,25 +488,212 @@ export function FlowsView({
                 </div>
               </div>
 
-              <div style={{ background: 'var(--hg-code-surface)' }}>
+              <div>
                 <div
-                  className="flex items-center justify-between border-b px-5 py-2.5 text-xs"
-                  style={{ borderColor: 'var(--hg-border)', color: 'var(--hg-text-2)' }}
+                  className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2.5 text-xs"
+                  style={{
+                    background: 'var(--hg-surface)',
+                    borderColor: 'var(--hg-border)',
+                    color: 'var(--hg-text-2)',
+                  }}
                 >
-                  <span className="inline-flex items-center gap-1.5 font-mono">
-                    <Code2 aria-hidden="true" className="h-3.5 w-3.5" />
-                    Standard Playwright Spec
-                  </span>
-                  <span>{selectedFlow.existsOnDisk ? 'On disk' : 'Missing on disk'}</span>
+                  <div
+                    className="inline-flex items-center gap-0.5 rounded-lg border p-0.5"
+                    style={{ borderColor: 'var(--hg-border)', background: 'var(--hg-surface-2)' }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCodeEditing(false);
+                        setSaveError(null);
+                        setSpecTab('visual');
+                      }}
+                      aria-pressed={specTab === 'visual'}
+                      className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition"
+                      style={{
+                        background: specTab === 'visual' ? 'var(--hg-surface)' : 'transparent',
+                        color: specTab === 'visual' ? 'var(--hg-text)' : 'var(--hg-text-2)',
+                      }}
+                    >
+                      <span>Visual Flow</span>
+                      {draftSteps.length > 0 ? (
+                        <span
+                          className="rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] leading-none tabular-nums"
+                          style={{
+                            background: 'var(--hg-surface-2)',
+                            color: 'var(--hg-text-2)',
+                          }}
+                        >
+                          {draftSteps.length}
+                        </span>
+                      ) : null}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSaveError(null);
+                        setSpecTab('code');
+                      }}
+                      aria-pressed={specTab === 'code'}
+                      className="rounded-md px-2.5 py-1 font-semibold transition"
+                      style={{
+                        background: specTab === 'code' ? 'var(--hg-surface)' : 'transparent',
+                        color: specTab === 'code' ? 'var(--hg-text)' : 'var(--hg-text-2)',
+                      }}
+                    >
+                      Code
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    {specTab === 'code' && !codeEditing && specCode ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCodeDraft(specCode);
+                          setSaveError(null);
+                          setCodeEditing(true);
+                        }}
+                        className="hg-btn-secondary !min-h-0 !px-2.5 !py-1 !text-[0.6875rem]"
+                      >
+                        <Code2 aria-hidden="true" className="h-3 w-3" />
+                        Edit code
+                      </button>
+                    ) : null}
+                    <span className="font-mono">
+                      {selectedFlow.existsOnDisk ? 'On disk' : 'Missing on disk'}
+                    </span>
+                  </div>
                 </div>
-                {loadingCode ? (
-                  <div className="p-5 font-mono text-xs" style={{ color: 'var(--hg-text-2)' }}>
+
+                {specTab === 'visual' ? (
+                  baselineSteps.length === 0 ? (
+                    <div
+                      className="flex flex-col items-center justify-center gap-3 p-8 text-center"
+                      style={{ background: 'var(--hg-surface-2)' }}
+                    >
+                      <p
+                        className="max-w-md text-[0.8125rem]"
+                        style={{ color: 'var(--hg-text-2)' }}
+                      >
+                        This spec was authored or edited directly in TypeScript. Edit it directly in
+                        the Code tab at $0 tokens, or generate a visual flow in Flow Builder.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSpecTab('code');
+                          if (specCode) {
+                            setCodeDraft(specCode);
+                            setCodeEditing(true);
+                          }
+                        }}
+                        className="hg-btn-secondary !text-[0.75rem]"
+                      >
+                        <Code2 aria-hidden="true" className="h-3.5 w-3.5" />
+                        Edit in Code tab
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="p-5" style={{ background: 'var(--hg-surface-2)' }}>
+                      <VisualFlowEditor
+                        key={selectedFlow.slug}
+                        steps={draftSteps}
+                        dirty={stepsDirty}
+                        saving={savingSteps}
+                        error={saveError}
+                        onChange={(next) => {
+                          setDraftSteps(next);
+                          setStepsDirty(true);
+                          setSaveError(null);
+                        }}
+                        onSave={handleSaveSteps}
+                        onReset={handleResetSteps}
+                      />
+                    </div>
+                  )
+                ) : codeEditing ? (
+                  <div className="space-y-3 p-4" style={{ background: 'var(--hg-code-surface)' }}>
+                    <textarea
+                      value={codeDraft}
+                      onChange={(e) => {
+                        setCodeDraft(e.target.value);
+                        setSaveError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                          e.preventDefault();
+                          handleSaveCode();
+                        }
+                      }}
+                      rows={18}
+                      spellCheck={false}
+                      aria-label="Playwright spec code"
+                      className="w-full resize-y rounded-lg border p-3 font-mono text-[0.78rem] leading-[1.65]"
+                      style={{
+                        background: 'var(--hg-surface)',
+                        borderColor: saveError ? 'var(--hg-fail)' : 'var(--hg-border-strong)',
+                        color: 'var(--hg-text)',
+                      }}
+                    />
+                    {saveError ? (
+                      <div
+                        role="alert"
+                        className="flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+                        style={{
+                          background: 'var(--hg-fail-soft)',
+                          borderColor: 'var(--hg-fail-border)',
+                          color: 'var(--hg-fail)',
+                        }}
+                      >
+                        <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span className="break-words">{saveError}</span>
+                      </div>
+                    ) : null}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className="font-mono text-[0.6875rem]"
+                        style={{ color: 'var(--hg-muted)' }}
+                      >
+                        ⌘S to save · plain TypeScript ($0)
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={savingCode}
+                          onClick={() => {
+                            setCodeEditing(false);
+                            setSaveError(null);
+                          }}
+                          className="hg-btn-secondary"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingCode}
+                          onClick={handleSaveCode}
+                          className="hg-btn-primary"
+                        >
+                          {savingCode ? 'Saving...' : 'Save code ($0)'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : loadingCode ? (
+                  <div
+                    className="p-5 font-mono text-xs"
+                    style={{ background: 'var(--hg-code-surface)', color: 'var(--hg-text-2)' }}
+                  >
                     Loading spec code...
                   </div>
                 ) : specCode ? (
                   <CodeBlock code={specCode} language="typescript" theme={theme} />
                 ) : (
-                  <div className="p-5 font-mono text-xs" style={{ color: 'var(--hg-text-2)' }}>
+                  <div
+                    className="p-5 font-mono text-xs"
+                    style={{ background: 'var(--hg-code-surface)', color: 'var(--hg-text-2)' }}
+                  >
                     {'// Spec file could not be read.'}
                   </div>
                 )}

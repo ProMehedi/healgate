@@ -99,18 +99,23 @@ export function stripMarkdownCodeFence(raw: string): string {
   return body.endsWith('\n') ? body : `${body}\n`;
 }
 
-export function validateRewrittenSpec(code: string): void {
+export function validateRewrittenSpec(code: string, source: 'ai' | 'manual' = 'ai'): void {
+  const subject = source === 'ai' ? 'AI rewrite' : 'Playwright spec';
   if (code.trim().length === 0) {
-    throw new Error('AI returned an empty Playwright spec.');
+    throw new Error(
+      source === 'ai'
+        ? 'AI returned an empty Playwright spec.'
+        : 'Playwright spec cannot be empty.',
+    );
   }
   if (!code.includes('@playwright/test') || !/\btest\s*\(/.test(code)) {
     throw new Error(
-      'AI response does not look like a valid Playwright spec (missing @playwright/test or test()).',
+      `${subject} does not look like a valid Playwright spec (missing @playwright/test import or test() block).`,
     );
   }
   for (const rule of FORBIDDEN_PATTERNS) {
     if (rule.re.test(code)) {
-      throw new Error(`Rejected unsafe AI rewrite: ${rule.reason}.`);
+      throw new Error(`Rejected unsafe ${subject}: ${rule.reason}.`);
     }
   }
 }
@@ -265,13 +270,16 @@ export async function applySpecEditWithVerify(
     }
   }
 
-  // Update managed flow metadata timestamp & latest AI usage when present
+  // Update managed flow metadata timestamp & latest AI usage when present.
+  // The raw spec was rewritten as code, so any persisted visual `steps` are now
+  // stale — clear them so Visual mode never silently overwrites hand-edited code.
   const existingMeta = loadFlow(projectDir, flow.slug);
   const now = new Date().toISOString();
   if (existingMeta) {
     saveFlow(projectDir, {
       ...existingMeta,
       updatedAt: now,
+      steps: undefined,
       ...(options.aiUsage ? { aiUsage: options.aiUsage } : {}),
     });
   } else if (options.aiUsage) {

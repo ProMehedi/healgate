@@ -65,32 +65,29 @@ export function CodeBlock({
               margin: 0,
             }}
           >
-            <code>
+            <code className="block min-w-max">
               {(() => {
                 let lineNum = 0;
                 return tokens.map((line) => {
                   lineNum += 1;
                   const currentLine = lineNum;
-                  const lineKey = `l-${currentLine}-${line
-                    .map((t) => t.content)
-                    .join('')
-                    .slice(0, 16)}`;
+                  const lineKey = `l-${currentLine}`;
                   const lineProps = getLineProps({ line });
                   let col = 0;
                   return (
                     <div
                       key={lineKey}
                       {...lineProps}
-                      className={`${lineProps.className ?? ''} table-row`}
+                      className={`${lineProps.className ?? ''} flex`}
                     >
                       <span
                         aria-hidden="true"
-                        className="table-cell select-none pr-4 pl-4 text-right tabular-nums opacity-40"
-                        style={{ color: 'var(--hg-muted)', inlineSize: '3rem' }}
+                        className="w-12 shrink-0 select-none pr-4 pl-4 text-right tabular-nums opacity-40"
+                        style={{ color: 'var(--hg-muted)' }}
                       >
                         {currentLine}
                       </span>
-                      <span className="table-cell whitespace-pre">
+                      <span className="whitespace-pre">
                         {line.map((token) => {
                           col += token.content.length;
                           const tokenKey = `t-${currentLine}-${col}-${token.types[0] ?? 'p'}`;

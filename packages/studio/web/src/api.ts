@@ -1,4 +1,11 @@
-import type { AiProviderId, FlowItem, ProjectOverview, PublicSettings, RunRecord } from './types';
+import type {
+  AiProviderId,
+  FlowItem,
+  ProjectOverview,
+  PublicSettings,
+  RecordedStep,
+  RunRecord,
+} from './types';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -48,6 +55,26 @@ export function deleteFlowApi(slug: string, deleteSpec = false): Promise<{ delet
     `/api/flows/${encodeURIComponent(slug)}?deleteSpec=${deleteSpec ? 'true' : 'false'}`,
     { method: 'DELETE' },
   );
+}
+
+export function updateFlowStepsApi(
+  slug: string,
+  payload: { steps: RecordedStep[]; name?: string; testTitle?: string },
+): Promise<{ flow: FlowItem; specCode: string }> {
+  return requestJson(`/api/flows/${encodeURIComponent(slug)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ mode: 'steps', ...payload }),
+  });
+}
+
+export function updateFlowCodeApi(
+  slug: string,
+  code: string,
+): Promise<{ flow: FlowItem; specCode: string }> {
+  return requestJson(`/api/flows/${encodeURIComponent(slug)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ mode: 'code', code }),
+  });
 }
 
 export async function fetchRuns(limit = 30): Promise<RunRecord[]> {
@@ -170,14 +197,7 @@ export interface CreateFlowStreamEvent {
   type: 'status' | 'step' | 'compiled' | 'verifying' | 'complete' | 'done' | 'error';
   message?: string;
   ok?: boolean;
-  step?: {
-    kind: string;
-    path?: string;
-    role?: string;
-    name?: string;
-    text?: string;
-    label?: string;
-  };
+  step?: RecordedStep;
   partialCode?: string;
   specCode?: string;
   result?: {
@@ -185,6 +205,8 @@ export interface CreateFlowStreamEvent {
       slug: string;
       name: string;
       specFile: string;
+      testTitle?: string;
+      steps?: RecordedStep[];
       aiUsage: { provider: AiProviderId; model: string; totalTokens: number } | null;
     };
     specCode: string;

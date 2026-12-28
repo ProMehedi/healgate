@@ -189,4 +189,282 @@ describe('createFlowFromPrompt (BYOK AI explorer + deterministic Playwright comp
       if (prevKey !== undefined) process.env.OPENAI_API_KEY = prevKey;
     }
   });
+
+  it('rejects and writes no spec when the model reports cannotComplete', async () => {
+    const dir = makeTempProject();
+
+    const mockSession: BrowserSession = {
+      goto: async () => {},
+      getUrl: () => 'http://localhost:3000/',
+      getAriaSnapshot: async () => '- heading "Home" [level=1]',
+      clickRole: async () => {},
+      clickText: async () => {},
+      fillLabel: async () => {},
+      fillPlaceholder: async () => {},
+      selectOption: async () => {},
+      pressKey: async () => {},
+      assertVisibleRole: async () => {},
+      assertVisibleText: async () => {},
+      close: async () => {},
+    };
+
+    const mockModel = new MockLanguageModelV4({
+      provider: 'openai',
+      modelId: 'gpt-4o',
+      doGenerate: [
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-1',
+              toolName: 'cannotComplete',
+              input: JSON.stringify({ reason: 'No /login route exists on the live app' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(120, 20),
+          warnings: [],
+        },
+      ],
+    });
+
+    await expect(
+      createFlowFromPrompt({
+        projectDir: dir,
+        prompt: 'Log in on /login',
+        skipServerBoot: true,
+        verify: false,
+        sessionOverride: mockSession,
+        languageModelOverride: {
+          provider: 'openai',
+          modelId: 'gpt-4o',
+          model: mockModel,
+        },
+      }),
+    ).rejects.toThrow(/Could not complete flow on live app: No \/login route exists/);
+
+    expect(fs.existsSync(path.join(dir, 'tests'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, '.healgate', 'flows'))).toBe(false);
+  });
+
+  it('rejects and writes no spec when maxSteps is reached without finish', async () => {
+    const dir = makeTempProject();
+
+    const mockSession: BrowserSession = {
+      goto: async () => {},
+      getUrl: () => 'http://localhost:3000/',
+      getAriaSnapshot: async () => '- heading "Home" [level=1]\n- button "Create Project"',
+      clickRole: async () => {},
+      clickText: async () => {},
+      fillLabel: async () => {},
+      fillPlaceholder: async () => {},
+      selectOption: async () => {},
+      pressKey: async () => {},
+      assertVisibleRole: async () => {},
+      assertVisibleText: async () => {},
+      close: async () => {},
+    };
+
+    const mockModel = new MockLanguageModelV4({
+      provider: 'openai',
+      modelId: 'gpt-4o',
+      doGenerate: [
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-1',
+              toolName: 'clickRole',
+              input: JSON.stringify({ role: 'button', name: 'Create Project' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(150, 25),
+          warnings: [],
+        },
+      ],
+    });
+
+    await expect(
+      createFlowFromPrompt({
+        projectDir: dir,
+        prompt: 'Click Create Project and verify',
+        skipServerBoot: true,
+        verify: false,
+        maxSteps: 1,
+        sessionOverride: mockSession,
+        languageModelOverride: {
+          provider: 'openai',
+          modelId: 'gpt-4o',
+          model: mockModel,
+        },
+      }),
+    ).rejects.toThrow(/stopped after 1 steps without completing the requested flow/);
+
+    expect(fs.existsSync(path.join(dir, 'tests'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, '.healgate', 'flows'))).toBe(false);
+  });
+
+  it('rejects and writes no spec when finish is called with zero assertion steps', async () => {
+    const dir = makeTempProject();
+
+    const mockSession: BrowserSession = {
+      goto: async () => {},
+      getUrl: () => 'http://localhost:3000/',
+      getAriaSnapshot: async () => '- heading "Home" [level=1]\n- button "Create Project"',
+      clickRole: async () => {},
+      clickText: async () => {},
+      fillLabel: async () => {},
+      fillPlaceholder: async () => {},
+      selectOption: async () => {},
+      pressKey: async () => {},
+      assertVisibleRole: async () => {},
+      assertVisibleText: async () => {},
+      close: async () => {},
+    };
+
+    const mockModel = new MockLanguageModelV4({
+      provider: 'openai',
+      modelId: 'gpt-4o',
+      doGenerate: [
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-1',
+              toolName: 'clickRole',
+              input: JSON.stringify({ role: 'button', name: 'Create Project' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(150, 25),
+          warnings: [],
+        },
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-2',
+              toolName: 'finish',
+              input: JSON.stringify({
+                flowName: 'Create Project',
+                testTitle: 'creates a new project',
+                summary: 'Clicked Create Project.',
+              }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(180, 30),
+          warnings: [],
+        },
+      ],
+    });
+
+    await expect(
+      createFlowFromPrompt({
+        projectDir: dir,
+        prompt: 'Click Create Project',
+        skipServerBoot: true,
+        verify: false,
+        sessionOverride: mockSession,
+        languageModelOverride: {
+          provider: 'openai',
+          modelId: 'gpt-4o',
+          model: mockModel,
+        },
+      }),
+    ).rejects.toThrow(/finished without recording any assertion/);
+
+    expect(fs.existsSync(path.join(dir, 'tests'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, '.healgate', 'flows'))).toBe(false);
+  });
+
+  it('does not record a failed HTTP 404 goto as a step and recovers via cannotComplete', async () => {
+    const dir = makeTempProject();
+
+    const mockSession: BrowserSession = {
+      goto: async (url) => {
+        if (url.includes('/missing')) {
+          throw new Error(`HTTP 404 on ${url}`);
+        }
+      },
+      getUrl: () => 'http://localhost:3000/',
+      getAriaSnapshot: async () => '- heading "Home" [level=1]',
+      clickRole: async () => {},
+      clickText: async () => {},
+      fillLabel: async () => {},
+      fillPlaceholder: async () => {},
+      selectOption: async () => {},
+      pressKey: async () => {},
+      assertVisibleRole: async () => {},
+      assertVisibleText: async () => {},
+      close: async () => {},
+    };
+
+    const mockModel = new MockLanguageModelV4({
+      provider: 'openai',
+      modelId: 'gpt-4o',
+      doGenerate: [
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-1',
+              toolName: 'goto',
+              input: JSON.stringify({ path: '/missing' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(120, 20),
+          warnings: [],
+        },
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-2',
+              toolName: 'cannotComplete',
+              input: JSON.stringify({ reason: 'Route /missing returns HTTP 404 on the live app' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(150, 25),
+          warnings: [],
+        },
+      ],
+    });
+
+    const stepEvents: { message?: string; ok?: boolean; hasStep: boolean }[] = [];
+
+    await expect(
+      createFlowFromPrompt({
+        projectDir: dir,
+        prompt: 'Open /missing and verify',
+        skipServerBoot: true,
+        verify: false,
+        sessionOverride: mockSession,
+        languageModelOverride: {
+          provider: 'openai',
+          modelId: 'gpt-4o',
+          model: mockModel,
+        },
+        onEvent: (e) => {
+          if (e.type === 'step') {
+            stepEvents.push({ message: e.message, ok: e.ok, hasStep: e.step !== undefined });
+          }
+        },
+      }),
+    ).rejects.toThrow(/Could not complete flow on live app: Route \/missing returns HTTP 404/);
+
+    const failedGotoEvents = stepEvents.filter(
+      (e) => e.ok === false && e.hasStep === false && /Navigate to \/missing/.test(e.message ?? ''),
+    );
+    expect(failedGotoEvents.length).toBe(1);
+
+    const recordedSteps = stepEvents.filter((e) => e.hasStep && e.ok === true);
+    expect(recordedSteps.map((e) => e.message)).toEqual(['Opened /']);
+
+    expect(fs.existsSync(path.join(dir, 'tests'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, '.healgate', 'flows'))).toBe(false);
+  });
 });

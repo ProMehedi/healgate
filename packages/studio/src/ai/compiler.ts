@@ -1,24 +1,29 @@
-export type AriaRole =
-  | 'button'
-  | 'link'
-  | 'textbox'
-  | 'checkbox'
-  | 'radio'
-  | 'combobox'
-  | 'heading'
-  | 'tab'
-  | 'menuitem'
-  | 'listitem'
-  | 'option'
-  | 'dialog'
-  | 'alert'
-  | 'status'
-  | 'img'
-  | 'navigation'
-  | 'main'
-  | 'form'
-  | 'searchbox'
-  | 'switch';
+import { z } from 'zod';
+
+export const ARIA_ROLES = [
+  'button',
+  'link',
+  'textbox',
+  'checkbox',
+  'radio',
+  'combobox',
+  'heading',
+  'tab',
+  'menuitem',
+  'listitem',
+  'option',
+  'dialog',
+  'alert',
+  'status',
+  'img',
+  'navigation',
+  'main',
+  'form',
+  'searchbox',
+  'switch',
+] as const;
+
+export type AriaRole = (typeof ARIA_ROLES)[number];
 
 export type RecordedStep =
   | { kind: 'goto'; path: string }
@@ -37,6 +42,67 @@ export interface CompileSpecInput {
   prompt: string;
   steps: RecordedStep[];
 }
+
+const ariaRoleSchema = z.enum(ARIA_ROLES);
+const exactFlagSchema = z.boolean().optional();
+const nonEmptyText = z.string().trim().min(1, 'Value must not be empty');
+
+export const recordedStepSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('goto'),
+    path: z
+      .string()
+      .trim()
+      .regex(/^\/(?!\/)/, 'Path must be a relative app path starting with "/" (no "//")'),
+  }),
+  z.object({
+    kind: z.literal('clickRole'),
+    role: ariaRoleSchema,
+    name: nonEmptyText,
+    exact: exactFlagSchema,
+  }),
+  z.object({
+    kind: z.literal('clickText'),
+    text: nonEmptyText,
+    exact: exactFlagSchema,
+  }),
+  z.object({
+    kind: z.literal('fillLabel'),
+    label: nonEmptyText,
+    value: z.string(),
+  }),
+  z.object({
+    kind: z.literal('fillPlaceholder'),
+    placeholder: nonEmptyText,
+    value: z.string(),
+  }),
+  z.object({
+    kind: z.literal('selectOption'),
+    label: nonEmptyText,
+    value: z.string(),
+  }),
+  z.object({
+    kind: z.literal('pressKey'),
+    key: nonEmptyText,
+  }),
+  z.object({
+    kind: z.literal('assertVisibleRole'),
+    role: ariaRoleSchema,
+    name: nonEmptyText,
+    exact: exactFlagSchema,
+  }),
+  z.object({
+    kind: z.literal('assertVisibleText'),
+    text: nonEmptyText,
+    exact: exactFlagSchema,
+  }),
+  z.object({
+    kind: z.literal('assertUrlContains'),
+    substring: nonEmptyText,
+  }),
+]);
+
+export const recordedStepsSchema = z.array(recordedStepSchema).min(1);
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

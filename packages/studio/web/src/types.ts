@@ -36,11 +36,47 @@ export interface ProjectOverview {
   };
 }
 
+export type AriaRole =
+  | 'button'
+  | 'link'
+  | 'textbox'
+  | 'checkbox'
+  | 'radio'
+  | 'combobox'
+  | 'heading'
+  | 'tab'
+  | 'menuitem'
+  | 'listitem'
+  | 'option'
+  | 'dialog'
+  | 'alert'
+  | 'status'
+  | 'img'
+  | 'navigation'
+  | 'main'
+  | 'form'
+  | 'searchbox'
+  | 'switch';
+
+export type RecordedStep =
+  | { kind: 'goto'; path: string }
+  | { kind: 'clickRole'; role: AriaRole; name: string; exact?: boolean }
+  | { kind: 'clickText'; text: string; exact?: boolean }
+  | { kind: 'fillLabel'; label: string; value: string }
+  | { kind: 'fillPlaceholder'; placeholder: string; value: string }
+  | { kind: 'selectOption'; label: string; value: string }
+  | { kind: 'pressKey'; key: string }
+  | { kind: 'assertVisibleRole'; role: AriaRole; name: string; exact?: boolean }
+  | { kind: 'assertVisibleText'; text: string; exact?: boolean }
+  | { kind: 'assertUrlContains'; substring: string };
+
 export interface FlowItem {
   slug: string;
   name: string;
+  testTitle?: string;
   prompt: string;
   specFile: string;
+  steps?: RecordedStep[];
   createdAt: string;
   updatedAt: string;
   createdBy: 'ai' | 'manual';

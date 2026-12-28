@@ -225,14 +225,12 @@ export function App() {
         >
           {navItems.map((item) => {
             const Icon = item.icon;
-            const active = tab === item.id;
+            const active = tab === item.id || (item.id === 'flows' && tab === 'builder');
             return (
               <button
                 key={item.id}
                 type="button"
-                aria-current={
-                  active || (item.id === 'flows' && tab === 'builder') ? 'page' : undefined
-                }
+                aria-current={active ? 'page' : undefined}
                 onClick={() => setTab(item.id)}
                 className="hg-nav-item flex-1 md:flex-none"
               >

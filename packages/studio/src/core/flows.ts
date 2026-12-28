@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { RecordedStep } from '../ai/compiler.js';
 import { type AiProviderId, HEALGATE_DIR, HEALGATE_FLOWS_DIR } from './config.js';
 
 export interface FlowTokenUsage {
@@ -15,8 +16,10 @@ export interface FlowRecord {
   schemaVersion: 1;
   slug: string;
   name: string;
+  testTitle?: string;
   prompt: string;
   specFile: string;
+  steps?: RecordedStep[];
   createdAt: string;
   updatedAt: string;
   createdBy: 'ai' | 'manual';

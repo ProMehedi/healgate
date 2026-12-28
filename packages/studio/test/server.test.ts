@@ -219,4 +219,143 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(body).toContain('event: done');
     expect(body).toContain('"slug":"signup"');
   });
+
+  it('PUT /api/flows/:slug with mode "steps" recompiles the spec and persists steps at $0', async () => {
+    const dir = makeTempProject();
+    const srv = await startStudioServer({ projectDir: dir, port: 0 });
+    activeServers.push(srv);
+
+    const steps = [
+      { kind: 'goto', path: '/' },
+      { kind: 'clickRole', role: 'button', name: 'Sign in' },
+      { kind: 'assertVisibleText', text: 'Welcome' },
+    ];
+    const putRes = await fetch(`${srv.url}/api/flows/login`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'steps', steps }),
+    });
+    expect(putRes.status).toBe(200);
+    const data = (await putRes.json()) as {
+      flow: { slug: string; steps?: typeof steps; testTitle?: string; updatedAt: string };
+      specCode: string;
+    };
+    expect(data.flow.slug).toBe('login');
+    expect(data.flow.steps).toEqual(steps);
+    expect(data.flow.testTitle).toBe('Login Flow');
+    expect(data.specCode).toContain('await page.goto("/");');
+    expect(data.specCode).toContain('await page.getByRole("button", { name: "Sign in" }).click();');
+    expect(data.specCode).toContain('await expect(page.getByText("Welcome")).toBeVisible();');
+
+    const onDisk = fs.readFileSync(path.join(dir, 'tests', 'login.spec.ts'), 'utf8');
+    expect(onDisk).toBe(data.specCode);
+
+    const meta = JSON.parse(
+      fs.readFileSync(path.join(dir, '.healgate', 'flows', 'login.json'), 'utf8'),
+    ) as { steps?: typeof steps; updatedAt: string };
+    expect(meta.steps).toEqual(steps);
+    expect(meta.updatedAt).not.toBe('2026-12-28T00:00:00.000Z');
+
+    // Invalid steps (non-relative path or whitespace-only name) are rejected without writing
+    const badRes = await fetch(`${srv.url}/api/flows/login`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'steps',
+        steps: [{ kind: 'goto', path: 'https://evil.example' }],
+      }),
+    });
+    expect(badRes.status).toBe(400);
+
+    const blankRes = await fetch(`${srv.url}/api/flows/login`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'steps',
+        steps: [{ kind: 'clickRole', role: 'button', name: '   ' }],
+      }),
+    });
+    expect(blankRes.status).toBe(400);
+  });
+
+  it('PUT /api/flows/:slug with mode "code" saves valid TS, rejects unsafe code, and clears stale steps', async () => {
+    const dir = makeTempProject();
+    const srv = await startStudioServer({ projectDir: dir, port: 0 });
+    activeServers.push(srv);
+
+    // Seed stale visual steps into the metadata first
+    saveFlow(dir, {
+      schemaVersion: 1,
+      slug: 'login',
+      name: 'Login Flow',
+      prompt: 'Sign in with demo credentials',
+      specFile: 'tests/login.spec.ts',
+      steps: [{ kind: 'goto', path: '/' }],
+      createdAt: '2026-12-28T00:00:00.000Z',
+      updatedAt: '2026-12-28T00:00:00.000Z',
+      createdBy: 'ai',
+      aiUsage: null,
+    });
+
+    const validCode = [
+      "import { expect, test } from '@playwright/test';",
+      '',
+      "test('login hand-edited', async ({ page }) => {",
+      "  await page.goto('/login');",
+      "  await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible();",
+      '});',
+      '',
+    ].join('\n');
+    const putRes = await fetch(`${srv.url}/api/flows/login`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'code', code: validCode }),
+    });
+    expect(putRes.status).toBe(200);
+    const data = (await putRes.json()) as {
+      flow: { slug: string; steps?: unknown };
+      specCode: string;
+    };
+    expect(data.specCode).toBe(validCode);
+    expect('steps' in data.flow).toBe(false);
+
+    const onDisk = fs.readFileSync(path.join(dir, 'tests', 'login.spec.ts'), 'utf8');
+    expect(onDisk).toBe(validCode);
+
+    const metaRaw = fs.readFileSync(path.join(dir, '.healgate', 'flows', 'login.json'), 'utf8');
+    expect(metaRaw).not.toContain('"steps"');
+
+    const beforeUnsafe = fs.readFileSync(path.join(dir, 'tests', 'login.spec.ts'), 'utf8');
+
+    const unsafeChildProcess = await fetch(`${srv.url}/api/flows/login`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'code',
+        code: "import { execSync } from 'child_process';\nimport { test } from '@playwright/test';\ntest('bad', () => { execSync('rm -rf /'); });\n",
+      }),
+    });
+    expect(unsafeChildProcess.status).toBe(400);
+
+    const unsafeEval = await fetch(`${srv.url}/api/flows/login`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'code',
+        code: "import { test } from '@playwright/test';\ntest('bad', () => { eval('1+1'); });\n",
+      }),
+    });
+    expect(unsafeEval.status).toBe(400);
+
+    const emptyCodeRes = await fetch(`${srv.url}/api/flows/login`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'code', code: '   ' }),
+    });
+    expect(emptyCodeRes.status).toBe(400);
+    expect(await emptyCodeRes.text()).toContain('Playwright spec cannot be empty');
+
+    const afterUnsafe = fs.readFileSync(path.join(dir, 'tests', 'login.spec.ts'), 'utf8');
+    expect(afterUnsafe).toBe(beforeUnsafe);
+  });
 });

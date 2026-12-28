@@ -3,6 +3,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compilePlaywrightSpec, type RecordedStep, recordedStepsSchema } from '../ai/compiler.js';
 import {
   type CreateFlowEvent,
   type CreateFlowOptions,
@@ -16,6 +17,7 @@ import {
   previewAiRewrite,
   type RewritePreviewOptions,
   type RewritePreviewResult,
+  validateRewrittenSpec,
 } from '../ai/rewrite.js';
 import { type AiProviderId, isAiProviderId, loadConfig } from '../core/config.js';
 import { detectProject } from '../core/detect.js';
@@ -26,7 +28,15 @@ import {
   previewDriftFix,
 } from '../core/drift-apply.js';
 import { getPublicSettings, type UpdateSettingsInput, updateSettings } from '../core/env-store.js';
-import { assertValidSlug, deleteFlow, listFlows, readFlowSpecCode } from '../core/flows.js';
+import {
+  assertValidSlug,
+  deleteFlow,
+  type FlowRecord,
+  listFlows,
+  loadFlow,
+  readFlowSpecCode,
+  saveFlow,
+} from '../core/flows.js';
 import { type InitOptions, type InitResult, initProject } from '../core/init.js';
 import { type RunnerEvent, type RunTestsOptions, runTests } from '../core/runner.js';
 import { listRuns, loadRun, type RunRecord } from '../core/runs.js';
@@ -425,10 +435,9 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
             return;
           }
           const rawProvider = body.provider;
-          const provider: AiProviderId | undefined =
-            rawProvider === 'openai' || rawProvider === 'anthropic' || rawProvider === 'google'
-              ? rawProvider
-              : undefined;
+          const provider: AiProviderId | undefined = isAiProviderId(rawProvider)
+            ? rawProvider
+            : undefined;
           try {
             const preview = await execPreviewRewrite({
               projectDir,
@@ -472,7 +481,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
         return;
       }
 
-      // GET /api/flows/:slug or DELETE /api/flows/:slug
+      // GET /api/flows/:slug, PUT /api/flows/:slug, or DELETE /api/flows/:slug
       const flowMatch = /^\/api\/flows\/([^/]+)$/.exec(pathname);
       if (flowMatch?.[1]) {
         const slug = decodeURIComponent(flowMatch[1]);
@@ -493,6 +502,107 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
           }
           const specCode = readFlowSpecCode(projectDir, flow.specFile);
           sendJson(res, 200, { flow, specCode });
+          return;
+        }
+
+        if (method === 'PUT') {
+          const body = await readJsonBody(req);
+          const config = loadConfig(projectDir);
+          const testDir = config?.testDir ?? detectProject(projectDir).testDir;
+          const flow = listFlows(projectDir, testDir).find((f) => f.slug === slug);
+          if (!flow) {
+            sendJson(res, 404, { error: `Flow "${slug}" not found.` });
+            return;
+          }
+          const resolvedRoot = path.resolve(projectDir);
+          const resolvedSpec = path.resolve(projectDir, flow.specFile);
+          if (!resolvedSpec.startsWith(`${resolvedRoot}${path.sep}`)) {
+            sendJson(res, 400, {
+              error: `Refusing to write outside project root: ${flow.specFile}`,
+            });
+            return;
+          }
+
+          const mode = body.mode === 'steps' || body.mode === 'code' ? body.mode : null;
+          if (!mode) {
+            sendJson(res, 400, { error: 'Field "mode" must be "steps" or "code".' });
+            return;
+          }
+
+          try {
+            if (mode === 'steps') {
+              const parsedSteps = recordedStepsSchema.safeParse(body.steps);
+              if (!parsedSteps.success) {
+                const issue = parsedSteps.error.issues[0];
+                const loc = issue ? issue.path.join('.') || 'steps' : 'steps';
+                const detail = issue?.message ?? 'validation failed';
+                sendJson(res, 400, { error: `Invalid steps (${loc}): ${detail}` });
+                return;
+              }
+              const steps = parsedSteps.data as RecordedStep[];
+              const testTitle =
+                typeof body.testTitle === 'string' && body.testTitle.trim()
+                  ? body.testTitle.trim()
+                  : (flow.testTitle ?? flow.name);
+              const name =
+                typeof body.name === 'string' && body.name.trim() ? body.name.trim() : flow.name;
+              const specCode = compilePlaywrightSpec({
+                testTitle,
+                prompt: flow.prompt || name,
+                steps,
+              });
+              fs.mkdirSync(path.dirname(resolvedSpec), { recursive: true });
+              fs.writeFileSync(resolvedSpec, specCode, 'utf8');
+              const now = new Date().toISOString();
+              const existingMeta = loadFlow(projectDir, slug);
+              const updatedFlow: FlowRecord = {
+                ...(existingMeta ?? {
+                  schemaVersion: 1,
+                  slug,
+                  name,
+                  prompt: flow.prompt,
+                  specFile: flow.specFile,
+                  createdAt: now,
+                  updatedAt: now,
+                  createdBy: 'manual',
+                  aiUsage: null,
+                }),
+                name,
+                testTitle,
+                steps,
+                updatedAt: now,
+              };
+              saveFlow(projectDir, updatedFlow);
+              sendJson(res, 200, { flow: { ...updatedFlow, existsOnDisk: true }, specCode });
+              return;
+            }
+
+            // mode === 'code': strictly $0 manual edit, no AI involved
+            if (typeof body.code !== 'string') {
+              sendJson(res, 400, { error: 'Field "code" must be a string.' });
+              return;
+            }
+            const normalizedCode = body.code.endsWith('\n') ? body.code : `${body.code}\n`;
+            validateRewrittenSpec(normalizedCode, 'manual');
+            fs.mkdirSync(path.dirname(resolvedSpec), { recursive: true });
+            fs.writeFileSync(resolvedSpec, normalizedCode, 'utf8');
+            const now = new Date().toISOString();
+            const existingMeta = loadFlow(projectDir, slug);
+            // Hand-edited code means persisted visual steps are stale — clear them
+            // so Visual mode never silently overwrites manual code.
+            const updatedFlow = existingMeta
+              ? { ...existingMeta, updatedAt: now, steps: undefined }
+              : { ...flow, updatedAt: now, steps: undefined };
+            if (existingMeta) {
+              saveFlow(projectDir, updatedFlow);
+            }
+            sendJson(res, 200, {
+              flow: { ...updatedFlow, existsOnDisk: true },
+              specCode: normalizedCode,
+            });
+          } catch (err: unknown) {
+            sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+          }
           return;
         }
 

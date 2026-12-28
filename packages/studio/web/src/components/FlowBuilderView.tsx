@@ -2,20 +2,21 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowUpRight,
-  CheckCircle2,
   Code2,
+  Compass,
   Eye,
+  Layers,
   Loader2,
   Play,
   RotateCcw,
-  Sparkles,
   XCircle,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { type CreateFlowStreamEvent, streamCreateFlow } from '../api';
+import { type CreateFlowStreamEvent, streamCreateFlow, updateFlowStepsApi } from '../api';
 import type { ResolvedTheme } from '../theme';
-import type { ProjectOverview, PublicSettings, RunRecord } from '../types';
+import type { ProjectOverview, PublicSettings, RecordedStep, RunRecord } from '../types';
 import { CodeBlock } from './CodeBlock';
+import { VisualFlowEditor } from './VisualFlowEditor';
 
 interface FlowBuilderViewProps {
   project: ProjectOverview;
@@ -28,19 +29,6 @@ interface FlowBuilderViewProps {
   onRunFlow: (slug: string) => void;
   onRefresh: () => void;
 }
-
-interface TimelineEntry {
-  id: number;
-  kind: 'status' | 'step-ok' | 'step-fail' | 'compiled' | 'verifying' | 'done';
-  label: string;
-  tag?: string;
-}
-
-const STARTER_PROMPTS = [
-  'Verify the homepage loads cleanly and the primary heading is visible',
-  'Check that the main action button is visible and clickable',
-  'Navigate through the primary links and assert each page renders without errors',
-];
 
 type BuilderPhase = 'idle' | 'exploring' | 'verifying' | 'passed' | 'failed' | 'error';
 
@@ -55,16 +43,24 @@ export function FlowBuilderView({
   onRunFlow,
   onRefresh,
 }: FlowBuilderViewProps) {
-  const nextEntryId = useRef(1);
   const [name, setName] = useState('');
   const [startPath, setStartPath] = useState('/');
   const [prompt, setPrompt] = useState('');
   const [headed, setHeaded] = useState(false);
 
   const [phase, setPhase] = useState<BuilderPhase>('idle');
-  const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [liveSteps, setLiveSteps] = useState<RecordedStep[]>([]);
+  const [savedSteps, setSavedSteps] = useState<RecordedStep[]>([]);
+  const [stepsDirty, setStepsDirty] = useState(false);
+  const [savingSteps, setSavingSteps] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [failedAttempts, setFailedAttempts] = useState<Array<{ id: number; message: string }>>([]);
+  const failIdRef = useRef(0);
   const [liveCode, setLiveCode] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [builderTab, setBuilderTab] = useState<'visual' | 'code'>('visual');
+  const stepsRef = useRef<RecordedStep[]>([]);
   const [result, setResult] = useState<{
     slug: string;
     specFile: string;
@@ -84,18 +80,41 @@ export function FlowBuilderView({
   );
   const isBusy = phase === 'exploring' || phase === 'verifying';
 
-  const appendEntry = (entry: Omit<TimelineEntry, 'id'>) => {
-    const id = nextEntryId.current;
-    nextEntryId.current += 1;
-    setTimeline((prev) => [...prev, { ...entry, id }]);
-  };
-
   const resetBuilder = () => {
     setPhase('idle');
-    setTimeline([]);
+    setStatusMessage(null);
+    stepsRef.current = [];
+    setLiveSteps([]);
+    setSavedSteps([]);
+    setStepsDirty(false);
+    setSaveError(null);
+    setFailedAttempts([]);
     setLiveCode('');
     setErrorMessage(null);
+    setBuilderTab('visual');
     setResult(null);
+  };
+
+  const handleSaveBuilderSteps = async () => {
+    if (!result || savingSteps) return;
+    setSavingSteps(true);
+    setSaveError(null);
+    try {
+      const res = await updateFlowStepsApi(result.slug, { steps: liveSteps });
+      const persisted = res.flow.steps ?? liveSteps;
+      stepsRef.current = persisted;
+      setLiveSteps(persisted);
+      setSavedSteps(persisted);
+      setStepsDirty(false);
+      setLiveCode(res.specCode);
+      setResult((prev) => (prev ? { ...prev, stepsCount: persisted.length } : prev));
+      setStatusMessage('Saved & recompiled at $0 tokens.');
+      onRefresh();
+    } catch (err: unknown) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save steps.');
+    } finally {
+      setSavingSteps(false);
+    }
   };
 
   const handleStart = async () => {
@@ -114,31 +133,42 @@ export function FlowBuilderView({
       {
         onEvent: (event: CreateFlowStreamEvent) => {
           if (event.type === 'status' && event.message) {
-            appendEntry({ kind: 'status', label: event.message });
+            setStatusMessage(event.message);
           } else if (event.type === 'step' && event.message) {
-            appendEntry({
-              kind: event.ok === false ? 'step-fail' : 'step-ok',
-              label: event.message,
-              tag: event.step?.kind,
-            });
+            if (event.ok === false) {
+              failIdRef.current += 1;
+              setFailedAttempts((prev) => [
+                ...prev,
+                { id: failIdRef.current, message: event.message ?? 'Step failed.' },
+              ]);
+            } else if (event.step) {
+              stepsRef.current = [...stepsRef.current, event.step];
+              setLiveSteps(stepsRef.current);
+            }
             if (event.partialCode) {
               setLiveCode(event.partialCode);
             }
           } else if (event.type === 'compiled' && event.message) {
-            appendEntry({ kind: 'compiled', label: event.message });
+            setStatusMessage(event.message);
             if (event.specCode) {
               setLiveCode(event.specCode);
             }
           } else if (event.type === 'verifying' && event.message) {
             setPhase('verifying');
-            appendEntry({ kind: 'verifying', label: event.message });
+            setStatusMessage(event.message);
           } else if (event.type === 'done' && event.result) {
             const r = event.result;
+            const finalSteps = r.flow.steps ?? stepsRef.current;
+            stepsRef.current = finalSteps;
+            setLiveSteps(finalSteps);
+            setSavedSteps(finalSteps);
+            setStepsDirty(false);
+            setSaveError(null);
             setLiveCode(r.specCode);
             setResult({
               slug: r.flow.slug,
               specFile: r.flow.specFile,
-              stepsCount: r.stepsCount,
+              stepsCount: finalSteps.length,
               verified: r.verified,
               totalTokens: r.flow.aiUsage?.totalTokens ?? 0,
               provider: r.flow.aiUsage?.provider ?? activeProvider,
@@ -147,16 +177,16 @@ export function FlowBuilderView({
               summary: r.summary,
             });
             setPhase(r.verified ? 'passed' : 'failed');
-            appendEntry({
-              kind: 'done',
-              label: r.verified
+            setStatusMessage(
+              r.verified
                 ? `Verified with plain Playwright ($0) — ${r.flow.specFile} is ready.`
                 : `Saved ${r.flow.specFile} (live verification failed — review run details).`,
-            });
+            );
             onRefresh();
           }
         },
         onError: (msg) => {
+          setStatusMessage(null);
           setErrorMessage(msg);
           setPhase('error');
         },
@@ -174,6 +204,16 @@ export function FlowBuilderView({
         .replace(/^-+|-+$/g, '') || 'new-flow'
     }.spec.ts`;
 
+  const showPipeline = liveSteps.length > 0 || isBusy || result !== null;
+  const liveActivity =
+    phase === 'verifying'
+      ? 'Verifying generated spec with plain Playwright ($0)...'
+      : phase === 'exploring'
+        ? liveSteps.length === 0
+          ? (statusMessage ?? 'Launching Chromium & loading starting route...')
+          : 'Reading live ARIA snapshot for next step...'
+        : null;
+
   return (
     <div className="space-y-5">
       {/* Studio Header */}
@@ -188,25 +228,17 @@ export function FlowBuilderView({
             <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
             Back to flows
           </button>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1
-              id="main-heading"
-              tabIndex={-1}
-              className="text-[1.5rem] font-bold tracking-tight"
-              style={{ color: 'var(--hg-text)' }}
-            >
-              Flow builder
-            </h1>
-            <span
-              className="rounded-full px-2.5 py-0.5 font-mono text-[0.6875rem] font-semibold"
-              style={{ background: 'var(--hg-accent-soft)', color: 'var(--hg-accent-text)' }}
-            >
-              Live browser · $0 runs after
-            </span>
-          </div>
+          <h1
+            id="main-heading"
+            tabIndex={-1}
+            className="text-[1.5rem] font-bold tracking-tight"
+            style={{ color: 'var(--hg-text)' }}
+          >
+            Flow builder
+          </h1>
           <p className="text-[0.8125rem]" style={{ color: 'var(--hg-text-2)' }}>
-            AI explores your running app at <span className="font-mono text-xs">{baseURL}</span> via
-            ARIA snapshots and compiles verified Playwright code live.
+            AI explores <span className="font-mono text-xs">{baseURL}</span> via ARIA snapshots and
+            compiles verified Playwright steps live.
           </p>
         </div>
 
@@ -249,7 +281,7 @@ export function FlowBuilderView({
 
       {/* Full-Page 2-Pane Live Builder */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left Pane: Composer + Live Step Timeline */}
+        {/* Left Pane: Composer + Slim Status + Warnings */}
         <section className="space-y-4 lg:col-span-5">
           <div className="hg-card space-y-4 p-5">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -293,13 +325,18 @@ export function FlowBuilderView({
             </div>
 
             <div>
-              <label
-                htmlFor="builder-prompt"
-                className="block text-[0.75rem] font-medium"
-                style={{ color: 'var(--hg-text-2)' }}
-              >
-                Describe what to test
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="builder-prompt"
+                  className="block text-[0.75rem] font-medium"
+                  style={{ color: 'var(--hg-text-2)' }}
+                >
+                  Describe what to test
+                </label>
+                <span className="font-mono text-[0.6875rem]" style={{ color: 'var(--hg-muted)' }}>
+                  ⌘↵ to run
+                </span>
+              </div>
               <textarea
                 id="builder-prompt"
                 rows={4}
@@ -315,24 +352,6 @@ export function FlowBuilderView({
                 placeholder="Example: Open the homepage, verify the main heading is visible, click Get Started, and assert the next screen loads."
                 className="hg-input mt-1.5 resize-y !text-[0.875rem] leading-relaxed"
               />
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {STARTER_PROMPTS.map((sample) => (
-                  <button
-                    key={sample}
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => setPrompt(sample)}
-                    className="rounded-md border px-2 py-1 text-left text-[0.6875rem] transition hover:opacity-90 disabled:opacity-50"
-                    style={{
-                      background: 'var(--hg-surface-2)',
-                      borderColor: 'var(--hg-border)',
-                      color: 'var(--hg-text-2)',
-                    }}
-                  >
-                    + {sample}
-                  </button>
-                ))}
-              </div>
             </div>
 
             <div
@@ -374,7 +393,7 @@ export function FlowBuilderView({
                     </>
                   ) : (
                     <>
-                      <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+                      <Compass aria-hidden="true" className="h-3.5 w-3.5" />
                       Explore & compile
                     </>
                   )}
@@ -383,131 +402,145 @@ export function FlowBuilderView({
             </div>
           </div>
 
-          {/* Live Execution Step Timeline */}
-          <div className="hg-card p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[0.875rem] font-semibold" style={{ color: 'var(--hg-text)' }}>
-                Live execution timeline
-              </h2>
-              <span
-                className="font-mono text-[0.6875rem] tabular-nums"
-                style={{ color: 'var(--hg-muted)' }}
-              >
-                {timeline.length} {timeline.length === 1 ? 'event' : 'events'}
+          {/* Slim system status bar (server/app state, never mixed into test steps) */}
+          {statusMessage || isBusy ? (
+            <div
+              className="hg-card flex items-center gap-2.5 px-4 py-3 text-[0.75rem]"
+              style={{ color: 'var(--hg-text-2)' }}
+            >
+              {isBusy ? (
+                <Loader2
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 shrink-0 animate-spin"
+                  style={{ color: 'var(--hg-accent-text)' }}
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{
+                    background:
+                      phase === 'failed' || phase === 'error' ? 'var(--hg-fail)' : 'var(--hg-pass)',
+                  }}
+                />
+              )}
+              <span className="min-w-0 flex-1 break-words">
+                {statusMessage ?? 'Preparing live browser session...'}
               </span>
             </div>
+          ) : null}
 
-            {timeline.length === 0 && !errorMessage ? (
-              <p className="mt-3 text-[0.75rem]" style={{ color: 'var(--hg-muted)' }}>
-                Steps appear here in real time as Chromium inspects your live app and verifies each
-                locator.
-              </p>
-            ) : (
-              <ol className="mt-4 space-y-2.5">
-                {timeline.map((entry) => (
-                  <li key={entry.id} className="flex items-start gap-2.5 text-[0.78rem]">
-                    {entry.kind === 'step-ok' || entry.kind === 'done' ? (
-                      <CheckCircle2
-                        aria-hidden="true"
-                        className="mt-0.5 h-4 w-4 shrink-0"
-                        style={{ color: 'var(--hg-pass)' }}
-                      />
-                    ) : entry.kind === 'step-fail' ? (
-                      <XCircle
-                        aria-hidden="true"
-                        className="mt-0.5 h-4 w-4 shrink-0"
-                        style={{ color: 'var(--hg-fail)' }}
-                      />
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
-                        style={{
-                          background:
-                            entry.kind === 'compiled' || entry.kind === 'verifying'
-                              ? 'var(--hg-accent)'
-                              : 'var(--hg-muted)',
-                        }}
-                      />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <span
-                        className="break-words"
-                        style={{
-                          color: entry.kind === 'step-fail' ? 'var(--hg-fail)' : 'var(--hg-text)',
-                        }}
-                      >
-                        {entry.label}
-                      </span>
-                      {entry.tag ? (
-                        <span
-                          className="ml-2 rounded px-1.5 py-0.5 font-mono text-[0.625rem]"
-                          style={{
-                            background: 'var(--hg-surface-2)',
-                            color: 'var(--hg-muted)',
-                          }}
-                        >
-                          {entry.tag}
-                        </span>
-                      ) : null}
-                    </div>
+          {errorMessage ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border p-3.5 text-xs leading-relaxed"
+              style={{
+                background: 'var(--hg-fail-soft)',
+                borderColor: 'var(--hg-fail-border)',
+                color: 'var(--hg-fail)',
+              }}
+            >
+              <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+              <span className="break-words">{errorMessage}</span>
+            </div>
+          ) : null}
+
+          {/* Compact failed-attempt warnings (kept quiet beneath any terminal error) */}
+          {failedAttempts.length > 0 ? (
+            <div
+              className="hg-card space-y-2 p-4"
+              style={{
+                background: 'var(--hg-warn-soft)',
+                borderColor: 'var(--hg-warn-border)',
+              }}
+            >
+              <div
+                className="flex items-center gap-1.5 text-[0.75rem] font-semibold"
+                style={{ color: 'var(--hg-warn)' }}
+              >
+                <XCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {failedAttempts.length} skipped attempt{failedAttempts.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              <ul className="space-y-1">
+                {failedAttempts.map((attempt) => (
+                  <li
+                    key={attempt.id}
+                    className="text-[0.72rem] leading-relaxed"
+                    style={{ color: 'var(--hg-text-2)' }}
+                  >
+                    <span className="break-words">{attempt.message}</span>
                   </li>
                 ))}
-                {isBusy ? (
-                  <li
-                    className="flex items-center gap-2.5 text-[0.75rem]"
-                    style={{ color: 'var(--hg-accent-text)' }}
-                  >
-                    <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
-                    <span>
-                      {phase === 'verifying'
-                        ? 'Running generated spec with plain Playwright ($0)...'
-                        : 'Reading live ARIA snapshot & deciding next step...'}
-                    </span>
-                  </li>
-                ) : null}
-              </ol>
-            )}
-
-            {errorMessage ? (
-              <div
-                role="alert"
-                className="mt-4 flex items-start gap-2 rounded-xl border p-3 text-xs"
-                style={{
-                  background: 'var(--hg-fail-soft)',
-                  borderColor: 'var(--hg-fail-border)',
-                  color: 'var(--hg-fail)',
-                }}
-              >
-                <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                <span className="break-words">{errorMessage}</span>
-              </div>
-            ) : null}
-          </div>
+              </ul>
+            </div>
+          ) : null}
         </section>
 
-        {/* Right Pane: Live Syntax-Highlighted Playwright Spec */}
+        {/* Right Pane: Visual Flow pipeline (centerpiece) | compiled spec code */}
         <section className="lg:col-span-7">
           <div className="hg-card overflow-hidden">
             <div
               className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3"
               style={{
-                background: 'var(--hg-surface-2)',
+                background: 'var(--hg-surface)',
                 borderColor: 'var(--hg-border)',
               }}
             >
-              <div className="flex min-w-0 items-center gap-2 font-mono text-[0.75rem]">
-                <Code2
-                  aria-hidden="true"
-                  className="h-3.5 w-3.5 shrink-0"
-                  style={{ color: 'var(--hg-text-2)' }}
-                />
-                <span className="truncate font-semibold" style={{ color: 'var(--hg-text)' }}>
-                  {specFilenamePreview}
-                </span>
+              <div
+                className="inline-flex items-center gap-0.5 rounded-lg border p-0.5"
+                style={{ borderColor: 'var(--hg-border)', background: 'var(--hg-surface-2)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setBuilderTab('visual')}
+                  aria-pressed={builderTab === 'visual'}
+                  className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[0.75rem] font-semibold transition"
+                  style={{
+                    background: builderTab === 'visual' ? 'var(--hg-surface)' : 'transparent',
+                    color: builderTab === 'visual' ? 'var(--hg-text)' : 'var(--hg-text-2)',
+                  }}
+                >
+                  <span>Visual Flow</span>
+                  {liveSteps.length > 0 ? (
+                    <span
+                      className="rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] leading-none tabular-nums"
+                      style={{
+                        background: 'var(--hg-surface-2)',
+                        color: 'var(--hg-text-2)',
+                      }}
+                    >
+                      {liveSteps.length}
+                    </span>
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBuilderTab('code')}
+                  aria-pressed={builderTab === 'code'}
+                  className="rounded-md px-2.5 py-1 text-[0.75rem] font-semibold transition"
+                  style={{
+                    background: builderTab === 'code' ? 'var(--hg-surface)' : 'transparent',
+                    color: builderTab === 'code' ? 'var(--hg-text)' : 'var(--hg-text-2)',
+                  }}
+                >
+                  Code
+                </button>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <div className="flex min-w-0 items-center gap-1.5 font-mono text-[0.72rem]">
+                  <Code2
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 shrink-0"
+                    style={{ color: 'var(--hg-text-2)' }}
+                  />
+                  <span className="truncate font-semibold" style={{ color: 'var(--hg-text)' }}>
+                    {specFilenamePreview}
+                  </span>
+                </div>
+
                 {result ? (
                   <span
                     className="rounded-full px-2.5 py-0.5 font-mono text-[0.6875rem] font-semibold"
@@ -526,17 +559,61 @@ export function FlowBuilderView({
                     style={{ background: 'var(--hg-accent-soft)', color: 'var(--hg-accent-text)' }}
                   >
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
-                    Compiling live
+                    {phase === 'verifying' ? 'Verifying ($0)' : 'Live'}
                   </span>
-                ) : (
-                  <span className="font-mono text-[0.6875rem]" style={{ color: 'var(--hg-muted)' }}>
-                    Standard Playwright TS
-                  </span>
-                )}
+                ) : null}
               </div>
             </div>
 
-            {liveCode ? (
+            {builderTab === 'visual' ? (
+              showPipeline ? (
+                <div className="p-5" style={{ background: 'var(--hg-surface-2)' }}>
+                  <VisualFlowEditor
+                    steps={liveSteps}
+                    readOnly={isBusy || !result}
+                    dirty={stepsDirty}
+                    saving={savingSteps}
+                    liveActivity={liveActivity}
+                    error={saveError}
+                    onChange={(next) => {
+                      stepsRef.current = next;
+                      setLiveSteps(next);
+                      setStepsDirty(true);
+                      setSaveError(null);
+                    }}
+                    onSave={handleSaveBuilderSteps}
+                    onReset={() => {
+                      stepsRef.current = savedSteps;
+                      setLiveSteps(savedSteps);
+                      setStepsDirty(false);
+                      setSaveError(null);
+                    }}
+                  />
+                </div>
+              ) : (
+                <div
+                  className="flex min-h-[22rem] flex-col items-center justify-center p-8 text-center"
+                  style={{ background: 'var(--hg-surface-2)' }}
+                >
+                  <Layers
+                    aria-hidden="true"
+                    className="h-6 w-6 opacity-40"
+                    style={{ color: 'var(--hg-accent-text)' }}
+                  />
+                  <p
+                    className="mt-3 text-[0.875rem] font-medium"
+                    style={{ color: 'var(--hg-text)' }}
+                  >
+                    Your flow pipeline will assemble here live
+                  </p>
+                  <p className="mt-1 max-w-sm text-[0.75rem]" style={{ color: 'var(--hg-text-2)' }}>
+                    Only actions that actually succeed against your live app are added — zero
+                    invented routes, zero <code>waitForTimeout</code>, zero LLM tokens on future
+                    runs.
+                  </p>
+                </div>
+              )
+            ) : liveCode ? (
               <CodeBlock
                 code={liveCode}
                 language="typescript"
@@ -545,21 +622,10 @@ export function FlowBuilderView({
               />
             ) : (
               <div
-                className="flex min-h-[22rem] flex-col items-center justify-center p-8 text-center"
-                style={{ background: 'var(--hg-code-surface)' }}
+                className="flex min-h-[22rem] flex-col items-center justify-center p-8 text-center font-mono text-[0.78rem]"
+                style={{ background: 'var(--hg-code-surface)', color: 'var(--hg-text-2)' }}
               >
-                <Sparkles
-                  aria-hidden="true"
-                  className="h-6 w-6 opacity-40"
-                  style={{ color: 'var(--hg-accent-text)' }}
-                />
-                <p className="mt-3 text-[0.875rem] font-medium" style={{ color: 'var(--hg-text)' }}>
-                  Your compiled Playwright test will stream here live
-                </p>
-                <p className="mt-1 max-w-sm text-[0.75rem]" style={{ color: 'var(--hg-text-2)' }}>
-                  Only actions that actually succeed against your live app are added — zero invented
-                  routes, zero <code>waitForTimeout</code>, zero LLM tokens on future runs.
-                </p>
+                {'// Compiled Playwright spec will stream here as steps are verified.'}
               </div>
             )}
 
@@ -567,13 +633,18 @@ export function FlowBuilderView({
               <div
                 className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"
                 style={{
-                  background: 'var(--hg-surface-2)',
+                  background: 'var(--hg-surface)',
                   borderColor: 'var(--hg-border)',
                 }}
               >
                 <span className="text-[0.75rem]" style={{ color: 'var(--hg-text-2)' }}>
-                  {result.stepsCount} verified steps · compiled once with {result.provider}/
-                  {result.model}
+                  {result.stepsCount} {result.stepsCount === 1 ? 'step' : 'steps'} · compiled once
+                  with {result.provider}/{result.model}
+                  {stepsDirty ? (
+                    <span className="ml-2 font-medium" style={{ color: 'var(--hg-warn)' }}>
+                      · Unsaved edits
+                    </span>
+                  ) : null}
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   {result.verificationRun && !result.verified ? (
@@ -598,6 +669,7 @@ export function FlowBuilderView({
                   </button>
                   <button
                     type="button"
+                    disabled={savingSteps}
                     onClick={() => onRunFlow(result.slug)}
                     className="hg-btn-primary"
                   >
