@@ -24,49 +24,57 @@ interface RunInspectorViewProps {
   onNotify: (msg: string) => void;
 }
 
-function verdictStyle(verdict: TriageVerdict): {
-  badge: string;
+function verdictTokens(verdict: TriageVerdict): {
+  bg: string;
   border: string;
+  color: string;
   gateText: string;
 } {
   if (verdict === 'UI_DRIFT') {
     return {
-      badge: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
-      border: 'border-cyan-500/30 bg-cyan-500/5',
+      bg: 'var(--hg-drift-soft)',
+      border: 'var(--hg-drift-border)',
+      color: 'var(--hg-drift)',
       gateText: 'Pre-Heal Gate: SAFE TO HEAL',
     };
   }
   if (verdict === 'FLAKE') {
     return {
-      badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-      border: 'border-emerald-500/30 bg-emerald-500/5',
-      gateText: 'Pre-Heal Gate: FLAKE (No Edit Needed)',
+      bg: 'var(--hg-pass-soft)',
+      border: 'var(--hg-pass-border)',
+      color: 'var(--hg-pass)',
+      gateText: 'Pre-Heal Gate: FLAKE (No edit needed)',
     };
   }
   if (verdict === 'APP_ERROR') {
     return {
-      badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-      border: 'border-rose-500/30 bg-rose-500/5',
-      gateText: 'Pre-Heal Gate: BLOCKED (Real App Bug)',
+      bg: 'var(--hg-fail-soft)',
+      border: 'var(--hg-fail-border)',
+      color: 'var(--hg-fail)',
+      gateText: 'Pre-Heal Gate: BLOCKED (Real app bug)',
     };
   }
   return {
-    badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    border: 'border-amber-500/30 bg-amber-500/5',
-    gateText: 'Pre-Heal Gate: BLOCKED (Manual Review)',
+    bg: 'var(--hg-warn-soft)',
+    border: 'var(--hg-warn-border)',
+    color: 'var(--hg-warn)',
+    gateText: 'Pre-Heal Gate: BLOCKED (Manual review)',
   };
 }
 
 function DiffExcerpt({ excerpt }: { excerpt: string }) {
   return (
-    <pre className="mt-2 overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs leading-relaxed">
+    <pre
+      className="mt-2 overflow-x-auto rounded-xl border p-3 font-mono text-xs leading-relaxed text-slate-300"
+      style={{ background: 'var(--hg-code-bg)', borderColor: 'var(--hg-border-strong)' }}
+    >
       {excerpt.split('\n').map((line, i) => {
         const key = `${i}-${line.slice(0, 16)}`;
-        let cls = 'text-zinc-400';
+        let cls = 'text-slate-400';
         if (line.startsWith('+') && !line.startsWith('+++'))
-          cls = 'text-emerald-300 bg-emerald-500/10';
+          cls = 'text-emerald-300 bg-emerald-500/15';
         else if (line.startsWith('-') && !line.startsWith('---'))
-          cls = 'text-rose-300 bg-rose-500/10';
+          cls = 'text-rose-300 bg-rose-500/15';
         else if (line.startsWith('@@')) cls = 'text-sky-300';
         return (
           <div key={key} className={`px-1 ${cls}`}>
@@ -85,53 +93,83 @@ function ClusterCard({
   cluster: HealgateCluster;
   onPreviewDrift: (rootCauseKey: string) => void;
 }) {
-  const style = verdictStyle(cluster.verdict);
+  const token = verdictTokens(cluster.verdict);
   return (
-    <div className={`rounded-2xl border p-4 ${style.border}`}>
+    <div
+      className="rounded-xl border p-4"
+      style={{ background: token.bg, borderColor: token.border }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-bold ${style.badge}`}
+            className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-xs font-bold"
+            style={{
+              background: 'var(--hg-surface)',
+              borderColor: token.border,
+              color: token.color,
+            }}
           >
             {cluster.verdict === 'UI_DRIFT' ? (
-              <ShieldCheck className="h-3.5 w-3.5" />
+              <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
             ) : (
-              <ShieldAlert className="h-3.5 w-3.5" />
+              <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" />
             )}
             {cluster.verdict}
           </span>
-          <span className="text-xs font-medium text-zinc-200">{style.gateText}</span>
+          <span className="text-xs font-semibold" style={{ color: 'var(--hg-text)' }}>
+            {token.gateText}
+          </span>
         </div>
 
         {cluster.verdict === 'UI_DRIFT' ? (
           <button
             type="button"
             onClick={() => onPreviewDrift(cluster.rootCauseKey)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-cyan-300"
+            className="hg-btn-primary"
+            style={{ background: 'var(--hg-drift)' }}
           >
-            <Wrench className="h-3.5 w-3.5" />
-            Apply 1-Line Drift Fix ($0)
+            <Wrench aria-hidden="true" className="h-3.5 w-3.5" />
+            Apply 1-line drift fix ($0)
           </button>
         ) : cluster.verdict === 'APP_ERROR' ? (
-          <span className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] font-medium text-rose-200">
-            AI Rewrite Blocked — Fix App First
+          <span
+            className="rounded-md border px-2.5 py-1 text-[11px] font-semibold"
+            style={{
+              background: 'var(--hg-surface)',
+              borderColor: 'var(--hg-fail-border)',
+              color: 'var(--hg-fail)',
+            }}
+          >
+            AI rewrite blocked — fix app first
           </span>
         ) : null}
       </div>
 
-      <p className="mt-2.5 text-sm text-zinc-100">{cluster.summary}</p>
+      <p className="mt-2.5 text-sm" style={{ color: 'var(--hg-text)' }}>
+        {cluster.summary}
+      </p>
 
       {cluster.evidenceDetails.length > 0 ? (
         <ul className="mt-3 space-y-1.5">
           {cluster.evidenceDetails.map((ev) => (
             <li
               key={`${ev.id}-${ev.summary}`}
-              className="rounded-lg bg-zinc-950/70 px-3 py-2 font-mono text-xs text-zinc-300"
+              className="rounded-lg border px-3 py-2 font-mono text-xs"
+              style={{
+                background: 'var(--hg-surface)',
+                borderColor: 'var(--hg-border)',
+                color: 'var(--hg-text)',
+              }}
             >
-              <span className="font-semibold text-zinc-400">{ev.id}: </span>
+              <span className="font-semibold" style={{ color: 'var(--hg-text-2)' }}>
+                {ev.id}:{' '}
+              </span>
               {ev.summary}
               {ev.count > 1 ? (
-                <span className="ml-1.5 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                <span
+                  className="ml-1.5 rounded px-1.5 py-0.5 text-[10px]"
+                  style={{ background: 'var(--hg-surface-2)', color: 'var(--hg-text-2)' }}
+                >
                   ×{ev.count}
                 </span>
               ) : null}
@@ -142,8 +180,11 @@ function ClusterCard({
 
       {cluster.diffExcerpts.length > 0 ? (
         <div className="mt-3">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-            Git Diff Evidence
+          <div
+            className="text-[11px] font-semibold uppercase tracking-wide"
+            style={{ color: 'var(--hg-text-2)' }}
+          >
+            Git diff evidence
           </div>
           {cluster.diffExcerpts.slice(0, 2).map((excerpt) => (
             <DiffExcerpt key={excerpt.slice(0, 40)} excerpt={excerpt} />
@@ -154,7 +195,7 @@ function ClusterCard({
       {cluster.hypotheses.length > 0 ? (
         <div className="mt-3 space-y-1">
           {cluster.hypotheses.map((h) => (
-            <p key={h} className="text-xs text-zinc-400">
+            <p key={h} className="text-xs" style={{ color: 'var(--hg-text-2)' }}>
               • {h}
             </p>
           ))}
@@ -220,149 +261,217 @@ export function RunInspectorView({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Run History Sidebar */}
-      <aside className="space-y-2 lg:col-span-4">
-        <h2 className="text-sm font-semibold text-zinc-100">Run History ({runs.length})</h2>
-        {runs.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-zinc-800 p-6 text-center text-xs text-zinc-400">
-            No runs yet. Trigger a zero-token Playwright run to populate history.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {runs.map((run) => {
-              const active = selected?.runId === run.runId;
-              return (
-                <button
-                  key={run.runId}
-                  type="button"
-                  onClick={() => onSelectRun(run.runId)}
-                  className={`w-full rounded-xl border p-3.5 text-left transition ${
-                    active
-                      ? 'border-emerald-500/50 bg-zinc-900'
-                      : 'border-zinc-800/80 bg-zinc-900/40 hover:border-zinc-700'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 truncate text-sm font-medium text-zinc-100">
-                      {run.status === 'passed' ? (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-                      ) : (
-                        <XCircle className="h-4 w-4 shrink-0 text-rose-400" />
-                      )}
-                      <span className="truncate">
-                        {run.flowSlug ?? run.specFilter ?? 'Full Suite'}
-                      </span>
-                    </span>
-                    <span className="shrink-0 font-mono text-[11px] text-zinc-500">
-                      {(run.durationMs / 1000).toFixed(1)}s
-                    </span>
-                  </div>
-                  <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-400">
-                    <span>
-                      {run.testCounts.passed} pass · {run.testCounts.failed} fail
-                    </span>
-                    <span className="text-emerald-400/90">0 tokens</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </aside>
+    <div className="space-y-5">
+      <header>
+        <h1
+          id="main-heading"
+          tabIndex={-1}
+          className="text-[1.5rem] font-bold tracking-tight"
+          style={{ color: 'var(--hg-text)' }}
+        >
+          Runs & triage
+        </h1>
+        <p className="mt-0.5 text-[0.8125rem]" style={{ color: 'var(--hg-text-2)' }}>
+          Inspect $0 Playwright execution logs and deterministic healgate Pre-Heal Gate evidence.
+        </p>
+      </header>
 
-      {/* Failure & Triage Inspector */}
-      <section className="lg:col-span-8">
-        {!selected ? (
-          <div className="flex h-64 items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900/40 text-sm text-zinc-400">
-            Select a run to inspect Playwright logs and healgate triage evidence.
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Run History Sidebar */}
+        <aside className="space-y-2 lg:col-span-4">
+          <div
+            className="text-[0.75rem] font-semibold uppercase tracking-wide"
+            style={{ color: 'var(--hg-muted)' }}
+          >
+            History ({runs.length})
           </div>
-        ) : (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-xs font-bold uppercase ${
-                      selected.status === 'passed'
-                        ? 'bg-emerald-500/15 text-emerald-300'
-                        : 'bg-rose-500/15 text-rose-300'
-                    }`}
+          {runs.length === 0 ? (
+            <div
+              className="rounded-xl border border-dashed p-6 text-center text-xs"
+              style={{ borderColor: 'var(--hg-border-strong)', color: 'var(--hg-text-2)' }}
+            >
+              No runs yet. Trigger a zero-token Playwright run to populate history.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {runs.map((run) => {
+                const active = selected?.runId === run.runId;
+                return (
+                  <button
+                    key={run.runId}
+                    type="button"
+                    onClick={() => onSelectRun(run.runId)}
+                    className="hg-card w-full p-3.5 text-left transition"
+                    style={
+                      active
+                        ? {
+                            borderColor: 'var(--hg-accent)',
+                            background: 'var(--hg-accent-soft)',
+                          }
+                        : undefined
+                    }
                   >
-                    {selected.status}
-                  </span>
-                  <h2 className="text-base font-semibold text-zinc-100">
-                    {selected.flowSlug ?? selected.specFilter ?? 'Full Test Suite'}
-                  </h2>
-                </div>
-                <p className="mt-1 font-mono text-xs text-zinc-400">
-                  {selected.runId} · {selected.testCounts.passed} passed,{' '}
-                  {selected.testCounts.failed} failed · {selected.durationMs}ms ·{' '}
-                  <span className="text-emerald-400">0 tokens ($0.00)</span>
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={isRunning}
-                onClick={() => onRerun(selected.flowSlug ?? undefined)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                Re-run ($0)
-              </button>
-            </div>
-
-            {/* healgate Pre-Heal Gate Section */}
-            {selected.triage ? (
-              <div className="space-y-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                  healgate Pre-Heal Gate Triage
-                </h3>
-                {!selected.triage.available ? (
-                  <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <div>
-                      <div className="font-semibold">Triage unavailable for this run</div>
-                      <p className="mt-1 text-amber-100/80">{selected.triage.error}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="flex items-center gap-2 truncate text-[0.875rem] font-semibold"
+                        style={{ color: 'var(--hg-text)' }}
+                      >
+                        {run.status === 'passed' ? (
+                          <CheckCircle2
+                            aria-hidden="true"
+                            className="h-4 w-4 shrink-0"
+                            style={{ color: 'var(--hg-pass)' }}
+                          />
+                        ) : (
+                          <XCircle
+                            aria-hidden="true"
+                            className="h-4 w-4 shrink-0"
+                            style={{ color: 'var(--hg-fail)' }}
+                          />
+                        )}
+                        <span className="truncate">
+                          {run.flowSlug ?? run.specFilter ?? 'Full Suite'}
+                        </span>
+                      </span>
+                      <span
+                        className="shrink-0 font-mono text-[0.6875rem]"
+                        style={{ color: 'var(--hg-muted)' }}
+                      >
+                        {(run.durationMs / 1000).toFixed(1)}s
+                      </span>
                     </div>
-                  </div>
-                ) : selected.triage.clusters.length === 0 ? (
-                  <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-4 text-xs text-zinc-400">
-                    No failure clusters were reported by healgate.
-                  </div>
-                ) : (
-                  selected.triage.clusters.map((cluster) => (
-                    <ClusterCard
-                      key={cluster.clusterId}
-                      cluster={cluster}
-                      onPreviewDrift={handleOpenDriftPreview}
-                    />
-                  ))
-                )}
-              </div>
-            ) : null}
-
-            {/* Raw Playwright Output */}
-            <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950">
-              <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2.5 text-xs text-zinc-400">
-                <span className="inline-flex items-center gap-1.5 font-mono">
-                  <Terminal className="h-3.5 w-3.5" />
-                  {selected.command}
-                </span>
-                <span>exit {selected.exitCode}</span>
-              </div>
-              <pre className="max-h-96 overflow-auto p-4 font-mono text-xs leading-relaxed text-zinc-300">
-                {selected.outputTail || '(no console output captured)'}
-              </pre>
+                    <div
+                      className="mt-1.5 flex items-center justify-between text-[0.6875rem]"
+                      style={{ color: 'var(--hg-text-2)' }}
+                    >
+                      <span>
+                        {run.testCounts.passed} pass · {run.testCounts.failed} fail
+                      </span>
+                      <span className="font-mono font-semibold" style={{ color: 'var(--hg-pass)' }}>
+                        $0 tokens
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-          </div>
-        )}
-      </section>
+          )}
+        </aside>
+
+        {/* Failure & Triage Inspector */}
+        <section className="lg:col-span-8">
+          {!selected ? (
+            <div
+              className="hg-card flex h-64 items-center justify-center text-sm"
+              style={{ color: 'var(--hg-text-2)' }}
+            >
+              Select a run to inspect Playwright logs and healgate triage evidence.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="hg-card flex flex-wrap items-center justify-between gap-4 p-5">
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="rounded-full px-2.5 py-0.5 text-[0.6875rem] font-bold uppercase"
+                      style={
+                        selected.status === 'passed'
+                          ? { background: 'var(--hg-pass-soft)', color: 'var(--hg-pass)' }
+                          : { background: 'var(--hg-fail-soft)', color: 'var(--hg-fail)' }
+                      }
+                    >
+                      {selected.status}
+                    </span>
+                    <h2 className="text-base font-bold" style={{ color: 'var(--hg-text)' }}>
+                      {selected.flowSlug ?? selected.specFilter ?? 'Full test suite'}
+                    </h2>
+                  </div>
+                  <p className="mt-1 font-mono text-xs" style={{ color: 'var(--hg-text-2)' }}>
+                    {selected.runId} · {selected.testCounts.passed} passed,{' '}
+                    {selected.testCounts.failed} failed · {selected.durationMs}ms ·{' '}
+                    <span style={{ color: 'var(--hg-pass)' }}>0 tokens ($0.00)</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={isRunning}
+                  onClick={() => onRerun(selected.flowSlug ?? undefined)}
+                  className="hg-btn-primary"
+                >
+                  <Play aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
+                  Re-run ($0)
+                </button>
+              </div>
+
+              {selected.triage ? (
+                <div className="space-y-3">
+                  <h3
+                    className="text-xs font-semibold uppercase tracking-wider"
+                    style={{ color: 'var(--hg-muted)' }}
+                  >
+                    healgate Pre-Heal Gate triage
+                  </h3>
+                  {!selected.triage.available ? (
+                    <div
+                      className="flex items-start gap-2.5 rounded-xl border p-4 text-xs"
+                      style={{
+                        background: 'var(--hg-warn-soft)',
+                        borderColor: 'var(--hg-warn-border)',
+                        color: 'var(--hg-text)',
+                      }}
+                    >
+                      <AlertTriangle
+                        aria-hidden="true"
+                        className="mt-0.5 h-4 w-4 shrink-0"
+                        style={{ color: 'var(--hg-warn)' }}
+                      />
+                      <div>
+                        <div className="font-semibold">Triage unavailable for this run</div>
+                        <p className="mt-1" style={{ color: 'var(--hg-text-2)' }}>
+                          {selected.triage.error}
+                        </p>
+                      </div>
+                    </div>
+                  ) : selected.triage.clusters.length === 0 ? (
+                    <div className="hg-card p-4 text-xs" style={{ color: 'var(--hg-text-2)' }}>
+                      No failure clusters were reported by healgate.
+                    </div>
+                  ) : (
+                    selected.triage.clusters.map((cluster) => (
+                      <ClusterCard
+                        key={cluster.clusterId}
+                        cluster={cluster}
+                        onPreviewDrift={handleOpenDriftPreview}
+                      />
+                    ))
+                  )}
+                </div>
+              ) : null}
+
+              <div
+                className="overflow-hidden rounded-xl border"
+                style={{ borderColor: 'var(--hg-border-strong)', background: 'var(--hg-code-bg)' }}
+              >
+                <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 text-xs text-slate-400">
+                  <span className="inline-flex items-center gap-1.5 font-mono">
+                    <Terminal aria-hidden="true" className="h-3.5 w-3.5" />
+                    {selected.command}
+                  </span>
+                  <span>exit {selected.exitCode}</span>
+                </div>
+                <pre className="max-h-96 overflow-auto p-4 font-mono text-xs leading-relaxed text-slate-200">
+                  {selected.outputTail || '(no console output captured)'}
+                </pre>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* $0 1-Click UI_DRIFT Diff Preview & Atomic Apply Modal */}
       <ModalDialog
         open={driftModalOpen}
-        title="Apply Diff-Proven UI_DRIFT Fix ($0 Tokens)"
+        title="Apply diff-proven UI_DRIFT fix ($0 tokens)"
         description="Deterministic 1-line locator update backed by git diff + ARIA snapshot evidence. Runs live Playwright verification with automatic byte-exact rollback on failure."
         onClose={() => {
           if (!driftApplying) setDriftModalOpen(false);
@@ -370,7 +479,7 @@ export function RunInspectorView({
       >
         <div className="space-y-4">
           {driftLoading ? (
-            <div className="py-6 text-center text-xs text-zinc-400">
+            <div className="py-6 text-center text-xs" style={{ color: 'var(--hg-text-2)' }}>
               Computing 1-line locator diff...
             </div>
           ) : null}
@@ -378,10 +487,13 @@ export function RunInspectorView({
           {driftPreview ? (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-mono text-zinc-300">
+                <span className="font-mono" style={{ color: 'var(--hg-text)' }}>
                   {driftPreview.specFile}:{driftPreview.line}
                 </span>
-                <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
+                <span
+                  className="rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold"
+                  style={{ background: 'var(--hg-pass-soft)', color: 'var(--hg-pass)' }}
+                >
                   0 tokens ($0.00)
                 </span>
               </div>
@@ -390,7 +502,14 @@ export function RunInspectorView({
           ) : null}
 
           {driftError ? (
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+            <div
+              className="rounded-xl border p-3 text-xs"
+              style={{
+                background: 'var(--hg-fail-soft)',
+                borderColor: 'var(--hg-fail-border)',
+                color: 'var(--hg-fail)',
+              }}
+            >
               {driftError}
             </div>
           ) : null}
@@ -400,7 +519,7 @@ export function RunInspectorView({
               type="button"
               disabled={driftApplying}
               onClick={() => setDriftModalOpen(false)}
-              className="rounded-xl border border-zinc-700 px-3.5 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
+              className="hg-btn-secondary"
             >
               Cancel
             </button>
@@ -408,10 +527,11 @@ export function RunInspectorView({
               type="button"
               disabled={!driftPreview || driftApplying}
               onClick={handleApplyDrift}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-300 disabled:opacity-40"
+              className="hg-btn-primary"
+              style={{ background: 'var(--hg-drift)' }}
             >
-              <Wrench className="h-3.5 w-3.5" />
-              {driftApplying ? 'Applying & Verifying...' : 'Apply & Verify with Playwright ($0)'}
+              <Wrench aria-hidden="true" className="h-3.5 w-3.5" />
+              {driftApplying ? 'Applying & verifying...' : 'Apply & verify with Playwright ($0)'}
             </button>
           </div>
         </div>

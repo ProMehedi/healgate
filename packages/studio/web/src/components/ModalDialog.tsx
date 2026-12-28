@@ -55,22 +55,30 @@ export function ModalDialog({ open, title, description, onClose, children }: Mod
         }
         pressedOutsideRef.current = false;
       }}
-      className="w-full max-w-xl rounded-2xl border border-zinc-800 bg-zinc-900 p-0 text-zinc-100 shadow-2xl"
+      className="w-full max-w-xl rounded-2xl p-0 shadow-2xl"
     >
-      <div className="flex items-start justify-between gap-4 border-b border-zinc-800 px-6 py-4">
+      <div
+        className="flex items-start justify-between gap-4 border-b px-6 py-4"
+        style={{ borderColor: 'var(--hg-border)' }}
+      >
         <div>
-          <h1 id={titleId} className="text-base font-semibold text-zinc-100">
+          <h1 id={titleId} className="text-base font-semibold" style={{ color: 'var(--hg-text)' }}>
             {title}
           </h1>
-          {description ? <p className="mt-1 text-xs text-zinc-400">{description}</p> : null}
+          {description ? (
+            <p className="mt-1 text-xs" style={{ color: 'var(--hg-text-2)' }}>
+              {description}
+            </p>
+          ) : null}
         </div>
         <button
           type="button"
           onClick={() => dialogRef.current?.close()}
           aria-label="Close dialog"
-          className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+          className="rounded-lg p-1.5 transition"
+          style={{ color: 'var(--hg-text-2)' }}
         >
-          <X className="h-4 w-4" />
+          <X aria-hidden="true" className="h-4 w-4" />
         </button>
       </div>
       <div className="p-6">{children}</div>

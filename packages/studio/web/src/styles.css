@@ -1,24 +1,80 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: dark;
-  --bg-canvas: #09090b;
-  --bg-rail: #0d0d10;
-  --bg-surface: #111115;
-  --bg-elevated: #17171c;
-  --border-hairline: rgb(255 255 255 / 0.08);
-  --border-strong: rgb(255 255 255 / 0.14);
-  --text-primary: #f4f4f5;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
-  --focus-ring: #e4e4e7;
-  accent-color: #34d399;
-  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+  color-scheme: light dark;
+
+  /* Reflect <meta name="color-scheme"> override back to CSS cascade */
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* Semantic surfaces (light / dark) */
+  --hg-canvas: light-dark(#f4f6fb, #0c1220);
+  --hg-surface: light-dark(#ffffff, #131b2d);
+  --hg-surface-2: light-dark(#f8fafc, #182238);
+  --hg-surface-hover: light-dark(#f1f5f9, #1c2842);
+  --hg-code-bg: light-dark(#0f172a, #090e1a);
+  --hg-code-fg: #e2e8f0;
+
+  /* High-contrast deep navy sidebar in both schemes for clear visual anchor */
+  --hg-rail: light-dark(#0f172a, #080d18);
+  --hg-rail-border: rgb(255 255 255 / 0.08);
+  --hg-rail-text: #cbd5e1;
+  --hg-rail-muted: #7c8da6;
+  --hg-rail-active-bg: rgb(99 102 241 / 0.16);
+  --hg-rail-active-fg: #ffffff;
+
+  /* Borders & shadows */
+  --hg-border: light-dark(#e2e8f0, rgb(148 163 184 / 0.14));
+  --hg-border-strong: light-dark(#cbd5e1, rgb(148 163 184 / 0.26));
+  --hg-shadow: light-dark(0 1px 2px rgb(15 23 42 / 0.04), 0 1px 2px rgb(0 0 0 / 0.25));
+  --hg-shadow-hover: light-dark(0 4px 14px rgb(15 23 42 / 0.06), 0 6px 18px rgb(0 0 0 / 0.35));
+
+  /* Typography */
+  --hg-text: light-dark(#0f172a, #f1f5f9);
+  --hg-text-2: light-dark(#475569, #94a3b8);
+  --hg-muted: light-dark(#64748b, #64748b);
+
+  /* Brand accent: cobalt/indigo (distinct from neon green AI templates) */
+  --hg-accent: light-dark(#4f46e5, #6366f1);
+  --hg-accent-hover: light-dark(#4338ca, #818cf8);
+  --hg-accent-soft: light-dark(#eef2ff, rgb(99 102 241 / 0.16));
+  --hg-accent-text: light-dark(#4338ca, #a5b4fc);
+
+  /* Status semantics */
+  --hg-pass: light-dark(#059669, #34d399);
+  --hg-pass-soft: light-dark(#ecfdf5, rgb(16 185 129 / 0.14));
+  --hg-pass-border: light-dark(#a7f3d0, rgb(52 211 153 / 0.28));
+
+  --hg-fail: light-dark(#dc2626, #fb7185);
+  --hg-fail-soft: light-dark(#fef2f2, rgb(244 63 94 / 0.14));
+  --hg-fail-border: light-dark(#fecaca, rgb(251 113 133 / 0.28));
+
+  --hg-drift: light-dark(#0284c7, #38bdf8);
+  --hg-drift-soft: light-dark(#f0f9ff, rgb(14 165 233 / 0.14));
+  --hg-drift-border: light-dark(#bae6fd, rgb(56 189 248 / 0.28));
+
+  --hg-warn: light-dark(#d97706, #fbbf24);
+  --hg-warn-soft: light-dark(#fffbeb, rgb(245 158 11 / 0.14));
+  --hg-warn-border: light-dark(#fde68a, rgb(251 191 36 / 0.28));
+
+  accent-color: var(--hg-accent);
+  scrollbar-color: light-dark(#cbd5e1, rgb(148 163 184 / 0.28)) transparent;
+}
+
+/* Fallback for browsers without light-dark() */
+@media (prefers-color-scheme: light) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) {
+    color-scheme: light;
+  }
 }
 
 html {
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background-color: var(--hg-canvas);
+  color: var(--hg-text);
   font-family:
     ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     sans-serif;
@@ -29,22 +85,21 @@ html {
 
 body {
   margin: 0;
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background-color: var(--hg-canvas);
+  color: var(--hg-text);
   min-block-size: 100dvb;
 }
 
 ::selection {
-  background: rgb(52 211 153 / 0.25);
-  color: #ecfdf5;
+  background: rgb(99 102 241 / 0.22);
+  color: var(--hg-text);
 }
 
 :where(a:any-link, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 2px solid var(--hg-accent);
   outline-offset: 2px;
 }
 
-/* Visually hidden utility (reveals on keyboard focus for skip links) */
 @layer utilities {
   .visually-hidden:where(:not(:focus-within, :active)) {
     position: absolute;
@@ -65,43 +120,82 @@ body {
   inset-inline-start: 0.75rem;
   z-index: 60;
   border-radius: 0.5rem;
-  background: #f4f4f5;
-  color: #09090b;
+  background: var(--hg-accent);
+  color: #ffffff;
   padding-inline: 0.875rem;
   padding-block: 0.5rem;
   font-size: 0.8125rem;
   font-weight: 600;
 }
 
-/* Workbench CSS Grid shell */
-.studio-shell {
+/* Primary app shell */
+.hg-shell {
   display: grid;
   min-block-size: 100dvb;
-  grid-template-columns: 14.5rem minmax(0, 1fr);
+  grid-template-columns: 15.25rem minmax(0, 1fr);
   grid-template-areas: "rail main";
 }
 
-.studio-rail {
+.hg-rail {
   grid-area: rail;
   position: sticky;
   inset-block-start: 0;
   block-size: 100dvb;
   display: flex;
   flex-direction: column;
-  border-inline-end: 1px solid var(--border-hairline);
-  background: var(--bg-rail);
+  background: var(--hg-rail);
+  color: var(--hg-rail-text);
+  border-inline-end: 1px solid var(--hg-rail-border);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.studio-main {
+.hg-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-block-size: 2.375rem;
+  border-radius: 0.5rem;
+  padding-inline: 0.75rem;
+  padding-block: 0.5rem;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--hg-rail-text);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.hg-nav-item:hover {
+  background: rgb(255 255 255 / 0.06);
+  color: #ffffff;
+}
+
+.hg-nav-item[aria-current="page"] {
+  background: var(--hg-rail-active-bg);
+  color: var(--hg-rail-active-fg);
+}
+
+.hg-nav-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: 0.45rem;
+  inline-size: 3px;
+  border-radius: 999px;
+  background: #818cf8;
+}
+
+.hg-main {
   grid-area: main;
   min-inline-size: 0;
-  container: studio-main / inline-size;
+  container: hg-main / inline-size;
 }
 
 @media (width < 56rem) {
-  .studio-shell {
+  .hg-shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     grid-template-areas:
@@ -109,99 +203,176 @@ body {
       "main";
   }
 
-  .studio-rail {
-    position: sticky;
+  .hg-rail {
     block-size: auto;
     border-inline-end: 0;
-    border-block-end: 1px solid var(--border-hairline);
+    border-block-end: 1px solid var(--hg-rail-border);
+  }
+
+  .hg-nav-item[aria-current="page"]::before {
+    display: none;
   }
 }
 
-/* Container-aware overview telemetry & operational grid */
-.telemetry-strip {
+/* Elevated card surface */
+.hg-card {
+  background: var(--hg-surface);
+  border: 1px solid var(--hg-border);
+  border-radius: 0.875rem;
+  box-shadow: var(--hg-shadow);
+}
+
+.hg-card-interactive {
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.hg-card-interactive:hover {
+  border-color: var(--hg-border-strong);
+  box-shadow: var(--hg-shadow-hover);
+}
+
+/* Container-aware grids */
+.hg-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid var(--border-hairline);
-  border-radius: 0.625rem;
-  background: var(--bg-surface);
-  overflow: clip;
+  gap: 1rem;
 }
 
-.telemetry-cell {
-  min-inline-size: 0;
-  padding-inline: 1.125rem;
-  padding-block: 0.9375rem;
-}
-
-.telemetry-cell + .telemetry-cell {
-  border-inline-start: 1px solid var(--border-hairline);
-}
-
-@container studio-main (inline-size < 46rem) {
-  .telemetry-strip {
+@container hg-main (inline-size < 54rem) {
+  .hg-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .telemetry-cell:nth-child(3) {
-    border-inline-start: 0;
-  }
-
-  .telemetry-cell:nth-child(n + 3) {
-    border-block-start: 1px solid var(--border-hairline);
-  }
 }
 
-@container studio-main (inline-size < 26rem) {
-  .telemetry-strip {
+@container hg-main (inline-size < 28rem) {
+  .hg-kpi-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .telemetry-cell + .telemetry-cell {
-    border-inline-start: 0;
-    border-block-start: 1px solid var(--border-hairline);
-  }
 }
 
-.workbench-split {
+.hg-analytics-grid {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 1.25rem;
-  align-items: start;
+  gap: 1rem;
+  align-items: stretch;
 }
 
-@container studio-main (inline-size < 54rem) {
-  .workbench-split {
+@container hg-main (inline-size < 54rem) {
+  .hg-analytics-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-/* Semantic table region with sticky header */
-.data-table-region {
+/* Semantic tables */
+.hg-table-wrap {
   overflow-x: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  max-block-size: 26rem;
 }
 
-.data-table {
+.hg-table {
   inline-size: 100%;
   border-collapse: separate;
   border-spacing: 0;
   text-align: start;
 }
 
-.data-table thead th {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 1;
-  background: var(--bg-surface);
-  border-block-end: 1px solid var(--border-hairline);
-  text-wrap: balance;
+.hg-table thead th {
+  background: var(--hg-surface-2);
+  border-block-end: 1px solid var(--hg-border);
+  color: var(--hg-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
-.data-table tbody tr + tr td,
-.data-table tbody tr + tr th {
-  border-block-start: 1px solid rgb(255 255 255 / 0.05);
+.hg-table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+.hg-table tbody tr:hover {
+  background: var(--hg-surface-hover);
+}
+
+.hg-table tbody tr + tr td,
+.hg-table tbody tr + tr th {
+  border-block-start: 1px solid var(--hg-border);
+}
+
+/* Buttons */
+.hg-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-block-size: 2.25rem;
+  border-radius: 0.6rem;
+  background: var(--hg-accent);
+  color: #ffffff;
+  padding-inline: 0.95rem;
+  padding-block: 0.45rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition:
+    background-color 140ms ease,
+    opacity 140ms ease;
+}
+
+.hg-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.hg-btn-primary:hover:not(:disabled) {
+  background: var(--hg-accent-hover);
+}
+
+.hg-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-block-size: 2.25rem;
+  border-radius: 0.6rem;
+  background: var(--hg-surface);
+  color: var(--hg-text);
+  border: 1px solid var(--hg-border-strong);
+  padding-inline: 0.85rem;
+  padding-block: 0.45rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.hg-btn-secondary:hover:not(:disabled) {
+  background: var(--hg-surface-hover);
+}
+
+/* Form controls */
+.hg-input {
+  inline-size: 100%;
+  border-radius: 0.6rem;
+  border: 1px solid var(--hg-border-strong);
+  background: var(--hg-surface);
+  color: var(--hg-text);
+  padding-inline: 0.75rem;
+  padding-block: 0.5rem;
+  font-size: 0.875rem;
+  transition: border-color 140ms ease;
+}
+
+.hg-input::placeholder {
+  color: var(--hg-muted);
+}
+
+.hg-input:focus-visible {
+  border-color: var(--hg-accent);
 }
 
 /* Native <dialog> modal scroll containment (Modern Web Guidance) */
@@ -209,10 +380,13 @@ dialog:modal {
   overscroll-behavior: contain;
   margin: auto;
   max-block-size: calc(100dvb - 2rem);
+  background: var(--hg-surface);
+  color: var(--hg-text);
+  border: 1px solid var(--hg-border-strong);
 }
 
 dialog::backdrop {
-  background: rgb(0 0 0 / 0.72);
+  background: rgb(9 14 26 / 0.62);
   backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;
