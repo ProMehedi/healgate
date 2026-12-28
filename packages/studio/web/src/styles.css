@@ -18,14 +18,24 @@
   --hg-surface-hover: light-dark(#f1f5f9, #1c2842);
   --hg-code-bg: light-dark(#0f172a, #090e1a);
   --hg-code-fg: #e2e8f0;
+  --hg-code-surface: light-dark(#f8fafc, #0b1120);
 
-  /* High-contrast deep navy sidebar in both schemes for clear visual anchor */
-  --hg-rail: light-dark(#0f172a, #080d18);
-  --hg-rail-border: rgb(255 255 255 / 0.08);
-  --hg-rail-text: #cbd5e1;
-  --hg-rail-muted: #7c8da6;
-  --hg-rail-active-bg: rgb(99 102 241 / 0.16);
-  --hg-rail-active-fg: #ffffff;
+  /* Theme-adaptive sidebar rail (clean white in light mode, deep slate in dark mode) */
+  --hg-rail: light-dark(#ffffff, #090e1a);
+  --hg-rail-border: light-dark(#e2e8f0, rgb(148 163 184 / 0.14));
+  --hg-rail-text: light-dark(#475569, #cbd5e1);
+  --hg-rail-heading: light-dark(#0f172a, #f8fafc);
+  --hg-rail-muted: light-dark(#64748b, #7c8da6);
+  --hg-rail-hover-bg: light-dark(#f1f5f9, rgb(255 255 255 / 0.06));
+  --hg-rail-hover-fg: light-dark(#0f172a, #ffffff);
+  --hg-rail-card-bg: light-dark(#f8fafc, rgb(255 255 255 / 0.04));
+  --hg-rail-active-bg: light-dark(#eef2ff, rgb(99 102 241 / 0.16));
+  --hg-rail-active-fg: light-dark(#3730a3, #ffffff);
+  --hg-rail-active-icon: light-dark(#4f46e5, #a5b4fc);
+  --hg-rail-active-bar: light-dark(#4f46e5, #818cf8);
+  --hg-rail-icon: light-dark(#64748b, #94a3b8);
+  --hg-rail-pill-bg: light-dark(#f1f5f9, rgb(255 255 255 / 0.1));
+  --hg-rail-pill-fg: light-dark(#475569, #cbd5e1);
 
   /* Borders & shadows */
   --hg-border: light-dark(#e2e8f0, rgb(148 163 184 / 0.14));
@@ -91,8 +101,8 @@ body {
 }
 
 ::selection {
-  background: rgb(99 102 241 / 0.22);
-  color: var(--hg-text);
+  background: rgb(99 102 241 / 0.32);
+  color: inherit;
 }
 
 :where(a:any-link, button, input, select, textarea, [tabindex]):focus-visible {
@@ -169,13 +179,14 @@ body {
 }
 
 .hg-nav-item:hover {
-  background: rgb(255 255 255 / 0.06);
-  color: #ffffff;
+  background: var(--hg-rail-hover-bg);
+  color: var(--hg-rail-hover-fg);
 }
 
 .hg-nav-item[aria-current="page"] {
   background: var(--hg-rail-active-bg);
   color: var(--hg-rail-active-fg);
+  font-weight: 600;
 }
 
 .hg-nav-item[aria-current="page"]::before {
@@ -185,7 +196,7 @@ body {
   inset-block: 0.45rem;
   inline-size: 3px;
   border-radius: 999px;
-  background: #818cf8;
+  background: var(--hg-rail-active-bar);
 }
 
 .hg-main {

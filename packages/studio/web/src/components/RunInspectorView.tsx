@@ -1,6 +1,8 @@
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   Play,
   ShieldAlert,
   ShieldCheck,
@@ -10,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { applyDriftFixApi, type DriftPreviewResponse, previewDriftFixApi } from '../api';
+import type { ResolvedTheme } from '../theme';
 import type { HealgateCluster, RunRecord, TriageVerdict } from '../types';
 import { DiffBlock } from './DiffBlock';
 import { ModalDialog } from './ModalDialog';
@@ -17,6 +20,7 @@ import { ModalDialog } from './ModalDialog';
 interface RunInspectorViewProps {
   runs: RunRecord[];
   selectedRunId: string | null;
+  theme: ResolvedTheme;
   onSelectRun: (runId: string) => void;
   isRunning: boolean;
   onRerun: (flowSlug?: string) => void;
@@ -62,22 +66,33 @@ function verdictTokens(verdict: TriageVerdict): {
   };
 }
 
-function DiffExcerpt({ excerpt }: { excerpt: string }) {
+function LogOutput({ text }: { text: string }) {
+  const lines = text.split(/\r?\n/);
+  let idx = 0;
   return (
     <pre
-      className="mt-2 overflow-x-auto rounded-xl border p-3 font-mono text-xs leading-relaxed text-slate-300"
-      style={{ background: 'var(--hg-code-bg)', borderColor: 'var(--hg-border-strong)' }}
+      className="max-h-96 overflow-auto p-4 font-mono text-[0.75rem] leading-[1.6]"
+      style={{ background: 'var(--hg-code-surface)', color: 'var(--hg-text)' }}
     >
-      {excerpt.split('\n').map((line, i) => {
-        const key = `${i}-${line.slice(0, 16)}`;
-        let cls = 'text-slate-400';
-        if (line.startsWith('+') && !line.startsWith('+++'))
-          cls = 'text-emerald-300 bg-emerald-500/15';
-        else if (line.startsWith('-') && !line.startsWith('---'))
-          cls = 'text-rose-300 bg-rose-500/15';
-        else if (line.startsWith('@@')) cls = 'text-sky-300';
+      {lines.map((line) => {
+        idx += 1;
+        const key = `lg-${idx}-${line.slice(0, 12)}`;
+        let color = 'var(--hg-text-2)';
+        if (/^\s*(?:Error:|TimeoutError:|\d+\s+failed\b|✗|×)/.test(line)) {
+          color = 'var(--hg-fail)';
+        } else if (/\bpassed\b|✓/.test(line)) {
+          color = 'var(--hg-pass)';
+        } else if (/^\s*\[WebServer\]\s*⚠|^\s*⚠|Warning:/i.test(line)) {
+          color = 'var(--hg-warn)';
+        } else if (/^\s*\[WebServer\]/.test(line)) {
+          color = 'var(--hg-muted)';
+        } else if (/^\s*>\s*\d+\s*\|/.test(line)) {
+          color = 'var(--hg-fail)';
+        } else if (/^\s*\[\d+\/\d+\]/.test(line)) {
+          color = 'var(--hg-accent-text)';
+        }
         return (
-          <div key={key} className={`px-1 ${cls}`}>
+          <div key={key} className="whitespace-pre-wrap break-words" style={{ color }}>
             {line || ' '}
           </div>
         );
@@ -88,9 +103,11 @@ function DiffExcerpt({ excerpt }: { excerpt: string }) {
 
 function ClusterCard({
   cluster,
+  theme,
   onPreviewDrift,
 }: {
   cluster: HealgateCluster;
+  theme: ResolvedTheme;
   onPreviewDrift: (rootCauseKey: string) => void;
 }) {
   const token = verdictTokens(cluster.verdict);
@@ -179,7 +196,7 @@ function ClusterCard({
       ) : null}
 
       {cluster.diffExcerpts.length > 0 ? (
-        <div className="mt-3">
+        <div className="mt-3 space-y-2">
           <div
             className="text-[11px] font-semibold uppercase tracking-wide"
             style={{ color: 'var(--hg-text-2)' }}
@@ -187,7 +204,7 @@ function ClusterCard({
             Git diff evidence
           </div>
           {cluster.diffExcerpts.slice(0, 2).map((excerpt) => (
-            <DiffExcerpt key={excerpt.slice(0, 40)} excerpt={excerpt} />
+            <DiffBlock key={excerpt.slice(0, 40)} diff={excerpt} theme={theme} />
           ))}
         </div>
       ) : null}
@@ -208,6 +225,7 @@ function ClusterCard({
 export function RunInspectorView({
   runs,
   selectedRunId,
+  theme,
   onSelectRun,
   isRunning,
   onRerun,
@@ -215,6 +233,7 @@ export function RunInspectorView({
   onNotify,
 }: RunInspectorViewProps) {
   const selected = runs.find((r) => r.runId === selectedRunId) ?? runs[0] ?? null;
+  const [copiedLog, setCopiedLog] = useState(false);
   const [driftModalOpen, setDriftModalOpen] = useState(false);
   const [driftRootCauseKey, setDriftRootCauseKey] = useState<string | undefined>(undefined);
   const [driftPreview, setDriftPreview] = useState<DriftPreviewResponse['preview'] | null>(null);
@@ -441,6 +460,7 @@ export function RunInspectorView({
                       <ClusterCard
                         key={cluster.clusterId}
                         cluster={cluster}
+                        theme={theme}
                         onPreviewDrift={handleOpenDriftPreview}
                       />
                     ))
@@ -450,18 +470,60 @@ export function RunInspectorView({
 
               <div
                 className="overflow-hidden rounded-xl border"
-                style={{ borderColor: 'var(--hg-border-strong)', background: 'var(--hg-code-bg)' }}
+                style={{
+                  borderColor: 'var(--hg-border-strong)',
+                  background: 'var(--hg-code-surface)',
+                }}
               >
-                <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 text-xs text-slate-400">
+                <div
+                  className="flex items-center justify-between border-b px-4 py-2.5 text-xs"
+                  style={{
+                    background: 'var(--hg-surface-2)',
+                    borderColor: 'var(--hg-border)',
+                    color: 'var(--hg-text-2)',
+                  }}
+                >
                   <span className="inline-flex items-center gap-1.5 font-mono">
                     <Terminal aria-hidden="true" className="h-3.5 w-3.5" />
                     {selected.command}
                   </span>
-                  <span>exit {selected.exitCode}</span>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono">exit {selected.exitCode}</span>
+                    {selected.outputTail ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(selected.outputTail);
+                            setCopiedLog(true);
+                            window.setTimeout(() => setCopiedLog(false), 1800);
+                          } catch {
+                            // Ignore clipboard failure
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[0.6875rem] transition"
+                        style={{
+                          background: 'var(--hg-surface)',
+                          borderColor: 'var(--hg-border-strong)',
+                          color: copiedLog ? 'var(--hg-pass)' : 'var(--hg-text-2)',
+                        }}
+                      >
+                        {copiedLog ? (
+                          <>
+                            <Check aria-hidden="true" className="h-3 w-3" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy aria-hidden="true" className="h-3 w-3" />
+                            Copy
+                          </>
+                        )}
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-                <pre className="max-h-96 overflow-auto p-4 font-mono text-xs leading-relaxed text-slate-200">
-                  {selected.outputTail || '(no console output captured)'}
-                </pre>
+                <LogOutput text={selected.outputTail || '(no console output captured)'} />
               </div>
             </div>
           )}
@@ -497,7 +559,7 @@ export function RunInspectorView({
                   0 tokens ($0.00)
                 </span>
               </div>
-              <DiffBlock diff={driftPreview.unifiedDiff} />
+              <DiffBlock diff={driftPreview.unifiedDiff} theme={theme} language="typescript" />
             </div>
           ) : null}
 

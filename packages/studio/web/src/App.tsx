@@ -186,7 +186,7 @@ export function App() {
         Skip to content
       </a>
 
-      {/* High-Contrast Navigation Sidebar */}
+      {/* Theme-Adaptive Navigation Sidebar */}
       <aside className="hg-rail">
         <div
           className="flex items-center justify-between gap-2 border-b px-4 py-4"
@@ -195,7 +195,10 @@ export function App() {
           <div className="flex min-w-0 items-center gap-2.5">
             <HealgateMark />
             <div className="min-w-0">
-              <div className="truncate text-[0.9rem] font-bold tracking-tight text-white">
+              <div
+                className="truncate text-[0.9rem] font-bold tracking-tight"
+                style={{ color: 'var(--hg-rail-heading)' }}
+              >
                 healgate
               </div>
               <div
@@ -209,7 +212,7 @@ export function App() {
           {isRunning ? (
             <span
               title="Test run active"
-              className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-400"
+              className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500"
             />
           ) : null}
         </div>
@@ -232,15 +235,21 @@ export function App() {
                 <span className="flex min-w-0 items-center gap-2.5">
                   <Icon
                     aria-hidden="true"
-                    className={`h-4 w-4 shrink-0 ${active ? 'text-indigo-300' : 'text-slate-400'}`}
+                    className="h-4 w-4 shrink-0"
+                    style={{
+                      color: active ? 'var(--hg-rail-active-icon)' : 'var(--hg-rail-icon)',
+                    }}
                   />
                   <span className="truncate">{item.label}</span>
                 </span>
                 {item.pill ? (
                   <span
-                    className={`hidden rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] font-bold leading-none tabular-nums md:inline-flex ${
-                      item.pill.alert ? 'bg-rose-500 text-white' : 'bg-white/10 text-slate-300'
-                    }`}
+                    className="hidden rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] font-bold leading-none tabular-nums md:inline-flex"
+                    style={
+                      item.pill.alert
+                        ? { background: '#e11d48', color: '#ffffff' }
+                        : { background: 'var(--hg-rail-pill-bg)', color: 'var(--hg-rail-pill-fg)' }
+                    }
                   >
                     {item.pill.value}
                   </span>
@@ -256,22 +265,34 @@ export function App() {
           style={{ borderColor: 'var(--hg-rail-border)' }}
         >
           {project ? (
-            <div className="mb-3 rounded-lg bg-white/[0.04] px-3 py-2.5 text-[0.72rem]">
+            <div
+              className="mb-3 rounded-lg border px-3 py-2.5 text-[0.72rem]"
+              style={{
+                background: 'var(--hg-rail-card-bg)',
+                borderColor: 'var(--hg-rail-border)',
+              }}
+            >
               <div className="flex items-center justify-between gap-2">
                 <span style={{ color: 'var(--hg-rail-muted)' }}>BYOK AI</span>
-                <span className="inline-flex items-center gap-1.5 font-medium text-slate-200">
+                <span
+                  className="inline-flex items-center gap-1.5 font-medium"
+                  style={{ color: 'var(--hg-rail-heading)' }}
+                >
                   <span
                     aria-hidden="true"
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      hasConfiguredByok ? 'bg-emerald-400' : 'bg-slate-500'
-                    }`}
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{
+                      background: hasConfiguredByok ? 'var(--hg-pass)' : 'var(--hg-rail-muted)',
+                    }}
                   />
                   {hasConfiguredByok ? settings?.defaultProvider : 'Not set'}
                 </span>
               </div>
               <div className="mt-1.5 flex items-center justify-between gap-2">
                 <span style={{ color: 'var(--hg-rail-muted)' }}>Runs</span>
-                <span className="font-mono font-semibold text-emerald-400">$0.00 / run</span>
+                <span className="font-mono font-semibold" style={{ color: 'var(--hg-pass)' }}>
+                  $0.00 / run
+                </span>
               </div>
             </div>
           ) : null}
@@ -280,13 +301,18 @@ export function App() {
             type="button"
             onClick={toggleTheme}
             aria-label={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-[0.75rem] font-medium text-slate-300 transition hover:bg-white/[0.06] hover:text-white"
+            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-[0.75rem] font-medium transition hover:opacity-90"
+            style={{
+              background: 'var(--hg-rail-card-bg)',
+              color: 'var(--hg-rail-heading)',
+              border: '1px solid var(--hg-rail-border)',
+            }}
           >
             <span className="flex items-center gap-2">
               {resolvedTheme === 'dark' ? (
-                <Sun aria-hidden="true" className="h-3.5 w-3.5 text-amber-300" />
+                <Sun aria-hidden="true" className="h-3.5 w-3.5 text-amber-400" />
               ) : (
-                <Moon aria-hidden="true" className="h-3.5 w-3.5 text-indigo-300" />
+                <Moon aria-hidden="true" className="h-3.5 w-3.5 text-indigo-500" />
               )}
               <span>{resolvedTheme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
             </span>
@@ -360,6 +386,7 @@ export function App() {
                 <FlowsView
                   flows={flows}
                   settings={settings}
+                  theme={resolvedTheme}
                   isRunning={isRunning}
                   onRunFlow={(slug) => handleRun(slug)}
                   onRefresh={refreshAll}
@@ -374,6 +401,7 @@ export function App() {
                 <RunInspectorView
                   runs={runs}
                   selectedRunId={selectedRunId}
+                  theme={resolvedTheme}
                   onSelectRun={setSelectedRunId}
                   isRunning={isRunning}
                   onRerun={(slug) => handleRun(slug)}

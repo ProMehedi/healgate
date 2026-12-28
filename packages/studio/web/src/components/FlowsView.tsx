@@ -8,7 +8,9 @@ import {
   type RewritePreviewResponse,
   streamCreateFlow,
 } from '../api';
+import type { ResolvedTheme } from '../theme';
 import type { FlowItem, PublicSettings } from '../types';
+import { CodeBlock } from './CodeBlock';
 import { DiffBlock } from './DiffBlock';
 import { ModalDialog } from './ModalDialog';
 
@@ -16,6 +18,7 @@ interface FlowsViewProps {
   flows: FlowItem[];
   initialSelectedSlug?: string | null;
   settings: PublicSettings | null;
+  theme: ResolvedTheme;
   isRunning: boolean;
   onRunFlow: (slug: string) => void;
   onRefresh: () => void;
@@ -29,6 +32,7 @@ export function FlowsView({
   flows,
   initialSelectedSlug,
   settings,
+  theme,
   isRunning,
   onRunFlow,
   onRefresh,
@@ -426,19 +430,28 @@ export function FlowsView({
                 </div>
               </div>
 
-              <div style={{ background: 'var(--hg-code-bg)', color: 'var(--hg-code-fg)' }}>
-                <div className="flex items-center justify-between border-b border-white/10 px-5 py-2.5 text-xs text-slate-400">
+              <div style={{ background: 'var(--hg-code-surface)' }}>
+                <div
+                  className="flex items-center justify-between border-b px-5 py-2.5 text-xs"
+                  style={{ borderColor: 'var(--hg-border)', color: 'var(--hg-text-2)' }}
+                >
                   <span className="inline-flex items-center gap-1.5 font-mono">
                     <Code2 aria-hidden="true" className="h-3.5 w-3.5" />
                     Standard Playwright Spec
                   </span>
                   <span>{selectedFlow.existsOnDisk ? 'On disk' : 'Missing on disk'}</span>
                 </div>
-                <pre className="max-h-[480px] overflow-auto p-5 font-mono text-xs leading-relaxed text-slate-200">
-                  {loadingCode
-                    ? 'Loading spec code...'
-                    : (specCode ?? '// Spec file could not be read.')}
-                </pre>
+                {loadingCode ? (
+                  <div className="p-5 font-mono text-xs" style={{ color: 'var(--hg-text-2)' }}>
+                    Loading spec code...
+                  </div>
+                ) : specCode ? (
+                  <CodeBlock code={specCode} language="typescript" theme={theme} />
+                ) : (
+                  <div className="p-5 font-mono text-xs" style={{ color: 'var(--hg-text-2)' }}>
+                    {'// Spec file could not be read.'}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -610,7 +623,7 @@ export function FlowsView({
                 </span>
               </div>
               {rewritePreview.unifiedDiff ? (
-                <DiffBlock diff={rewritePreview.unifiedDiff} />
+                <DiffBlock diff={rewritePreview.unifiedDiff} theme={theme} language="typescript" />
               ) : (
                 <div
                   className="rounded-xl border p-3 text-xs"
