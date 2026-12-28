@@ -9,7 +9,7 @@
 [![npm @healgate/reporter](https://img.shields.io/npm/v/%40healgate%2Freporter?label=%40healgate%2Freporter)](https://www.npmjs.com/package/@healgate/reporter)
 [![npm @healgate/studio](https://img.shields.io/npm/v/%40healgate%2Fstudio?label=%40healgate%2Fstudio)](https://www.npmjs.com/package/@healgate/studio)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![Node >=20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](./package.json)
+[![Node >=20 (Studio >=22)](https://img.shields.io/badge/node-%3E%3D20%20(Studio%20%3E%3D22)-brightgreen.svg)](./package.json)
 [![Playwright >=1.57](https://img.shields.io/badge/playwright-%3E%3D1.57.0-45ba4b.svg)](./docs/spike-findings.md)
 
 [Quickstart (10s)](#quickstart-in-10-seconds) · [Visual Flow Editor](#create-once-with-ai--edit-visually-at-0) · [Pre-Heal Gate](#0-runs-protected-by-the-pre-heal-gate) · [Headless / CI-Only Setup](#headless--ci-only-setup-without-studio) · [Benchmarks](#measured-evidence--benchmarks)
@@ -83,7 +83,7 @@ Clicking **Run ($0)** (or running `npx healgate run`) executes plain Playwright 
 
 <img src="./docs/assets/studio-triage.png" alt="healgate Studio Runs & Triage Inspector — APP_ERROR Pre-Heal Gate blocking AI rewrite with cited network evidence and Playwright logs" width="920" />
 
-- **Real app bugs are blocked (`APP_ERROR`):** Catches HTTP `5xx`, unexpected `401/403/404`, silent HTTP **`200 OK` GraphQL `errors[]`**, Next.js Server Action RSC Flight crashes (`.htc`), uncaught `pageerror`, and React Error Boundary DOM collapses (even when a clickable `Retry` button is on screen).
+- **Real app bugs are blocked (`APP_ERROR`):** Catches HTTP `5xx`, unexpected `401/403/404`, silent HTTP **`200 OK` GraphQL `errors[]`**, Next.js Server Action RSC Flight crashes (`text/x-component`), uncaught `pageerror`, and React Error Boundary DOM collapses (even when a clickable `Retry` button is on screen).
 - **Legitimate UI renames are proven (`UI_DRIFT`):** When app signals are spotless _and_ your `git diff` + ARIA snapshot prove a rename (e.g. `Submit` → `Create Project`), Studio offers a **1-click $0 deterministic fix** verified live with Playwright and rolled back byte-for-byte if verification fails.
 - **Built-in secret redaction:** Scrubs `Authorization`, cookies, JWTs, API keys, DB URLs, and password fields before writing `.gatekeeper/` JSONL or PR comments.
 
@@ -200,12 +200,15 @@ Running Playwright across shards? See [packages/action/README.md](./packages/act
 
 ## How this compares
 
-| Approach                                     | Visual Studio + plain `.spec.ts`?  | Cost on test runs | Catches silent `200` GraphQL / RSC & Error Boundaries? | Local-only privacy?         |
-| :------------------------------------------- | :--------------------------------- | :---------------- | :----------------------------------------------------- | :-------------------------- |
-| **`healgate` + Studio**                      | **Yes** (Visual Flow + TS Code)    | **$0 forever**    | **Yes** — deterministic `trace.zip` + `git diff` gate  | **Yes** (`127.0.0.1`, BYOK) |
-| Cloud AI QA platforms (token-per-run agents) | Proprietary runner / cloud lock-in | Paid per run      | Relies on LLM judgment over screenshots/DOM            | Cloud-hosted                |
-| DIY coding agent (feeding error text to LLM) | No visual studio                   | Tokens per retry  | Misses `trace.zip` HTTP `200` bodies & DOM collapse    | Varies                      |
-| Runtime self-healing selector libraries      | No                                 | Runtime overhead  | **No** — falls back silently to wrong controls         | Local                       |
+| Approach                                     | Visual Studio + plain `.spec.ts`?  | Cost on test runs                 | Catches silent `200` GraphQL / RSC & Error Boundaries? | Local-only privacy?         |
+| :------------------------------------------- | :--------------------------------- | :-------------------------------- | :----------------------------------------------------- | :-------------------------- |
+| **`healgate` + Studio**                      | **Yes** (Visual Flow + TS Code)    | **$0 forever**                    | **Yes** — deterministic `trace.zip` + `git diff` gate  | **Yes** (`127.0.0.1`, BYOK) |
+| Playwright Test Agents (`healer`)            | No visual studio                   | $0 on green / LLM loop on failure | Relies on LLM judgment without a Pre-Heal Gate         | Local (BYOK / MCP)          |
+| Cloud AI QA platforms (token-per-run agents) | Proprietary runner / cloud lock-in | Paid per run                      | Relies on LLM judgment over screenshots/DOM            | Cloud-hosted                |
+| DIY coding agent (feeding error text to LLM) | No visual studio                   | Tokens per retry                  | Misses `trace.zip` HTTP `200` bodies & DOM collapse    | Varies                      |
+| Runtime self-healing selector libraries      | No                                 | Runtime overhead                  | **No** — falls back silently to wrong controls         | Local                       |
+
+> **Using Playwright Test Agents, Claude Code, Cursor, or Codex?** Run `npx healgate triage --json` in front of your agent so it only edits locators when the deterministic gate returns `UI_DRIFT`.
 
 ---
 
