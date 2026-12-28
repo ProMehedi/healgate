@@ -1,4 +1,4 @@
-export type AiProviderId = 'openai' | 'anthropic' | 'google';
+export type AiProviderId = 'openai' | 'anthropic' | 'google' | 'deepseek';
 export type TriageVerdict = 'APP_ERROR' | 'UI_DRIFT' | 'VALUE_MISMATCH' | 'FLAKE' | 'UNKNOWN';
 
 export interface ProjectOverview {

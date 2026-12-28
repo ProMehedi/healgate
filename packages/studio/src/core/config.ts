@@ -6,13 +6,18 @@ export type FrameworkId =
 
 export type PackageManager = 'pnpm' | 'npm' | 'yarn' | 'bun';
 
-export type AiProviderId = 'openai' | 'anthropic' | 'google';
+export type AiProviderId = 'openai' | 'anthropic' | 'google' | 'deepseek';
 
 export const DEFAULT_MODELS: Record<AiProviderId, string> = {
   openai: 'gpt-4o',
   anthropic: 'claude-sonnet-4-5',
   google: 'gemini-2.5-flash',
+  deepseek: 'deepseek-chat',
 };
+
+export function isAiProviderId(value: unknown): value is AiProviderId {
+  return value === 'openai' || value === 'anthropic' || value === 'google' || value === 'deepseek';
+}
 
 export const HEALGATE_DIR = '.healgate';
 export const HEALGATE_CONFIG_FILE = 'config.json';

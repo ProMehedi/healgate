@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import type { AiProviderId } from './core/config.js';
+import { type AiProviderId, isAiProviderId } from './core/config.js';
 import { type InitResult, initProject } from './core/init.js';
 import { runTests } from './core/runner.js';
 import type { RunRecord, TriageVerdict } from './core/runs.js';
@@ -106,7 +106,7 @@ export function getCreateHelpText(): string {
     'Options:',
     '  --dir <path>         Target project directory (default: current directory)',
     '  --name <name>        Optional flow name / slug override',
-    '  --provider <id>      Override BYOK provider (openai | anthropic | google)',
+    '  --provider <id>      Override BYOK provider (openai | anthropic | google | deepseek)',
     '  --model <id>         Override model ID',
     '  --headed             Watch the browser live during exploration & verification',
     '  --no-verify          Skip live plain-Playwright verification after compiling',
@@ -127,7 +127,7 @@ export function getRewriteHelpText(): string {
     '  --dir <path>         Target project directory (default: current directory)',
     '  --apply              Apply the previewed edit and verify with Playwright ($0)',
     '  --no-verify          Skip live Playwright verification when used with --apply',
-    '  --provider <id>      Override BYOK provider (openai | anthropic | google)',
+    '  --provider <id>      Override BYOK provider (openai | anthropic | google | deepseek)',
     '  --model <id>         Override model ID',
     '  --json               Print structured JSON output',
     '  -h, --help           Show this help',
@@ -483,13 +483,9 @@ async function handleCreateCommand(args: string[], io: CliIo): Promise<number> {
 
   let provider: AiProviderId | undefined;
   if (typeof values.provider === 'string') {
-    if (
-      values.provider !== 'openai' &&
-      values.provider !== 'anthropic' &&
-      values.provider !== 'google'
-    ) {
+    if (!isAiProviderId(values.provider)) {
       io.stderr(
-        `healgate create: invalid --provider "${values.provider}". Use openai, anthropic, or google.\n`,
+        `healgate create: invalid --provider "${values.provider}". Use openai, anthropic, google, or deepseek.\n`,
       );
       return 2;
     }
@@ -580,13 +576,9 @@ async function handleRewriteCommand(args: string[], io: CliIo): Promise<number> 
 
   let provider: AiProviderId | undefined;
   if (typeof values.provider === 'string') {
-    if (
-      values.provider !== 'openai' &&
-      values.provider !== 'anthropic' &&
-      values.provider !== 'google'
-    ) {
+    if (!isAiProviderId(values.provider)) {
       io.stderr(
-        `healgate rewrite: invalid --provider "${values.provider}". Use openai, anthropic, or google.\n`,
+        `healgate rewrite: invalid --provider "${values.provider}". Use openai, anthropic, google, or deepseek.\n`,
       );
       return 2;
     }

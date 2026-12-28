@@ -46,5 +46,14 @@ export function createByokLanguageModel(
       const google = createGoogleGenerativeAI({ apiKey: key });
       return { provider, modelId, model: google(modelId) };
     }
+    case 'deepseek': {
+      // DeepSeek is OpenAI-compatible but supports /chat/completions only (not /responses).
+      const deepseek = createOpenAI({
+        apiKey: key,
+        baseURL: 'https://api.deepseek.com',
+        name: 'deepseek',
+      });
+      return { provider, modelId, model: deepseek.chat(modelId) };
+    }
   }
 }

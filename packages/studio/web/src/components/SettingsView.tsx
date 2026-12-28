@@ -32,6 +32,11 @@ const PROVIDER_META: Record<
     placeholder: 'AIza...',
     suggestedModels: ['gemini-2.5-flash', 'gemini-2.5-pro'],
   },
+  deepseek: {
+    label: 'DeepSeek',
+    placeholder: 'sk-...',
+    suggestedModels: ['deepseek-chat', 'deepseek-reasoner'],
+  },
 };
 
 export function SettingsView({
@@ -48,6 +53,7 @@ export function SettingsView({
     openai: '',
     anthropic: '',
     google: '',
+    deepseek: '',
   });
   const [saving, setSaving] = useState(false);
 
@@ -55,7 +61,7 @@ export function SettingsView({
     setSaving(true);
     try {
       const apiKeys: Partial<Record<AiProviderId, string>> = {};
-      for (const id of ['openai', 'anthropic', 'google'] as const) {
+      for (const id of ['openai', 'anthropic', 'google', 'deepseek'] as const) {
         if (keyInputs[id].trim()) apiKeys[id] = keyInputs[id].trim();
       }
       const next = await saveSettingsApi({
@@ -63,7 +69,7 @@ export function SettingsView({
         defaultModel: model.trim() || settings.defaultModels[provider],
         ...(Object.keys(apiKeys).length > 0 ? { apiKeys } : {}),
       });
-      setKeyInputs({ openai: '', anthropic: '', google: '' });
+      setKeyInputs({ openai: '', anthropic: '', google: '', deepseek: '' });
       onUpdated(next);
       onNotify('Settings saved locally to .healgate/.env.local.');
     } catch (err: unknown) {
@@ -228,6 +234,7 @@ export function SettingsView({
               <option value="openai">OpenAI</option>
               <option value="anthropic">Anthropic Claude</option>
               <option value="google">Google Gemini</option>
+              <option value="deepseek">DeepSeek</option>
             </select>
           </div>
 

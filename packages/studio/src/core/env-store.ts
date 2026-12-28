@@ -5,6 +5,7 @@ import {
   DEFAULT_MODELS,
   HEALGATE_DIR,
   HEALGATE_ENV_FILE,
+  isAiProviderId,
   loadConfig,
   saveConfig,
 } from './config.js';
@@ -13,13 +14,14 @@ export const PROVIDER_ENV_VARS: Record<AiProviderId, string> = {
   openai: 'OPENAI_API_KEY',
   anthropic: 'ANTHROPIC_API_KEY',
   google: 'GEMINI_API_KEY',
+  deepseek: 'DEEPSEEK_API_KEY',
 };
 
 const PROVIDER_FALLBACK_ENV_VARS: Partial<Record<AiProviderId, string[]>> = {
   google: ['GOOGLE_GENERATIVE_AI_API_KEY'],
 };
 
-export const ALL_PROVIDERS: AiProviderId[] = ['openai', 'anthropic', 'google'];
+export const ALL_PROVIDERS: AiProviderId[] = ['openai', 'anthropic', 'google', 'deepseek'];
 
 export interface ProviderKeyStatus {
   provider: AiProviderId;
@@ -167,16 +169,12 @@ export function getPublicSettings(
   };
 }
 
-function isValidProvider(value: unknown): value is AiProviderId {
-  return value === 'openai' || value === 'anthropic' || value === 'google';
-}
-
 export function updateSettings(
   projectDir: string,
   input: UpdateSettingsInput,
   env: NodeJS.ProcessEnv = process.env,
 ): PublicSettings {
-  if (input.defaultProvider !== undefined && !isValidProvider(input.defaultProvider)) {
+  if (input.defaultProvider !== undefined && !isAiProviderId(input.defaultProvider)) {
     throw new Error(`Unsupported provider "${String(input.defaultProvider)}".`);
   }
 
@@ -185,7 +183,7 @@ export function updateSettings(
     let dirty = false;
 
     for (const [providerKey, rawValue] of Object.entries(input.apiKeys)) {
-      if (!isValidProvider(providerKey)) {
+      if (!isAiProviderId(providerKey)) {
         throw new Error(`Unsupported provider "${providerKey}".`);
       }
       const envVar = PROVIDER_ENV_VARS[providerKey];

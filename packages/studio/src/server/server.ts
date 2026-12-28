@@ -17,7 +17,7 @@ import {
   type RewritePreviewOptions,
   type RewritePreviewResult,
 } from '../ai/rewrite.js';
-import { type AiProviderId, loadConfig } from '../core/config.js';
+import { type AiProviderId, isAiProviderId, loadConfig } from '../core/config.js';
 import { detectProject } from '../core/detect.js';
 import {
   applyDriftFix,
@@ -339,10 +339,9 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
         }
 
         const rawProvider = body.provider;
-        const provider: AiProviderId | undefined =
-          rawProvider === 'openai' || rawProvider === 'anthropic' || rawProvider === 'google'
-            ? rawProvider
-            : undefined;
+        const provider: AiProviderId | undefined = isAiProviderId(rawProvider)
+          ? rawProvider
+          : undefined;
         const model = typeof body.model === 'string' ? body.model : undefined;
         const name = typeof body.name === 'string' ? body.name : undefined;
         const headed = body.headed === true;
