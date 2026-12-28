@@ -1,4 +1,14 @@
-import { CheckCircle2, Code2, Play, Plus, Search, Sparkles, Trash2, XCircle } from 'lucide-react';
+import {
+  ArrowUpRight,
+  CheckCircle2,
+  Code2,
+  Play,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   applyRewriteApi,
@@ -6,7 +16,6 @@ import {
   fetchFlowDetail,
   previewRewriteApi,
   type RewritePreviewResponse,
-  streamCreateFlow,
 } from '../api';
 import type { ResolvedTheme } from '../theme';
 import type { FlowItem, PublicSettings } from '../types';
@@ -23,9 +32,8 @@ interface FlowsViewProps {
   onRunFlow: (slug: string) => void;
   onRefresh: () => void;
   onNotify: (msg: string) => void;
-  onOpenSettings: () => void;
-  newFlowModalOpen: boolean;
-  onSetNewFlowModalOpen: (open: boolean) => void;
+  onOpenNewFlow: () => void;
+  onInspectRun: (runId: string) => void;
 }
 
 export function FlowsView({
@@ -37,9 +45,8 @@ export function FlowsView({
   onRunFlow,
   onRefresh,
   onNotify,
-  onOpenSettings,
-  newFlowModalOpen,
-  onSetNewFlowModalOpen,
+  onOpenNewFlow,
+  onInspectRun,
 }: FlowsViewProps) {
   const [selectedSlug, setSelectedSlug] = useState<string | null>(
     initialSelectedSlug ?? flows[0]?.slug ?? null,
@@ -54,11 +61,7 @@ export function FlowsView({
 
   const [specCode, setSpecCode] = useState<string | null>(null);
   const [loadingCode, setLoadingCode] = useState(false);
-  const [newPrompt, setNewPrompt] = useState('');
-  const [newName, setNewName] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [createLog, setCreateLog] = useState<Array<{ id: number; text: string }>>([]);
-  const [createError, setCreateError] = useState<string | null>(null);
+
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editPrompt, setEditPrompt] = useState('');
   const [rewritePreview, setRewritePreview] = useState<RewritePreviewResponse['preview'] | null>(
@@ -66,7 +69,11 @@ export function FlowsView({
   );
   const [rewriteLoading, setRewriteLoading] = useState(false);
   const [rewriteApplying, setRewriteApplying] = useState(false);
-  const [rewriteError, setRewriteError] = useState<string | null>(null);
+  const [rewriteError, setRewriteError] = useState<{
+    message: string;
+    runId?: string;
+    canSaveDraft?: boolean;
+  } | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const normalizedQuery = query.trim().toLowerCase();
@@ -108,49 +115,6 @@ export function FlowsView({
     };
   }, [activeSlug]);
 
-  const activeProviderConfigured = Boolean(
-    settings?.providers.find((p) => p.provider === settings.defaultProvider)?.configured,
-  );
-
-  const handleCreateFlow = async () => {
-    if (!newPrompt.trim() || creating) return;
-    setCreating(true);
-    setCreateError(null);
-    let nextId = 1;
-    setCreateLog([{ id: 0, text: 'Starting BYOK AI browser exploration...' }]);
-
-    await streamCreateFlow(
-      {
-        prompt: newPrompt.trim(),
-        ...(newName.trim() ? { name: newName.trim() } : {}),
-      },
-      {
-        onStatus: (msg) => {
-          const id = nextId;
-          nextId += 1;
-          setCreateLog((prev) => [...prev, { id, text: msg }]);
-        },
-        onComplete: (result) => {
-          setCreating(false);
-          setNewPrompt('');
-          setNewName('');
-          onSetNewFlowModalOpen(false);
-          setSelectedSlug(result.flow.slug);
-          onNotify(
-            result.verified
-              ? `Created & verified "${result.flow.specFile}" (${result.stepsCount} steps). Runs forever at $0!`
-              : `Compiled "${result.flow.specFile}" (${result.stepsCount} steps). Inspect run output for verification details.`,
-          );
-          onRefresh();
-        },
-        onError: (message) => {
-          setCreating(false);
-          setCreateError(message);
-        },
-      },
-    );
-  };
-
   const handlePreviewRewrite = async () => {
     if (!selectedFlow || !editPrompt.trim() || rewriteLoading) return;
     setRewriteLoading(true);
@@ -160,15 +124,15 @@ export function FlowsView({
       const res = await previewRewriteApi(selectedFlow.slug, editPrompt.trim());
       setRewritePreview(res.preview);
     } catch (err: unknown) {
-      setRewriteError(
-        err instanceof Error ? err.message : 'Failed to generate AI rewrite preview.',
-      );
+      setRewriteError({
+        message: err instanceof Error ? err.message : 'Failed to generate AI rewrite preview.',
+      });
     } finally {
       setRewriteLoading(false);
     }
   };
 
-  const handleApplyRewrite = async () => {
+  const handleApplyRewrite = async (options?: { skipVerify?: boolean }) => {
     if (!selectedFlow || !rewritePreview || rewriteApplying) return;
     setRewriteApplying(true);
     setRewriteError(null);
@@ -177,6 +141,7 @@ export function FlowsView({
         beforeContent: rewritePreview.beforeContent,
         afterContent: rewritePreview.afterContent,
         instruction: editPrompt.trim(),
+        verify: !options?.skipVerify,
       });
       onNotify(res.result.message);
       if (res.result.applied) {
@@ -186,11 +151,19 @@ export function FlowsView({
         setEditPrompt('');
         onRefresh();
       } else {
-        setRewriteError(res.result.message);
+        setRewriteError({
+          message: res.result.failureSummary
+            ? `Verification failed: ${res.result.failureSummary}. Rolled back ${res.result.specFile} byte-for-byte.`
+            : res.result.message,
+          runId: res.result.verificationRun?.runId,
+          canSaveDraft: true,
+        });
         onRefresh();
       }
     } catch (err: unknown) {
-      setRewriteError(err instanceof Error ? err.message : 'Failed to apply AI rewrite.');
+      setRewriteError({
+        message: err instanceof Error ? err.message : 'Failed to apply AI rewrite.',
+      });
     } finally {
       setRewriteApplying(false);
     }
@@ -227,11 +200,7 @@ export function FlowsView({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onSetNewFlowModalOpen(true)}
-          className="hg-btn-primary"
-        >
+        <button type="button" onClick={onOpenNewFlow} className="hg-btn-primary">
           <Plus aria-hidden="true" className="h-3.5 w-3.5" />
           New flow (AI)
         </button>
@@ -265,7 +234,7 @@ export function FlowsView({
               }}
             >
               {flows.length === 0
-                ? 'No test flows found yet. Create one in plain English with AI, or add any *.spec.ts file.'
+                ? 'No test flows found yet. Open Flow Builder to create one in plain English.'
                 : 'No flows match your search.'}
             </div>
           ) : (
@@ -336,7 +305,7 @@ export function FlowsView({
           )}
         </aside>
 
-        {/* Right column: Selected Flow Details + Compiled Playwright Code */}
+        {/* Right column: Selected Flow Details + Syntax-Highlighted Playwright Code */}
         <section className="lg:col-span-8">
           {!selectedFlow ? (
             <div
@@ -383,8 +352,7 @@ export function FlowsView({
                   ) : null}
                   {selectedFlow.aiUsage ? (
                     <p className="mt-2 text-[0.6875rem]" style={{ color: 'var(--hg-muted)' }}>
-                      Compiled once with {selectedFlow.aiUsage.provider}/
-                      {selectedFlow.aiUsage.model} (
+                      Last AI edit: {selectedFlow.aiUsage.provider}/{selectedFlow.aiUsage.model} (
                       {selectedFlow.aiUsage.totalTokens.toLocaleString()} tokens). Future runs cost
                       0 tokens.
                     </p>
@@ -458,142 +426,29 @@ export function FlowsView({
         </section>
       </div>
 
-      {/* New Flow (AI) Modal */}
-      <ModalDialog
-        open={newFlowModalOpen}
-        title="Create test flow in plain English (BYOK AI)"
-        description="AI explores your running app once, compiles a standard tests/*.spec.ts file, and verifies it. All future runs execute at $0 token cost."
-        onClose={() => onSetNewFlowModalOpen(false)}
-      >
-        <div className="space-y-4">
-          {!activeProviderConfigured ? (
-            <div
-              className="rounded-xl border p-3.5 text-xs"
-              style={{
-                background: 'var(--hg-warn-soft)',
-                borderColor: 'var(--hg-warn-border)',
-                color: 'var(--hg-text)',
-              }}
-            >
-              No BYOK API key is configured for{' '}
-              <strong>{settings?.defaultProvider ?? 'openai'}</strong> yet.{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  onSetNewFlowModalOpen(false);
-                  onOpenSettings();
-                }}
-                className="font-semibold underline"
-                style={{ color: 'var(--hg-accent-text)' }}
-              >
-                Configure a key in Settings
-              </button>{' '}
-              first.
-            </div>
-          ) : null}
-
-          <div>
-            <label
-              htmlFor="new-flow-name"
-              className="block text-xs font-medium"
-              style={{ color: 'var(--hg-text-2)' }}
-            >
-              Flow name <span style={{ color: 'var(--hg-muted)' }}>(optional)</span>
-            </label>
-            <input
-              id="new-flow-name"
-              type="text"
-              disabled={creating}
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="e.g. User Sign In"
-              className="hg-input mt-1.5"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="new-flow-prompt"
-              className="block text-xs font-medium"
-              style={{ color: 'var(--hg-text-2)' }}
-            >
-              Describe what you want to test
-            </label>
-            <textarea
-              id="new-flow-prompt"
-              // biome-ignore lint/a11y/noAutofocus: Native modal dialog initial focus on primary field
-              autoFocus
-              rows={4}
-              disabled={creating}
-              value={newPrompt}
-              onChange={(e) => setNewPrompt(e.target.value)}
-              placeholder='Example: "Open the homepage, click Get Started, fill in email and password, and verify the dashboard welcome heading appears."'
-              className="hg-input mt-1.5"
-            />
-          </div>
-
-          {createLog.length > 0 ? (
-            <div
-              className="max-h-40 overflow-auto rounded-xl border p-3 font-mono text-[11px] leading-relaxed text-slate-200"
-              style={{ background: 'var(--hg-code-bg)', borderColor: 'var(--hg-border-strong)' }}
-            >
-              {createLog.map((entry) => (
-                <div key={entry.id}>• {entry.text}</div>
-              ))}
-            </div>
-          ) : null}
-
-          {createError ? (
-            <div
-              className="rounded-xl border p-3 text-xs"
-              style={{
-                background: 'var(--hg-fail-soft)',
-                borderColor: 'var(--hg-fail-border)',
-                color: 'var(--hg-fail)',
-              }}
-            >
-              {createError}
-            </div>
-          ) : null}
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <span className="text-[11px]" style={{ color: 'var(--hg-muted)' }}>
-              Provider: {settings?.defaultProvider ?? 'openai'} (
-              {settings?.defaultModel ?? 'gpt-4o'})
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={creating}
-                onClick={() => onSetNewFlowModalOpen(false)}
-                className="hg-btn-secondary"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={!newPrompt.trim() || creating}
-                onClick={handleCreateFlow}
-                className="hg-btn-primary"
-              >
-                <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
-                {creating ? 'Exploring & compiling...' : 'Explore & compile test'}
-              </button>
-            </div>
-          </div>
-        </div>
-      </ModalDialog>
-
-      {/* Edit with AI Modal */}
+      {/* Edit with AI Modal (wider, rich failure details + Save draft escape hatch) */}
       <ModalDialog
         open={editModalOpen}
+        maxWidthClass="max-w-3xl"
         title={`Edit "${selectedFlow?.name ?? ''}" with AI`}
-        description="Explicitly request changes to this Playwright spec. Preview the unified diff and verify live with Playwright ($0) with atomic rollback on failure."
+        description="Note: text rewrite doesn't open the browser — to explore live routes and verify real locators, use Flow Builder. Failed verifications roll back automatically."
         onClose={() => {
           if (!rewriteLoading && !rewriteApplying) setEditModalOpen(false);
         }}
       >
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-mono" style={{ color: 'var(--hg-text-2)' }}>
+              {selectedFlow?.specFile}
+            </span>
+            <span
+              className="rounded-full px-2.5 py-0.5 font-mono text-[0.6875rem]"
+              style={{ background: 'var(--hg-surface-2)', color: 'var(--hg-text-2)' }}
+            >
+              {settings?.defaultProvider ?? 'openai'}/{settings?.defaultModel ?? 'gpt-4o'}
+            </span>
+          </div>
+
           <textarea
             // biome-ignore lint/a11y/noAutofocus: Native modal dialog initial focus on primary field
             autoFocus
@@ -603,19 +458,20 @@ export function FlowsView({
             onChange={(e) => {
               setEditPrompt(e.target.value);
               if (rewritePreview) setRewritePreview(null);
+              if (rewriteError) setRewriteError(null);
             }}
-            placeholder='Example: "Also assert that the cart badge shows 1 item after clicking Add to Cart."'
+            placeholder='Example: "Also assert that the main heading is visible and click Get Started."'
             className="hg-input"
           />
 
           {rewritePreview ? (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-mono" style={{ color: 'var(--hg-text)' }}>
-                  {rewritePreview.specFile}
+                <span className="font-semibold" style={{ color: 'var(--hg-text)' }}>
+                  Proposed unified diff
                 </span>
                 <span
-                  className="rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold"
+                  className="rounded-full px-2.5 py-0.5 font-mono text-[0.6875rem] font-semibold"
                   style={{ background: 'var(--hg-accent-soft)', color: 'var(--hg-accent-text)' }}
                 >
                   {rewritePreview.aiUsage.totalTokens.toLocaleString()} tokens (
@@ -623,7 +479,12 @@ export function FlowsView({
                 </span>
               </div>
               {rewritePreview.unifiedDiff ? (
-                <DiffBlock diff={rewritePreview.unifiedDiff} theme={theme} language="typescript" />
+                <DiffBlock
+                  diff={rewritePreview.unifiedDiff}
+                  theme={theme}
+                  language="typescript"
+                  maxHeightClass="max-h-80"
+                />
               ) : (
                 <div
                   className="rounded-xl border p-3 text-xs"
@@ -641,18 +502,54 @@ export function FlowsView({
 
           {rewriteError ? (
             <div
-              className="rounded-xl border p-3 text-xs"
+              role="alert"
+              className="space-y-2.5 rounded-xl border p-3.5 text-xs"
               style={{
                 background: 'var(--hg-fail-soft)',
                 borderColor: 'var(--hg-fail-border)',
                 color: 'var(--hg-fail)',
               }}
             >
-              {rewriteError}
+              <p className="break-words leading-relaxed">{rewriteError.message}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                {rewriteError.runId ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditModalOpen(false);
+                      if (rewriteError.runId) onInspectRun(rewriteError.runId);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-semibold transition hover:opacity-85"
+                    style={{
+                      background: 'var(--hg-surface)',
+                      borderColor: 'var(--hg-fail-border)',
+                      color: 'var(--hg-fail)',
+                    }}
+                  >
+                    Inspect failed run
+                    <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
+                {rewriteError.canSaveDraft ? (
+                  <button
+                    type="button"
+                    disabled={rewriteApplying}
+                    onClick={() => handleApplyRewrite({ skipVerify: true })}
+                    className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium transition hover:opacity-85"
+                    style={{
+                      background: 'var(--hg-surface)',
+                      borderColor: 'var(--hg-border-strong)',
+                      color: 'var(--hg-text)',
+                    }}
+                  >
+                    Save draft anyway (skip verify)
+                  </button>
+                ) : null}
+              </div>
             </div>
           ) : null}
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
             <button
               type="button"
               disabled={rewriteLoading || rewriteApplying}
@@ -675,7 +572,7 @@ export function FlowsView({
               <button
                 type="button"
                 disabled={!rewritePreview.unifiedDiff || rewriteApplying}
-                onClick={handleApplyRewrite}
+                onClick={() => handleApplyRewrite()}
                 className="hg-btn-primary"
               >
                 <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />

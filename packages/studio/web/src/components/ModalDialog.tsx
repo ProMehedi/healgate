@@ -5,11 +5,19 @@ interface ModalDialogProps {
   open: boolean;
   title: string;
   description?: string;
+  maxWidthClass?: string;
   onClose: () => void;
   children: ReactNode;
 }
 
-export function ModalDialog({ open, title, description, onClose, children }: ModalDialogProps) {
+export function ModalDialog({
+  open,
+  title,
+  description,
+  maxWidthClass = 'max-w-xl',
+  onClose,
+  children,
+}: ModalDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const pressedOutsideRef = useRef(false);
@@ -55,7 +63,7 @@ export function ModalDialog({ open, title, description, onClose, children }: Mod
         }
         pressedOutsideRef.current = false;
       }}
-      className="w-full max-w-xl rounded-2xl p-0 shadow-2xl"
+      className={`w-full ${maxWidthClass} rounded-2xl p-0 shadow-2xl`}
     >
       <div
         className="flex items-start justify-between gap-4 border-b px-6 py-4"

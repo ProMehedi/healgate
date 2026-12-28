@@ -59,13 +59,14 @@ export interface ExploreOptions {
   projectDir: string;
   prompt: string;
   baseURL: string;
+  startPath?: string;
   model: LanguageModel;
   provider: AiProviderId;
   modelId: string;
   headed?: boolean;
   maxSteps?: number;
   session?: BrowserSession;
-  onStep?: (message: string, step?: RecordedStep) => void;
+  onStep?: (message: string, step?: RecordedStep, meta?: { ok: boolean }) => void;
 }
 
 interface PlaywrightModuleLike {
@@ -214,10 +215,15 @@ export async function exploreAndRecord(options: ExploreOptions): Promise<Explora
   let finishMeta: { flowName: string; testTitle: string; summary: string } | null = null;
 
   try {
-    // Open initial page so the agent sees the live ARIA tree immediately
-    await session.goto(baseURL);
-    steps.push({ kind: 'goto', path: '/' });
-    onStep?.(`Opened ${baseURL}/`, { kind: 'goto', path: '/' });
+    // Open initial route so the agent sees the live ARIA tree immediately
+    const initialPath = options.startPath?.trim()
+      ? normalizeAppPath(options.startPath.trim(), baseURL)
+      : '/';
+    const initialUrl = new URL(initialPath, baseURL).toString();
+    await session.goto(initialUrl);
+    const initialStep: RecordedStep = { kind: 'goto', path: initialPath };
+    steps.push(initialStep);
+    onStep?.(`Opened ${initialPath}`, initialStep, { ok: true });
     const initialAria = await session.getAriaSnapshot();
 
     const recordAndObserve = async (
@@ -228,12 +234,12 @@ export async function exploreAndRecord(options: ExploreOptions): Promise<Explora
       try {
         await action();
         steps.push(step);
-        onStep?.(label, step);
+        onStep?.(label, step, { ok: true });
         const ariaSnapshot = await session.getAriaSnapshot();
         return { ok: true, url: session.getUrl(), ariaSnapshot };
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
-        onStep?.(`Action failed (${label}): ${message}`);
+        onStep?.(`Action failed (${label}): ${message}`, undefined, { ok: false });
         const ariaSnapshot = await session.getAriaSnapshot();
         return { ok: false, error: message, url: session.getUrl(), ariaSnapshot };
       }

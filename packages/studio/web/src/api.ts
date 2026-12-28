@@ -121,6 +121,7 @@ export interface RewriteApplyResponse {
     rolledBack: boolean;
     specFile: string;
     message: string;
+    failureSummary?: string;
     verificationRun: RunRecord | null;
   };
 }
@@ -144,6 +145,8 @@ export function applyRewriteApi(
     beforeContent: string;
     afterContent: string;
     instruction: string;
+    verify?: boolean;
+    rollbackOnFailure?: boolean;
   },
 ): Promise<RewriteApplyResponse> {
   return requestJson<RewriteApplyResponse>(`/api/flows/${encodeURIComponent(slug)}/rewrite/apply`, {
@@ -163,18 +166,48 @@ export function saveSettingsApi(payload: {
   });
 }
 
-export interface StreamCreateCallbacks {
-  onStatus: (message: string) => void;
-  onComplete: (result: {
-    flow: { slug: string; name: string; specFile: string };
+export interface CreateFlowStreamEvent {
+  type: 'status' | 'step' | 'compiled' | 'verifying' | 'complete' | 'done' | 'error';
+  message?: string;
+  ok?: boolean;
+  step?: {
+    kind: string;
+    path?: string;
+    role?: string;
+    name?: string;
+    text?: string;
+    label?: string;
+  };
+  partialCode?: string;
+  specCode?: string;
+  result?: {
+    flow: {
+      slug: string;
+      name: string;
+      specFile: string;
+      aiUsage: { provider: AiProviderId; model: string; totalTokens: number } | null;
+    };
+    specCode: string;
     verified: boolean;
     stepsCount: number;
-  }) => void;
+    summary: string;
+    verificationRun: RunRecord | null;
+  };
+}
+
+export interface StreamCreateCallbacks {
+  onEvent: (event: CreateFlowStreamEvent) => void;
   onError: (message: string) => void;
 }
 
 export async function streamCreateFlow(
-  options: { prompt: string; name?: string; headed?: boolean },
+  options: {
+    prompt: string;
+    name?: string;
+    startPath?: string;
+    headed?: boolean;
+    verify?: boolean;
+  },
   callbacks: StreamCreateCallbacks,
 ): Promise<void> {
   const res = await fetch('/api/flows/create?stream=1', {
@@ -227,18 +260,10 @@ export async function streamCreateFlow(
       callbacks.onError(typeof payload.error === 'string' ? payload.error : 'Create flow failed.');
       return;
     }
-    if (typeof payload.message === 'string') {
-      callbacks.onStatus(payload.message);
-    }
-    if (eventName === 'done' && payload.result) {
-      callbacks.onComplete(
-        payload.result as {
-          flow: { slug: string; name: string; specFile: string };
-          verified: boolean;
-          stepsCount: number;
-        },
-      );
-    }
+    callbacks.onEvent({
+      ...(payload as Omit<CreateFlowStreamEvent, 'type'>),
+      type: eventName as CreateFlowStreamEvent['type'],
+    });
   };
 
   while (true) {

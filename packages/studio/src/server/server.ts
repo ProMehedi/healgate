@@ -344,6 +344,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
           : undefined;
         const model = typeof body.model === 'string' ? body.model : undefined;
         const name = typeof body.name === 'string' ? body.name : undefined;
+        const startPath = typeof body.startPath === 'string' ? body.startPath : undefined;
         const headed = body.headed === true;
         const verify = body.verify !== false;
 
@@ -363,6 +364,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
               projectDir,
               prompt,
               name,
+              startPath,
               provider,
               model,
               headed,
@@ -388,6 +390,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
             projectDir,
             prompt,
             name,
+            startPath,
             provider,
             model,
             headed,

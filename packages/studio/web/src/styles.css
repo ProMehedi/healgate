@@ -396,6 +396,10 @@ dialog:modal {
   border: 1px solid var(--hg-border-strong);
 }
 
+dialog:focus-visible {
+  outline: none;
+}
+
 dialog::backdrop {
   background: rgb(9 14 26 / 0.62);
   backdrop-filter: blur(4px);

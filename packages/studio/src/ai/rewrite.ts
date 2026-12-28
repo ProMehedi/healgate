@@ -56,7 +56,22 @@ export interface ApplySpecEditResult {
   specFile: string;
   unifiedDiff: string;
   verificationRun: RunRecord | null;
+  failureSummary?: string;
   message: string;
+}
+
+function summarizeRunFailure(run: RunRecord): string {
+  const cluster = run.triage?.available ? run.triage.clusters[0] : undefined;
+  if (cluster?.summary) {
+    return `[${cluster.verdict}] ${cluster.summary}`;
+  }
+  const lines = run.outputTail.split(/\r?\n/).map((l) => l.trim());
+  const errLine = lines.find((l) => /^Error:|^TimeoutError:/.test(l));
+  const locLine = lines.find((l) => /^Locator:/.test(l));
+  if (errLine && locLine) return `${errLine} (${locLine})`;
+  if (errLine) return errLine;
+  const firstFail = lines.find((l) => /not found|timed out|exceeded|404|failed/i.test(l));
+  return firstFail ?? `Playwright exited with code ${run.exitCode}.`;
 }
 
 const FORBIDDEN_PATTERNS: Array<{ re: RegExp; reason: string }> = [
@@ -237,13 +252,15 @@ export async function applySpecEditWithVerify(
 
     if (verificationRun.status !== 'passed' && options.rollbackOnFailure !== false) {
       fs.writeFileSync(absSpec, options.beforeContent, 'utf8');
+      const failureSummary = summarizeRunFailure(verificationRun);
       return {
         applied: false,
         rolledBack: true,
         specFile: flow.specFile,
         unifiedDiff,
         verificationRun,
-        message: `Live Playwright verification failed — rolled back ${flow.specFile} byte-for-byte.`,
+        failureSummary,
+        message: `Verification failed (${failureSummary}) — rolled back ${flow.specFile} byte-for-byte.`,
       };
     }
   }

@@ -8,6 +8,7 @@ import {
   initProjectApi,
   streamTestRun,
 } from './api';
+import { FlowBuilderView } from './components/FlowBuilderView';
 import { FlowsView } from './components/FlowsView';
 import { OverviewView } from './components/OverviewView';
 import { RunInspectorView } from './components/RunInspectorView';
@@ -15,11 +16,12 @@ import { SettingsView } from './components/SettingsView';
 import { useTheme } from './theme';
 import type { FlowItem, ProjectOverview, PublicSettings, RunRecord } from './types';
 
-type TabId = 'overview' | 'flows' | 'runs' | 'settings';
+type TabId = 'overview' | 'flows' | 'builder' | 'runs' | 'settings';
 
 const TAB_TITLES: Record<TabId, string> = {
   overview: 'Dashboard',
   flows: 'Flows',
+  builder: 'Flow Builder',
   runs: 'Runs & Triage',
   settings: 'Settings',
 };
@@ -53,6 +55,7 @@ export function App() {
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [settings, setSettings] = useState<PublicSettings | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [selectedFlowSlug, setSelectedFlowSlug] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -61,7 +64,6 @@ export function App() {
   const [isInitializing, setIsInitializing] = useState(false);
   const [liveStatus, setLiveStatus] = useState('');
   const [liveLogs, setLiveLogs] = useState('');
-  const [newFlowModalOpen, setNewFlowModalOpen] = useState(false);
 
   useEffect(() => {
     const projectName = project?.detected.name;
@@ -228,7 +230,9 @@ export function App() {
               <button
                 key={item.id}
                 type="button"
-                aria-current={active ? 'page' : undefined}
+                aria-current={
+                  active || (item.id === 'flows' && tab === 'builder') ? 'page' : undefined
+                }
                 onClick={() => setTab(item.id)}
                 className="hg-nav-item flex-1 md:flex-none"
               >
@@ -375,25 +379,45 @@ export function App() {
                     setTab('runs');
                   }}
                   onViewAllRuns={() => setTab('runs')}
-                  onOpenNewFlow={() => {
+                  onOpenNewFlow={() => setTab('builder')}
+                />
+              ) : null}
+
+              {tab === 'builder' ? (
+                <FlowBuilderView
+                  project={project}
+                  settings={settings}
+                  theme={resolvedTheme}
+                  onBack={() => setTab('flows')}
+                  onOpenSettings={() => setTab('settings')}
+                  onCreated={(slug) => {
+                    setSelectedFlowSlug(slug);
                     setTab('flows');
-                    setNewFlowModalOpen(true);
                   }}
+                  onInspectRun={(runId) => {
+                    setSelectedRunId(runId);
+                    setTab('runs');
+                  }}
+                  onRunFlow={(slug) => handleRun(slug)}
+                  onRefresh={refreshAll}
                 />
               ) : null}
 
               {tab === 'flows' ? (
                 <FlowsView
                   flows={flows}
+                  initialSelectedSlug={selectedFlowSlug}
                   settings={settings}
                   theme={resolvedTheme}
                   isRunning={isRunning}
                   onRunFlow={(slug) => handleRun(slug)}
                   onRefresh={refreshAll}
                   onNotify={notify}
-                  onOpenSettings={() => setTab('settings')}
-                  newFlowModalOpen={newFlowModalOpen}
-                  onSetNewFlowModalOpen={setNewFlowModalOpen}
+                  onOpenNewFlow={() => setTab('builder')}
+                  onInspectRun={(runId) => {
+                    setSelectedRunId(runId);
+                    setTab('runs');
+                  }}
                 />
               ) : null}
 

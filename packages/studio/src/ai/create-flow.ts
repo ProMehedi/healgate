@@ -16,6 +16,9 @@ export interface CreateFlowEvent {
   timestamp: string;
   message?: string;
   step?: RecordedStep;
+  ok?: boolean;
+  partialCode?: string;
+  specCode?: string;
   result?: CreateFlowResult;
 }
 
@@ -23,6 +26,7 @@ export interface CreateFlowOptions {
   projectDir: string;
   prompt: string;
   name?: string;
+  startPath?: string;
   provider?: AiProviderId;
   model?: string;
   headed?: boolean;
@@ -98,22 +102,41 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
       });
 
   try {
+    const liveSteps: RecordedStep[] = [];
+    const draftTitle = options.name?.trim() || prompt.slice(0, 64);
+
     const explored = await exploreAndRecord({
       projectDir,
       prompt,
       baseURL,
+      startPath: options.startPath,
       model: resolvedModel.model,
       provider: resolvedModel.provider,
       modelId: resolvedModel.modelId,
       headed: options.headed,
       maxSteps: options.maxSteps,
       session: options.sessionOverride,
-      onStep: (message, step) => {
+      onStep: (message, step, meta) => {
+        let partialCode: string | undefined;
+        if (step) {
+          liveSteps.push(step);
+          try {
+            partialCode = compilePlaywrightSpec({
+              testTitle: draftTitle,
+              prompt,
+              steps: liveSteps,
+            });
+          } catch {
+            // Keep streaming even if preview compilation fails
+          }
+        }
         emit({
           type: 'step',
           timestamp: new Date().toISOString(),
           message,
           ...(step ? { step } : {}),
+          ...(meta ? { ok: meta.ok } : {}),
+          ...(partialCode ? { partialCode } : {}),
         });
       },
     });
@@ -149,6 +172,7 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
       type: 'compiled',
       timestamp: new Date().toISOString(),
       message: `Compiled ${specFile} (${explored.steps.length} verified steps, ${explored.aiUsage.totalTokens} creation tokens)`,
+      specCode,
     });
 
     let verificationRun: RunRecord | null = null;
