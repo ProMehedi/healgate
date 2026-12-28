@@ -201,10 +201,10 @@ export function FlowBuilderView({
     );
   };
 
-  const baseURL = project.config?.baseURL ?? project.detected.baseURL;
+  const baseURL = project.config?.baseURL ?? project.detected?.baseURL ?? '';
   const specFilenamePreview =
     result?.specFile ??
-    `${project.config?.testDir ?? project.detected.testDir}/${
+    `${project.config?.testDir ?? project.detected?.testDir ?? 'tests'}/${
       (name.trim() || 'new-flow')
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')

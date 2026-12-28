@@ -2,7 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { getHelpText, getVersionLine, runCli, STUDIO_VERSION } from '../src/cli.js';
+import {
+  getHelpText,
+  getVersionLine,
+  resolveStudioProjectTarget,
+  runCli,
+  STUDIO_VERSION,
+} from '../src/cli.js';
 
 const tempDirs: string[] = [];
 
@@ -105,6 +111,53 @@ describe('healgate CLI', () => {
     const badPort = createIo();
     expect(await runCli(['studio', '--port', '99999'], badPort.io)).toBe(2);
     expect(badPort.getStderr()).toContain('invalid --port');
+  });
+
+  it('resolves studio targets: --url workspaces, project dirs, last-used, and welcome mode', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-home-'));
+    tempDirs.push(home);
+    const previousHome = process.env.HEALGATE_HOME;
+    process.env.HEALGATE_HOME = home;
+
+    try {
+      // Welcome mode when nothing is registered
+      const welcome = await resolveStudioProjectTarget({ dir: home });
+      expect(welcome.projectDir).toBeNull();
+      expect(welcome.displayProject).toContain('welcome');
+
+      // --url creates a managed workspace
+      const urlTarget = await resolveStudioProjectTarget({
+        url: 'https://promehedi.com',
+        skipInstall: true,
+      });
+      expect(urlTarget.projectDir).toContain(path.join(home, 'workspaces', 'promehedi-com'));
+      expect(urlTarget.displayProject).toContain('promehedi.com');
+
+      // Running from ~ falls back to the last-used project
+      const lastUsed = await resolveStudioProjectTarget({ dir: home });
+      expect(lastUsed.projectDir).toContain('promehedi-com');
+      expect(lastUsed.displayProject).toContain('last-used');
+    } finally {
+      if (previousHome === undefined) delete process.env.HEALGATE_HOME;
+      else process.env.HEALGATE_HOME = previousHome;
+    }
+  });
+
+  it('studio --url with an invalid URL fails fast without starting the server', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-home-'));
+    tempDirs.push(home);
+    const previousHome = process.env.HEALGATE_HOME;
+    process.env.HEALGATE_HOME = home;
+
+    try {
+      const out = createIo();
+      const code = await runCli(['studio', '--url', 'file:///etc/passwd', '--no-open'], out.io);
+      expect(code).toBe(1);
+      expect(out.getStderr()).toContain('Protocol must be http: or https:');
+    } finally {
+      if (previousHome === undefined) delete process.env.HEALGATE_HOME;
+      else process.env.HEALGATE_HOME = previousHome;
+    }
   });
 
   it('prints create help and exits 2 when prompt or provider is invalid', async () => {

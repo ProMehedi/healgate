@@ -5,14 +5,22 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_MODELS, saveConfig } from '../src/core/config.js';
 import { saveFlow } from '../src/core/flows.js';
 import type { RunRecord } from '../src/core/runs.js';
-import { type RunningStudioServer, startStudioServer } from '../src/server/server.js';
+import {
+  type RegisteredProjectSummary,
+  type RunningStudioServer,
+  startStudioServer,
+} from '../src/server/server.js';
 
 const tempDirs: string[] = [];
 const activeServers: RunningStudioServer[] = [];
+const originalHome = process.env.HEALGATE_HOME;
 
 function makeTempProject(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-studio-'));
   tempDirs.push(dir);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-home-'));
+  tempDirs.push(home);
+  process.env.HEALGATE_HOME = home;
   fs.writeFileSync(
     path.join(dir, 'package.json'),
     JSON.stringify({
@@ -70,6 +78,8 @@ afterEach(async () => {
     const dir = tempDirs.pop();
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
   }
+  if (originalHome === undefined) delete process.env.HEALGATE_HOME;
+  else process.env.HEALGATE_HOME = originalHome;
 });
 
 describe('local Studio HTTP/SSE API server', () => {
@@ -357,5 +367,157 @@ describe('local Studio HTTP/SSE API server', () => {
 
     const afterUnsafe = fs.readFileSync(path.join(dir, 'tests', 'login.spec.ts'), 'utf8');
     expect(afterUnsafe).toBe(beforeUnsafe);
+  });
+
+  it('auto-registers the startup project and serves the multi-project registry', async () => {
+    const dir = makeTempProject();
+    const srv = await startStudioServer({ projectDir: dir, port: 0 });
+    activeServers.push(srv);
+
+    const listRes = await fetch(`${srv.url}/api/projects`);
+    expect(listRes.status).toBe(200);
+    const list = (await listRes.json()) as {
+      activeProjectId: string | null;
+      projects: RegisteredProjectSummary[];
+    };
+    expect(list.projects).toHaveLength(1);
+    expect(list.projects[0]?.kind).toBe('repo');
+    expect(list.projects[0]?.exists).toBe(true);
+    expect(list.activeProjectId).toBe(list.projects[0]?.id);
+
+    const projRes = await fetch(`${srv.url}/api/project`);
+    const proj = (await projRes.json()) as { activeProject: RegisteredProjectSummary | null };
+    expect(proj.activeProject?.id).toBe(list.projects[0]?.id);
+    expect(proj.activeProject?.kind).toBe('repo');
+  });
+
+  it('POST /api/projects creates URL workspaces and repo entries, then switching redirects all APIs', async () => {
+    const dir = makeTempProject();
+    const srv = await startStudioServer({ projectDir: dir, port: 0 });
+    activeServers.push(srv);
+
+    // Create a URL workspace project
+    const urlRes = await fetch(`${srv.url}/api/projects`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'url', url: 'https://promehedi.com', skipInstall: true }),
+    });
+    expect(urlRes.status).toBe(201);
+    const urlData = (await urlRes.json()) as {
+      project: RegisteredProjectSummary;
+      activeProjectId: string;
+    };
+    expect(urlData.project.kind).toBe('url');
+    expect(urlData.activeProjectId).toBe(urlData.project.id);
+    expect(fs.existsSync(urlData.project.projectDir)).toBe(true);
+
+    // Active project switched — GET /api/project reflects the URL workspace without restart
+    const projRes = await fetch(`${srv.url}/api/project`);
+    const proj = (await projRes.json()) as {
+      activeProject: RegisteredProjectSummary | null;
+      detected: { framework: string; name: string } | null;
+    };
+    expect(proj.activeProject?.id).toBe(urlData.project.id);
+    expect(proj.detected?.framework).toBe('generic');
+    expect(proj.detected?.name).toBe(urlData.project.id);
+
+    // Switch back to the repo project
+    const repoEntryRes = await fetch(`${srv.url}/api/projects`);
+    const repoList = (await repoEntryRes.json()) as { projects: RegisteredProjectSummary[] };
+    const repoProject = repoList.projects.find((p) => p.kind === 'repo');
+    expect(repoProject).toBeDefined();
+
+    const switchRes = await fetch(`${srv.url}/api/projects/active`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: repoProject?.id }),
+    });
+    expect(switchRes.status).toBe(200);
+
+    const flowsRes = await fetch(`${srv.url}/api/flows`);
+    const flowsData = (await flowsRes.json()) as { flows: Array<{ slug: string }> };
+    expect(flowsData.flows.map((f) => f.slug)).toEqual(['login']);
+
+    // Unknown project id → 404
+    const unknownRes = await fetch(`${srv.url}/api/projects/active`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'does-not-exist' }),
+    });
+    expect(unknownRes.status).toBe(404);
+
+    // Invalid URL rejected with 400
+    const badUrlRes = await fetch(`${srv.url}/api/projects`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'url', url: 'file:///etc/passwd' }),
+    });
+    expect(badUrlRes.status).toBe(400);
+  });
+
+  it('PATCH /api/projects/:id retargets baseURL in registry + .healgate/config.json', async () => {
+    const dir = makeTempProject();
+    const srv = await startStudioServer({ projectDir: dir, port: 0 });
+    activeServers.push(srv);
+
+    const list = (await (await fetch(`${srv.url}/api/projects`)).json()) as {
+      projects: RegisteredProjectSummary[];
+    };
+    const id = list.projects[0]?.id;
+    expect(id).toBeDefined();
+
+    const patchRes = await fetch(`${srv.url}/api/projects/${encodeURIComponent(id ?? '')}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Renamed App', baseURL: 'https://staging.myapp.com/' }),
+    });
+    expect(patchRes.status).toBe(200);
+    const patched = (await patchRes.json()) as { project: RegisteredProjectSummary };
+    expect(patched.project.name).toBe('Renamed App');
+    expect(patched.project.baseURL).toBe('https://staging.myapp.com');
+
+    const configRaw = fs.readFileSync(path.join(dir, '.healgate', 'config.json'), 'utf8');
+    expect(configRaw).toContain('"https://staging.myapp.com"');
+  });
+
+  it('DELETE /api/projects/:id guards the last project and only deletes URL workspace files', async () => {
+    const dir = makeTempProject();
+    const srv = await startStudioServer({ projectDir: dir, port: 0 });
+    activeServers.push(srv);
+
+    // Cannot delete the only remaining project
+    const list = (await (await fetch(`${srv.url}/api/projects`)).json()) as {
+      activeProjectId: string | null;
+      projects: RegisteredProjectSummary[];
+    };
+    const onlyId = list.projects[0]?.id ?? '';
+    const lastRes = await fetch(`${srv.url}/api/projects/${encodeURIComponent(onlyId)}`, {
+      method: 'DELETE',
+    });
+    expect(lastRes.status).toBe(409);
+
+    // Add a URL workspace, delete it with files, and confirm auto-switch back to repo
+    const urlRes = await fetch(`${srv.url}/api/projects`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'url', url: 'https://temp.example.com', skipInstall: true }),
+    });
+    expect(urlRes.status).toBe(201);
+    const urlData = (await urlRes.json()) as { project: RegisteredProjectSummary };
+
+    const deleteRes = await fetch(
+      `${srv.url}/api/projects/${encodeURIComponent(urlData.project.id)}?deleteFiles=true`,
+      { method: 'DELETE' },
+    );
+    expect(deleteRes.status).toBe(200);
+    const deleteData = (await deleteRes.json()) as {
+      deleted: boolean;
+      deletedFiles: boolean;
+      activeProjectId: string | null;
+    };
+    expect(deleteData.deletedFiles).toBe(true);
+    expect(fs.existsSync(urlData.project.projectDir)).toBe(false);
+    expect(deleteData.activeProjectId).toBe(onlyId);
+    expect(fs.existsSync(dir)).toBe(true);
   });
 });

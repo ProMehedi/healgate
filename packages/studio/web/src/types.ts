@@ -1,9 +1,31 @@
 export type AiProviderId = 'openai' | 'anthropic' | 'google' | 'deepseek';
 export type TriageVerdict = 'APP_ERROR' | 'UI_DRIFT' | 'VALUE_MISMATCH' | 'FLAKE' | 'UNKNOWN';
+export type ProjectKind = 'repo' | 'url';
+
+export interface RegisteredProject {
+  id: string;
+  name: string;
+  kind: ProjectKind;
+  projectDir: string;
+  baseURL: string;
+  createdAt: string;
+  lastOpenedAt: string;
+}
+
+export interface RegisteredProjectSummary extends RegisteredProject {
+  exists: boolean;
+}
+
+export interface ProjectsListResponse {
+  activeProjectId: string | null;
+  projects: RegisteredProjectSummary[];
+}
 
 export interface ProjectOverview {
   initialized: boolean;
+  welcome?: boolean;
   runInProgress: boolean;
+  activeProject?: RegisteredProject | null;
   detected: {
     projectDir: string;
     name: string;
@@ -15,7 +37,7 @@ export interface ProjectOverview {
     testDir: string;
     hasPlaywrightTest: boolean;
     hasHealgateReporter: boolean;
-  };
+  } | null;
   config: {
     framework: string;
     packageManager: string;
@@ -142,7 +164,9 @@ export interface PublicSettings {
     provider: AiProviderId;
     envVar: string;
     configured: boolean;
-    source: 'env-local' | 'process-env' | 'none';
+    source: 'env-local' | 'global-env' | 'process-env' | 'none';
     masked: string | null;
   }>;
 }
+
+export type SettingsScope = 'global' | 'project';

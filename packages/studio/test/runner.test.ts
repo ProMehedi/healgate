@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { DEFAULT_MODELS, saveConfig } from '../src/core/config.js';
 import {
   buildPlaywrightRunCommand,
   parsePlaywrightCounts,
@@ -161,5 +162,72 @@ describe('zero-token runner & run history', () => {
     });
     expect(bunCmd.file).toBe('npx');
     expect(bunCmd.args).toEqual(['playwright', 'test', 'tests/home.spec.ts', '--headed']);
+  });
+
+  it('walks up parent directories to resolve the shared Playwright runtime for URL workspaces', () => {
+    const workspaceRoot = makeTempProject();
+    const slugDir = path.join(workspaceRoot, 'workspaces', 'demo-site');
+    fs.mkdirSync(path.join(workspaceRoot, 'node_modules', '@playwright', 'test'), {
+      recursive: true,
+    });
+    fs.mkdirSync(path.join(slugDir, 'tests'), { recursive: true });
+    const sharedCli = path.join(workspaceRoot, 'node_modules', '@playwright', 'test', 'cli.js');
+    fs.writeFileSync(sharedCli, '#!/usr/bin/env node\n', 'utf8');
+
+    const cmd = buildPlaywrightRunCommand(slugDir, 'npm', { specFile: 'tests/home.spec.ts' });
+    expect(cmd.file).toBe(process.execPath);
+    expect(cmd.args[0]).toBe(sharedCli);
+  });
+
+  it('forwards PLAYWRIGHT_BASE_URL from config so target edits apply without rewriting configs', async () => {
+    const dir = makeTempProject();
+    saveConfig(dir, {
+      schemaVersion: 1,
+      framework: 'generic',
+      packageManager: 'npm',
+      baseURL: 'https://staging.myapp.com',
+      devCommand: null,
+      testDir: 'tests',
+      playwrightConfig: 'playwright.config.ts',
+      defaultProvider: 'openai',
+      defaultModel: DEFAULT_MODELS.openai,
+    });
+
+    let capturedEnv: NodeJS.ProcessEnv | undefined;
+    await runTests({
+      projectDir: dir,
+      target: 'home',
+      spawnExecutor: async (input) => {
+        capturedEnv = input.env;
+        input.onStdout('  1 passed (1.0s)\n');
+        return { exitCode: 0 };
+      },
+      triageExecutor: async () => ({
+        available: true,
+        counts: emptyVerdictCounts(),
+        clusters: [],
+        verdicts: [],
+      }),
+    });
+
+    expect(capturedEnv?.PLAYWRIGHT_BASE_URL).toBe('https://staging.myapp.com');
+  });
+
+  it('runs triage fallback cleanly on URL workspaces (no .git, no .gatekeeper) without throwing', async () => {
+    const dir = makeTempProject();
+    const record = await runTests({
+      projectDir: dir,
+      spawnExecutor: async ({ onStdout }) => {
+        onStdout('  1 failed (1.0s)\n');
+        return { exitCode: 1 };
+      },
+      // Default triage executor: no .gatekeeper/latest.json → graceful unavailable report
+    });
+
+    expect(record.status).toBe('failed');
+    expect(record.triage?.available).toBe(false);
+    expect(record.triage?.error).toContain('No .gatekeeper/latest.json found');
+    expect(record.triage?.counts.UNKNOWN).toBe(0);
+    expect(fs.existsSync(path.join(dir, '.gatekeeper'))).toBe(false);
   });
 });

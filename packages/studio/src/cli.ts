@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { type AiProviderId, isAiProviderId } from './core/config.js';
 import { type InitResult, initProject } from './core/init.js';
+import { createUrlWorkspaceProject, loadProjectRegistry } from './core/projects.js';
 import { runTests } from './core/runner.js';
 import type { RunRecord, TriageVerdict } from './core/runs.js';
 import { startStudioServer } from './server/server.js';
@@ -86,9 +87,11 @@ export function getStudioHelpText(): string {
     'Usage: healgate studio [options]',
     '',
     'Start the local QA Studio API & web dashboard bound strictly to 127.0.0.1.',
+    'Supports multiple projects (websites by URL + local repositories) with a sidebar switcher.',
     '',
     'Options:',
     '  --dir <path>         Target project directory (default: current directory)',
+    '  --url <url>          Create/select a managed website workspace (e.g. https://example.com)',
     '  --port <number>      Local port to listen on (default: 4100)',
     '  --no-open            Do not automatically open the browser',
     '  -h, --help           Show this help',
@@ -370,6 +373,74 @@ function openBrowserUrl(url: string): void {
   }
 }
 
+export interface StudioTargetResolution {
+  projectDir: string | null;
+  displayProject: string;
+  logs: string[];
+  warnings: string[];
+}
+
+/**
+ * Resolves which project the Studio dashboard should open:
+ * - `--url <url>` creates (or reuses) a managed website workspace;
+ * - a project dir (package.json or .healgate present) is used directly;
+ * - running outside any project opens the last-used registry entry, or
+ *   welcome mode (null) when no projects exist yet.
+ */
+export async function resolveStudioProjectTarget(options: {
+  url?: string;
+  dir?: string;
+  skipInstall?: boolean;
+}): Promise<StudioTargetResolution> {
+  const logs: string[] = [];
+  const warnings: string[] = [];
+
+  if (options.url) {
+    const result = await createUrlWorkspaceProject({
+      url: options.url,
+      skipInstall: options.skipInstall,
+      reuseExisting: true,
+    });
+    for (const warning of result.warnings) warnings.push(warning);
+    if (result.runtimeInstalled) {
+      logs.push('Shared Playwright runtime ready in ~/.healgate/workspaces.');
+    }
+    return {
+      projectDir: result.project.projectDir,
+      displayProject: `${result.project.name} (${result.project.baseURL})`,
+      logs,
+      warnings,
+    };
+  }
+
+  const requestedDir = path.resolve(options.dir ?? process.cwd());
+  const hasPackageJson = fs.existsSync(path.join(requestedDir, 'package.json'));
+  const hasHealgateDir = fs.existsSync(path.join(requestedDir, '.healgate'));
+
+  if (hasPackageJson || hasHealgateDir) {
+    return { projectDir: requestedDir, displayProject: requestedDir, logs, warnings };
+  }
+
+  const registry = loadProjectRegistry();
+  const existingProjects = registry.projects.filter((p) => fs.existsSync(p.projectDir));
+  const lastUsed =
+    existingProjects.find((p) => p.id === registry.activeProjectId) ??
+    [...existingProjects].sort((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt))[0] ??
+    null;
+  if (lastUsed) {
+    logs.push(`No project in ${requestedDir} — opening last-used: ${lastUsed.name}`);
+    return {
+      projectDir: lastUsed.projectDir,
+      displayProject: `${lastUsed.name} (last-used project)`,
+      logs,
+      warnings,
+    };
+  }
+
+  logs.push('No projects yet — Studio will open the Add website or repo welcome screen.');
+  return { projectDir: null, displayProject: 'welcome — no projects yet', logs, warnings };
+}
+
 async function handleStudioCommand(args: string[], io: CliIo): Promise<number> {
   let parsed: ReturnType<typeof parseArgs>;
   try {
@@ -379,6 +450,7 @@ async function handleStudioCommand(args: string[], io: CliIo): Promise<number> {
       allowPositionals: false,
       options: {
         dir: { type: 'string' },
+        url: { type: 'string' },
         port: { type: 'string' },
         'no-open': { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
@@ -405,8 +477,21 @@ async function handleStudioCommand(args: string[], io: CliIo): Promise<number> {
     }
   }
 
-  const projectDir = path.resolve(typeof values.dir === 'string' ? values.dir : process.cwd());
+  let projectDir: string | null = null;
   try {
+    const resolution = await resolveStudioProjectTarget({
+      url: typeof values.url === 'string' ? values.url : undefined,
+      dir: typeof values.dir === 'string' ? values.dir : undefined,
+    });
+    projectDir = resolution.projectDir;
+    const displayProject = resolution.displayProject;
+    for (const log of resolution.logs) {
+      io.stdout(`${log}\n`);
+    }
+    for (const warning of resolution.warnings) {
+      io.stderr(`  ! ${warning}\n`);
+    }
+
     const running = await startStudioServer({
       projectDir,
       port,
@@ -415,7 +500,7 @@ async function handleStudioCommand(args: string[], io: CliIo): Promise<number> {
     io.stdout(
       [
         `healgate Studio v${STUDIO_VERSION} running at ${running.url}`,
-        `  Project: ${projectDir}`,
+        `  Project: ${displayProject}`,
         '  Bound:   127.0.0.1 (local only)',
         '  Press Ctrl+C to stop.',
         '',

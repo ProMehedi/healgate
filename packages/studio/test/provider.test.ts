@@ -7,10 +7,15 @@ import { DEFAULT_MODELS, saveConfig } from '../src/core/config.js';
 import { updateSettings } from '../src/core/env-store.js';
 
 const tempDirs: string[] = [];
+const originalHome = process.env.HEALGATE_HOME;
 
 function makeTempProject(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-provider-'));
   tempDirs.push(dir);
+  // Isolate global key resolution (~/.healgate/.env.local) from the real user home
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-home-'));
+  tempDirs.push(home);
+  process.env.HEALGATE_HOME = home;
   saveConfig(dir, {
     schemaVersion: 1,
     framework: 'next',
@@ -30,6 +35,8 @@ afterEach(() => {
     const dir = tempDirs.pop();
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
   }
+  if (originalHome === undefined) delete process.env.HEALGATE_HOME;
+  else process.env.HEALGATE_HOME = originalHome;
 });
 
 describe('BYOK provider factory', () => {

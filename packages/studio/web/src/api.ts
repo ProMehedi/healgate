@@ -2,9 +2,13 @@ import type {
   AiProviderId,
   FlowItem,
   ProjectOverview,
+  ProjectsListResponse,
   PublicSettings,
   RecordedStep,
+  RegisteredProject,
+  RegisteredProjectSummary,
   RunRecord,
+  SettingsScope,
 } from './types';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -26,6 +30,79 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export function fetchProject(): Promise<ProjectOverview> {
   return requestJson<ProjectOverview>('/api/project');
+}
+
+export function fetchProjects(): Promise<ProjectsListResponse> {
+  return requestJson<ProjectsListResponse>('/api/projects');
+}
+
+export interface AddUrlProjectResult {
+  project: RegisteredProject;
+  projects: RegisteredProjectSummary[];
+  activeProjectId: string;
+  runtimeInstalled?: boolean;
+  warnings?: string[];
+}
+
+export interface AddRepoProjectResult {
+  project: RegisteredProject;
+  projects: RegisteredProjectSummary[];
+  activeProjectId: string;
+}
+
+export function addUrlProjectApi(body: {
+  url: string;
+  name?: string;
+  skipInstall?: boolean;
+}): Promise<AddUrlProjectResult> {
+  return requestJson<AddUrlProjectResult>('/api/projects', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'url', ...body }),
+  });
+}
+
+export function addRepoProjectApi(body: {
+  path: string;
+  name?: string;
+}): Promise<AddRepoProjectResult> {
+  return requestJson<AddRepoProjectResult>('/api/projects', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'repo', ...body }),
+  });
+}
+
+export function switchProjectApi(
+  id: string,
+): Promise<{ activeProjectId: string; project: RegisteredProject }> {
+  return requestJson('/api/projects/active', {
+    method: 'POST',
+    body: JSON.stringify({ id }),
+  });
+}
+
+export function updateProjectApi(
+  id: string,
+  patch: { name?: string; baseURL?: string },
+): Promise<{ project: RegisteredProject }> {
+  return requestJson(`/api/projects/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+}
+
+export function deleteProjectApi(
+  id: string,
+  deleteFiles = false,
+): Promise<{
+  deleted: boolean;
+  deletedFiles: boolean;
+  activeProjectId: string | null;
+  projects: RegisteredProjectSummary[];
+}> {
+  return requestJson(
+    `/api/projects/${encodeURIComponent(id)}?deleteFiles=${deleteFiles ? 'true' : 'false'}`,
+    { method: 'DELETE' },
+  );
 }
 
 export function initProjectApi(body?: {
@@ -186,6 +263,9 @@ export function saveSettingsApi(payload: {
   defaultProvider?: AiProviderId;
   defaultModel?: string;
   apiKeys?: Partial<Record<AiProviderId, string | null>>;
+  scope?: SettingsScope;
+  baseURL?: string;
+  devCommand?: string | null;
 }): Promise<PublicSettings> {
   return requestJson<PublicSettings>('/api/settings', {
     method: 'PUT',

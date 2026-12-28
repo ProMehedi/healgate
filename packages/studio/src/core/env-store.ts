@@ -9,6 +9,15 @@ import {
   loadConfig,
   saveConfig,
 } from './config.js';
+import {
+  getGlobalEnvLocalPath,
+  loadProjectRegistry,
+  setGlobalPreferences,
+  syncRegistryProjectFromConfig,
+  validateRemoteUrl,
+} from './projects.js';
+
+export { getGlobalEnvLocalPath };
 
 export const PROVIDER_ENV_VARS: Record<AiProviderId, string> = {
   openai: 'OPENAI_API_KEY',
@@ -23,11 +32,13 @@ const PROVIDER_FALLBACK_ENV_VARS: Partial<Record<AiProviderId, string[]>> = {
 
 export const ALL_PROVIDERS: AiProviderId[] = ['openai', 'anthropic', 'google', 'deepseek'];
 
+export type ApiKeySource = 'env-local' | 'global-env' | 'process-env' | 'none';
+
 export interface ProviderKeyStatus {
   provider: AiProviderId;
   envVar: string;
   configured: boolean;
-  source: 'env-local' | 'process-env' | 'none';
+  source: ApiKeySource;
   masked: string | null;
 }
 
@@ -38,10 +49,15 @@ export interface PublicSettings {
   providers: ProviderKeyStatus[];
 }
 
+export type SettingsScope = 'global' | 'project';
+
 export interface UpdateSettingsInput {
   defaultProvider?: AiProviderId;
   defaultModel?: string;
   apiKeys?: Partial<Record<AiProviderId, string | null>>;
+  scope?: SettingsScope;
+  baseURL?: string;
+  devCommand?: string | null;
 }
 
 export function getEnvLocalPath(projectDir: string): string {
@@ -86,69 +102,111 @@ function serializeEnvValue(value: string): string {
   return JSON.stringify(value);
 }
 
-export function readEnvLocal(projectDir: string): Map<string, string> {
+function serializeEnvFile(entries: Map<string, string>, header: string): string {
+  return [
+    header,
+    ...Array.from(entries.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}=${serializeEnvValue(v)}`),
+    '',
+  ].join('\n');
+}
+
+function writeEnvFileSecurely(filePath: string, content: string): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, content, { encoding: 'utf8', mode: 0o600 });
+  try {
+    fs.chmodSync(filePath, 0o600);
+  } catch {
+    // chmod is a best-effort hardening step on POSIX filesystems
+  }
+}
+
+export function readEnvLocal(projectDir: string | null): Map<string, string> {
+  if (!projectDir) return new Map();
   const filePath = getEnvLocalPath(projectDir);
   if (!fs.existsSync(filePath)) return new Map();
   return parseEnvFile(fs.readFileSync(filePath, 'utf8'));
 }
 
 export function writeEnvLocal(projectDir: string, entries: Map<string, string>): string {
-  const dir = path.join(projectDir, HEALGATE_DIR);
-  fs.mkdirSync(dir, { recursive: true });
   const filePath = getEnvLocalPath(projectDir);
-
-  const lines = [
-    '# Local BYOK API keys for healgate (git-ignored — never commit this file)',
-    ...Array.from(entries.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, v]) => `${k}=${serializeEnvValue(v)}`),
-    '',
-  ];
-
-  fs.writeFileSync(filePath, lines.join('\n'), { encoding: 'utf8', mode: 0o600 });
-  try {
-    fs.chmodSync(filePath, 0o600);
-  } catch {
-    // chmod is a best-effort hardening step on POSIX filesystems
-  }
+  writeEnvFileSecurely(
+    filePath,
+    serializeEnvFile(
+      entries,
+      '# Local BYOK API keys for healgate (git-ignored — never commit this file)',
+    ),
+  );
   return filePath;
 }
 
+export function readGlobalEnvLocal(): Map<string, string> {
+  const filePath = getGlobalEnvLocalPath();
+  if (!fs.existsSync(filePath)) return new Map();
+  return parseEnvFile(fs.readFileSync(filePath, 'utf8'));
+}
+
+export function writeGlobalEnvLocal(entries: Map<string, string>): string {
+  const filePath = getGlobalEnvLocalPath();
+  writeEnvFileSecurely(
+    filePath,
+    serializeEnvFile(
+      entries,
+      '# Global BYOK API keys for healgate (shared across all projects — never commit this file)',
+    ),
+  );
+  return filePath;
+}
+
+function pickKey(
+  projectMap: Map<string, string>,
+  globalMap: Map<string, string>,
+  env: NodeJS.ProcessEnv,
+  envVar: string,
+): { key: string; source: ApiKeySource } | null {
+  const localVal = projectMap.get(envVar)?.trim();
+  if (localVal) return { key: localVal, source: 'env-local' };
+  const globalVal = globalMap.get(envVar)?.trim();
+  if (globalVal) return { key: globalVal, source: 'global-env' };
+  const processVal = env[envVar]?.trim();
+  if (processVal) return { key: processVal, source: 'process-env' };
+  return null;
+}
+
 export function resolveProviderApiKey(
-  projectDir: string,
+  projectDir: string | null,
   provider: AiProviderId,
   env: NodeJS.ProcessEnv = process.env,
-): { key: string | null; source: 'env-local' | 'process-env' | 'none' } {
+): { key: string | null; source: ApiKeySource } {
   const envVar = PROVIDER_ENV_VARS[provider];
   const localMap = readEnvLocal(projectDir);
+  const globalMap = readGlobalEnvLocal();
 
-  const localVal = localMap.get(envVar)?.trim();
-  if (localVal) {
-    return { key: localVal, source: 'env-local' };
-  }
-
-  const processVal = env[envVar]?.trim();
-  if (processVal) {
-    return { key: processVal, source: 'process-env' };
-  }
+  const primary = pickKey(localMap, globalMap, env, envVar);
+  if (primary) return primary;
 
   for (const fallbackVar of PROVIDER_FALLBACK_ENV_VARS[provider] ?? []) {
-    const localFallback = localMap.get(fallbackVar)?.trim();
-    if (localFallback) return { key: localFallback, source: 'env-local' };
-    const envFallback = env[fallbackVar]?.trim();
-    if (envFallback) return { key: envFallback, source: 'process-env' };
+    const fallback = pickKey(localMap, globalMap, env, fallbackVar);
+    if (fallback) return fallback;
   }
 
   return { key: null, source: 'none' };
 }
 
 export function getPublicSettings(
-  projectDir: string,
+  projectDir: string | null,
   env: NodeJS.ProcessEnv = process.env,
 ): PublicSettings {
-  const config = loadConfig(projectDir);
-  const defaultProvider: AiProviderId = config?.defaultProvider ?? 'openai';
-  const defaultModel = config?.defaultModel ?? DEFAULT_MODELS[defaultProvider];
+  const config = projectDir ? loadConfig(projectDir) : null;
+  const globalPrefs = config ? null : loadProjectRegistry().preferences;
+  const defaultProvider: AiProviderId =
+    config?.defaultProvider ??
+    (globalPrefs?.defaultProvider && isAiProviderId(globalPrefs.defaultProvider)
+      ? globalPrefs.defaultProvider
+      : 'openai');
+  const defaultModel =
+    config?.defaultModel ?? (globalPrefs?.defaultModel?.trim() || DEFAULT_MODELS[defaultProvider]);
 
   const providers: ProviderKeyStatus[] = ALL_PROVIDERS.map((provider) => {
     const resolved = resolveProviderApiKey(projectDir, provider, env);
@@ -169,48 +227,83 @@ export function getPublicSettings(
   };
 }
 
+function applyApiKeyEntries(
+  entries: Map<string, string>,
+  apiKeys: Partial<Record<AiProviderId, string | null>>,
+): boolean {
+  let dirty = false;
+  for (const [providerKey, rawValue] of Object.entries(apiKeys)) {
+    if (!isAiProviderId(providerKey)) {
+      throw new Error(`Unsupported provider "${providerKey}".`);
+    }
+    const envVar = PROVIDER_ENV_VARS[providerKey];
+    if (rawValue === null || rawValue === '') {
+      if (entries.delete(envVar)) dirty = true;
+    } else if (typeof rawValue === 'string') {
+      const trimmed = rawValue.trim();
+      if (trimmed.length === 0) {
+        if (entries.delete(envVar)) dirty = true;
+      } else {
+        if (/[\r\n]/.test(trimmed)) {
+          throw new Error(`Invalid API key for ${providerKey}: newlines are not allowed.`);
+        }
+        entries.set(envVar, trimmed);
+        dirty = true;
+      }
+    }
+  }
+  return dirty;
+}
+
 export function updateSettings(
-  projectDir: string,
+  projectDir: string | null,
   input: UpdateSettingsInput,
   env: NodeJS.ProcessEnv = process.env,
 ): PublicSettings {
   if (input.defaultProvider !== undefined && !isAiProviderId(input.defaultProvider)) {
     throw new Error(`Unsupported provider "${String(input.defaultProvider)}".`);
   }
+  const scope: SettingsScope = input.scope ?? 'global';
 
   if (input.apiKeys) {
-    const entries = readEnvLocal(projectDir);
-    let dirty = false;
-
-    for (const [providerKey, rawValue] of Object.entries(input.apiKeys)) {
-      if (!isAiProviderId(providerKey)) {
-        throw new Error(`Unsupported provider "${providerKey}".`);
+    if (scope === 'global') {
+      const entries = readGlobalEnvLocal();
+      if (applyApiKeyEntries(entries, input.apiKeys)) {
+        writeGlobalEnvLocal(entries);
       }
-      const envVar = PROVIDER_ENV_VARS[providerKey];
-      if (rawValue === null || rawValue === '') {
-        if (entries.delete(envVar)) dirty = true;
-      } else if (typeof rawValue === 'string') {
-        const trimmed = rawValue.trim();
-        if (trimmed.length === 0) {
-          if (entries.delete(envVar)) dirty = true;
-        } else {
-          if (/[\r\n]/.test(trimmed)) {
-            throw new Error(`Invalid API key for ${providerKey}: newlines are not allowed.`);
-          }
-          entries.set(envVar, trimmed);
-          dirty = true;
-        }
+    } else {
+      if (!projectDir) {
+        throw new Error('Cannot save project-scoped API keys without an active project.');
+      }
+      const entries = readEnvLocal(projectDir);
+      if (applyApiKeyEntries(entries, input.apiKeys)) {
+        writeEnvLocal(projectDir, entries);
       }
     }
+  }
 
-    if (dirty) {
-      writeEnvLocal(projectDir, entries);
+  if (input.baseURL !== undefined || input.devCommand !== undefined) {
+    if (!projectDir) {
+      throw new Error('Cannot update project settings without an active project.');
+    }
+    const config = loadConfig(projectDir);
+    if (config) {
+      const nextConfig = { ...config };
+      if (input.baseURL !== undefined) {
+        nextConfig.baseURL = validateRemoteUrl(input.baseURL);
+      }
+      if (input.devCommand !== undefined) {
+        const devCommand = typeof input.devCommand === 'string' ? input.devCommand.trim() : null;
+        nextConfig.devCommand = devCommand && devCommand.length > 0 ? devCommand : null;
+      }
+      saveConfig(projectDir, nextConfig);
+      syncRegistryProjectFromConfig(projectDir);
     }
   }
 
   if (input.defaultProvider !== undefined || input.defaultModel !== undefined) {
-    const config = loadConfig(projectDir);
-    if (config) {
+    const config = projectDir ? loadConfig(projectDir) : null;
+    if (projectDir && config) {
       const nextProvider = input.defaultProvider ?? config.defaultProvider;
       const nextModel =
         input.defaultModel !== undefined && input.defaultModel.trim().length > 0
@@ -222,6 +315,17 @@ export function updateSettings(
         ...config,
         defaultProvider: nextProvider,
         defaultModel: nextModel,
+      });
+      setGlobalPreferences({
+        defaultProvider: nextProvider,
+        defaultModel: nextModel,
+      });
+    } else {
+      setGlobalPreferences({
+        ...(input.defaultProvider !== undefined ? { defaultProvider: input.defaultProvider } : {}),
+        ...(input.defaultModel !== undefined && input.defaultModel.trim().length > 0
+          ? { defaultModel: input.defaultModel.trim() }
+          : {}),
       });
     }
   }

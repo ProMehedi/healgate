@@ -19,7 +19,7 @@ import {
   type RewritePreviewResult,
   validateRewrittenSpec,
 } from '../ai/rewrite.js';
-import { type AiProviderId, isAiProviderId, loadConfig } from '../core/config.js';
+import { type AiProviderId, isAiProviderId, loadConfig, saveConfig } from '../core/config.js';
 import { detectProject } from '../core/detect.js';
 import {
   applyDriftFix,
@@ -38,6 +38,16 @@ import {
   saveFlow,
 } from '../core/flows.js';
 import { type InitOptions, type InitResult, initProject } from '../core/init.js';
+import {
+  createUrlWorkspaceProject,
+  loadProjectRegistry,
+  type RegisteredProject,
+  registerLocalRepoProject,
+  removeRegisteredProject,
+  setActiveProject,
+  updateRegisteredProject,
+  validateRemoteUrl,
+} from '../core/projects.js';
 import { type RunnerEvent, type RunTestsOptions, runTests } from '../core/runner.js';
 import { listRuns, loadRun, type RunRecord } from '../core/runs.js';
 
@@ -60,16 +70,26 @@ const MIME_TYPES: Record<string, string> = {
 };
 
 export interface StudioServerOptions {
-  projectDir: string;
+  projectDir: string | null;
   port?: number;
   webDistDir?: string;
   version?: string;
+  enableProjectRegistry?: boolean;
   runTestsFn?: (options: RunTestsOptions) => Promise<RunRecord>;
   initProjectFn?: (options: InitOptions) => Promise<InitResult>;
   createFlowFn?: (options: CreateFlowOptions) => Promise<CreateFlowResult>;
   applyDriftFixFn?: (options: DriftFixOptions) => Promise<DriftFixApplyResult>;
   previewRewriteFn?: (options: RewritePreviewOptions) => Promise<RewritePreviewResult>;
   applyRewriteFn?: (options: ApplySpecEditOptions) => Promise<ApplySpecEditResult>;
+}
+
+export interface RegisteredProjectSummary extends RegisteredProject {
+  exists: boolean;
+}
+
+export interface ProjectsListResponse {
+  activeProjectId: string | null;
+  projects: RegisteredProjectSummary[];
 }
 
 export interface RunningStudioServer {
@@ -214,7 +234,6 @@ function serveStaticFile(
 }
 
 export function createStudioServer(options: StudioServerOptions): http.Server {
-  const projectDir = path.resolve(options.projectDir);
   const webDistDir = options.webDistDir ?? resolveDefaultWebDistDir();
   const version = options.version ?? '0.1.0';
   const execRunTests = options.runTestsFn ?? runTests;
@@ -223,6 +242,51 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
   const execApplyDrift = options.applyDriftFixFn ?? applyDriftFix;
   const execPreviewRewrite = options.previewRewriteFn ?? previewAiRewrite;
   const execApplyRewrite = options.applyRewriteFn ?? applySpecEditWithVerify;
+  const enableProjectRegistry = options.enableProjectRegistry !== false;
+
+  // Mutable multi-project state. `null` means welcome mode (no active project).
+  let currentProjectDir: string | null = null;
+  let currentProjectId: string | null = null;
+
+  if (options.projectDir !== null) {
+    currentProjectDir = path.resolve(options.projectDir);
+    if (enableProjectRegistry) {
+      try {
+        const registered = registerLocalRepoProject(currentProjectDir);
+        currentProjectId = registered.id;
+        currentProjectDir = registered.projectDir;
+      } catch {
+        // Registry failures must never block studio startup for legacy single-dir usage.
+      }
+    }
+  }
+
+  const getActiveProject = (): RegisteredProject | null => {
+    if (!currentProjectId) return null;
+    try {
+      return loadProjectRegistry().projects.find((p) => p.id === currentProjectId) ?? null;
+    } catch {
+      return null;
+    }
+  };
+
+  const switchToProject = (project: RegisteredProject): void => {
+    currentProjectId = project.id;
+    currentProjectDir = project.projectDir;
+  };
+
+  const requireProjectDir = (): string | null => currentProjectDir;
+
+  const listProjectSummaries = (): ProjectsListResponse => {
+    const registry = loadProjectRegistry();
+    return {
+      activeProjectId: currentProjectId,
+      projects: registry.projects.map((p) => ({
+        ...p,
+        exists: fs.existsSync(p.projectDir),
+      })),
+    };
+  };
 
   let activeRun = false;
 
@@ -242,7 +306,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
     if (origin && isAllowedOrigin(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
     }
 
@@ -253,14 +317,191 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
     }
 
     try {
+      const projectDir = requireProjectDir();
+
       // GET /api/health
       if (method === 'GET' && pathname === '/api/health') {
         sendJson(res, 200, { ok: true, version, projectDir, runInProgress: activeRun });
         return;
       }
 
+      // GET /api/projects (multi-project registry)
+      if (method === 'GET' && pathname === '/api/projects') {
+        sendJson(res, 200, listProjectSummaries());
+        return;
+      }
+
+      // POST /api/projects (add a website URL workspace or a local repository)
+      if (method === 'POST' && pathname === '/api/projects') {
+        if (activeRun) {
+          sendJson(res, 409, {
+            error: 'Cannot switch projects while a test run or flow build is in progress.',
+          });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const kind = body.kind === 'repo' || body.kind === 'url' ? body.kind : null;
+        if (!kind) {
+          sendJson(res, 400, { error: 'Field "kind" must be "url" or "repo".' });
+          return;
+        }
+        const name =
+          typeof body.name === 'string' && body.name.trim() ? body.name.trim() : undefined;
+
+        try {
+          if (kind === 'url') {
+            const url = typeof body.url === 'string' ? body.url : '';
+            if (!url.trim()) {
+              sendJson(res, 400, { error: 'Field "url" is required for kind "url".' });
+              return;
+            }
+            const result = await createUrlWorkspaceProject({
+              url,
+              name,
+              skipInstall: body.skipInstall === true,
+              makeActive: true,
+            });
+            switchToProject(result.project);
+            sendJson(res, 201, {
+              project: result.project,
+              projects: listProjectSummaries().projects,
+              activeProjectId: result.project.id,
+              runtimeInstalled: result.runtimeInstalled,
+              warnings: result.warnings,
+            });
+            return;
+          }
+
+          const repoPath = typeof body.path === 'string' ? body.path : '';
+          if (!repoPath.trim()) {
+            sendJson(res, 400, { error: 'Field "path" is required for kind "repo".' });
+            return;
+          }
+          const project = registerLocalRepoProject(repoPath, name, { makeActive: true });
+          switchToProject(project);
+          sendJson(res, 201, {
+            project,
+            projects: listProjectSummaries().projects,
+            activeProjectId: project.id,
+          });
+        } catch (err: unknown) {
+          sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+        }
+        return;
+      }
+
+      // POST /api/projects/active (switch the active project)
+      if (method === 'POST' && pathname === '/api/projects/active') {
+        if (activeRun) {
+          sendJson(res, 409, {
+            error: 'Cannot switch projects while a test run or flow build is in progress.',
+          });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const id = typeof body.id === 'string' ? body.id : '';
+        if (!id.trim()) {
+          sendJson(res, 400, { error: 'Field "id" is required.' });
+          return;
+        }
+        try {
+          const project = setActiveProject(id);
+          switchToProject(project);
+          sendJson(res, 200, { activeProjectId: project.id, project });
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          sendJson(res, message.includes('Unknown project id') ? 404 : 400, { error: message });
+        }
+        return;
+      }
+
+      // PATCH /api/projects/:id (rename or retarget)
+      const projectPatchMatch = /^\/api\/projects\/([^/]+)$/.exec(pathname);
+      if (method === 'PATCH' && projectPatchMatch?.[1]) {
+        const id = decodeURIComponent(projectPatchMatch[1]);
+        const body = await readJsonBody(req);
+        const patch: { name?: string; baseURL?: string } = {};
+        if (typeof body.name === 'string') patch.name = body.name;
+        if (typeof body.baseURL === 'string') patch.baseURL = body.baseURL;
+        if (Object.keys(patch).length === 0) {
+          sendJson(res, 400, { error: 'Provide "name" and/or "baseURL" to update.' });
+          return;
+        }
+        try {
+          const updated = updateRegisteredProject(id, patch);
+          if (patch.baseURL !== undefined) {
+            const config = loadConfig(updated.projectDir);
+            if (config) {
+              saveConfig(updated.projectDir, {
+                ...config,
+                baseURL: validateRemoteUrl(patch.baseURL),
+              });
+            }
+          }
+          if (id === currentProjectId) {
+            currentProjectDir = updated.projectDir;
+          }
+          sendJson(res, 200, { project: updated });
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          sendJson(res, message.includes('Unknown project id') ? 404 : 400, { error: message });
+        }
+        return;
+      }
+
+      // DELETE /api/projects/:id?deleteFiles=true (URL workspaces only)
+      const projectDeleteMatch = /^\/api\/projects\/([^/]+)$/.exec(pathname);
+      if (method === 'DELETE' && projectDeleteMatch?.[1]) {
+        if (activeRun) {
+          sendJson(res, 409, {
+            error: 'Cannot switch projects while a test run or flow build is in progress.',
+          });
+          return;
+        }
+        const id = decodeURIComponent(projectDeleteMatch[1]);
+        const deleteFiles = url.searchParams.get('deleteFiles') === 'true';
+        try {
+          const result = removeRegisteredProject(id, { deleteWorkspaceFiles: deleteFiles });
+          if (result.nextActiveProjectId) {
+            const next = setActiveProject(result.nextActiveProjectId);
+            switchToProject(next);
+          } else {
+            currentProjectId = null;
+            currentProjectDir = null;
+          }
+          sendJson(res, 200, {
+            deleted: true,
+            deletedFiles: result.deletedFiles,
+            ...listProjectSummaries(),
+          });
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          sendJson(res, message.includes('Unknown project id') ? 404 : 409, { error: message });
+        }
+        return;
+      }
+
       // GET /api/project
       if (method === 'GET' && pathname === '/api/project') {
+        if (!projectDir) {
+          sendJson(res, 200, {
+            initialized: false,
+            welcome: true,
+            detected: null,
+            config: null,
+            activeProject: null,
+            runInProgress: activeRun,
+            stats: {
+              flowCount: 0,
+              totalRuns: 0,
+              passedRuns: 0,
+              failedRuns: 0,
+              tokensUsedOnRuns: 0,
+              totalAiCreationTokens: 0,
+            },
+          });
+          return;
+        }
         const detected = detectProject(projectDir);
         const config = loadConfig(projectDir);
         const testDir = config?.testDir ?? detected.testDir;
@@ -275,8 +516,10 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
 
         sendJson(res, 200, {
           initialized: config !== null,
+          welcome: false,
           detected,
           config,
+          activeProject: getActiveProject(),
           runInProgress: activeRun,
           stats: {
             flowCount: flows.length,
@@ -292,6 +535,10 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
 
       // POST /api/init
       if (method === 'POST' && pathname === '/api/init') {
+        if (!projectDir) {
+          sendJson(res, 409, { error: 'No active project. Add a website or repository first.' });
+          return;
+        }
         const body = await readJsonBody(req);
         const result = await execInitProject({
           projectDir,
@@ -309,6 +556,10 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
 
       // GET /api/flows
       if (method === 'GET' && pathname === '/api/flows') {
+        if (!projectDir) {
+          sendJson(res, 200, { flows: [] });
+          return;
+        }
         const config = loadConfig(projectDir);
         const testDir = config?.testDir ?? detectProject(projectDir).testDir;
         const flows = listFlows(projectDir, testDir);
@@ -334,6 +585,10 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
 
       // POST /api/flows/create (BYOK AI explorer + Playwright compiler — JSON or SSE)
       if (method === 'POST' && pathname === '/api/flows/create') {
+        if (!projectDir) {
+          sendJson(res, 409, { error: 'No active project. Add a website or repository first.' });
+          return;
+        }
         if (activeRun) {
           sendJson(res, 409, {
             error: 'Another browser run or flow creation is already in progress.',
@@ -418,6 +673,10 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
       // POST /api/flows/:slug/rewrite/preview or /apply
       const rewriteMatch = /^\/api\/flows\/([^/]+)\/rewrite\/(preview|apply)$/.exec(pathname);
       if (method === 'POST' && rewriteMatch?.[1] && rewriteMatch[2]) {
+        if (!projectDir) {
+          sendJson(res, 409, { error: 'No active project. Add a website or repository first.' });
+          return;
+        }
         const slug = decodeURIComponent(rewriteMatch[1]);
         const action = rewriteMatch[2];
         try {
@@ -484,6 +743,10 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
       // GET /api/flows/:slug, PUT /api/flows/:slug, or DELETE /api/flows/:slug
       const flowMatch = /^\/api\/flows\/([^/]+)$/.exec(pathname);
       if (flowMatch?.[1]) {
+        if (!projectDir) {
+          sendJson(res, 409, { error: 'No active project. Add a website or repository first.' });
+          return;
+        }
         const slug = decodeURIComponent(flowMatch[1]);
         try {
           assertValidSlug(slug);
@@ -620,6 +883,10 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
 
       // GET /api/runs
       if (method === 'GET' && pathname === '/api/runs') {
+        if (!projectDir) {
+          sendJson(res, 200, { runs: [] });
+          return;
+        }
         const limitParam = Number.parseInt(url.searchParams.get('limit') ?? '30', 10);
         const limit =
           Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 100) : 30;
@@ -630,6 +897,10 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
       // POST /api/runs/:runId/drift/preview or /apply ($0 deterministic 1-line UI_DRIFT fix)
       const driftMatch = /^\/api\/runs\/([^/]+)\/drift\/(preview|apply)$/.exec(pathname);
       if (method === 'POST' && driftMatch?.[1] && driftMatch[2]) {
+        if (!projectDir) {
+          sendJson(res, 409, { error: 'No active project. Add a website or repository first.' });
+          return;
+        }
         const runId = decodeURIComponent(driftMatch[1]);
         const action = driftMatch[2];
         const body = await readJsonBody(req);
@@ -669,6 +940,10 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
       // GET /api/runs/:runId
       const runMatch = /^\/api\/runs\/([^/]+)$/.exec(pathname);
       if (method === 'GET' && runMatch?.[1]) {
+        if (!projectDir) {
+          sendJson(res, 409, { error: 'No active project. Add a website or repository first.' });
+          return;
+        }
         const runId = decodeURIComponent(runMatch[1]);
         try {
           const record = loadRun(projectDir, runId);
@@ -686,6 +961,10 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
 
       // POST /api/run (JSON or SSE live stream — $0 tokens)
       if (method === 'POST' && pathname === '/api/run') {
+        if (!projectDir) {
+          sendJson(res, 409, { error: 'No active project. Add a website or repository first.' });
+          return;
+        }
         if (activeRun) {
           sendJson(res, 409, { error: 'A test run is already in progress.' });
           return;
@@ -760,9 +1039,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
       if (method === 'GET' && pathname === '/api/settings') {
         sendJson(res, 200, getPublicSettings(projectDir));
         return;
-      }
-
-      // PUT /api/settings
+      } // PUT /api/settings
       if (method === 'PUT' && pathname === '/api/settings') {
         const body = await readJsonBody(req);
         try {
@@ -782,7 +1059,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
 
       // Static SPA assets
       if (method === 'GET' || method === 'HEAD') {
-        serveStaticFile(webDistDir, pathname, res, projectDir, version);
+        serveStaticFile(webDistDir, pathname, res, projectDir ?? 'welcome', version);
         return;
       }
 

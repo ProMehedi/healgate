@@ -131,7 +131,7 @@ export function renderPlaywrightConfig(params: {
     '  retries: process.env.CI ? 2 : 1,',
     "  reporter: [['list'], ['@healgate/reporter']],",
     '  use: {',
-    `    baseURL: ${baseUrlLiteral},`,
+    `    baseURL: process.env.PLAYWRIGHT_BASE_URL || ${baseUrlLiteral},`,
     "    trace: 'retain-on-failure',",
     "    screenshot: 'only-on-failure',",
     '  },',

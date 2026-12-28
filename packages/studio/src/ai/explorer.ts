@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { generateText, hasToolCall, type LanguageModel, stepCountIs, tool } from 'ai';
@@ -82,7 +83,13 @@ interface PlaywrightPageLike {
 }
 
 function loadProjectPlaywright(projectDir: string): PlaywrightModuleLike {
-  const projectRequire = createRequire(path.join(projectDir, 'package.json'));
+  // URL workspaces (no package.json) use a virtual filename: createRequire
+  // resolves relative to the directory and walks up to the shared
+  // ~/.healgate/workspaces/node_modules/ runtime automatically.
+  const requireAnchor = path.join(projectDir, 'package.json');
+  const projectRequire = createRequire(
+    fs.existsSync(requireAnchor) ? requireAnchor : path.join(projectDir, '_healgate-resolve.cjs'),
+  );
   const candidates = ['@playwright/test', 'playwright', 'playwright-core'];
   for (const modName of candidates) {
     try {

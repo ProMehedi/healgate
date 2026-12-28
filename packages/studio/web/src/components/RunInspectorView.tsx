@@ -13,7 +13,7 @@ import {
 import { useState } from 'react';
 import { applyDriftFixApi, type DriftPreviewResponse, previewDriftFixApi } from '../api';
 import type { ResolvedTheme } from '../theme';
-import type { HealgateCluster, RunRecord, TriageVerdict } from '../types';
+import type { HealgateCluster, ProjectKind, RunRecord, TriageVerdict } from '../types';
 import { DiffBlock } from './DiffBlock';
 import { ModalDialog } from './ModalDialog';
 
@@ -21,6 +21,7 @@ interface RunInspectorViewProps {
   runs: RunRecord[];
   selectedRunId: string | null;
   theme: ResolvedTheme;
+  activeProjectKind?: ProjectKind | null;
   onSelectRun: (runId: string) => void;
   isRunning: boolean;
   onRerun: (flowSlug?: string) => void;
@@ -226,6 +227,7 @@ export function RunInspectorView({
   runs,
   selectedRunId,
   theme,
+  activeProjectKind,
   onSelectRun,
   isRunning,
   onRerun,
@@ -294,6 +296,22 @@ export function RunInspectorView({
           Inspect $0 Playwright execution logs and deterministic healgate Pre-Heal Gate evidence.
         </p>
       </header>
+
+      {selected?.status !== 'passed' &&
+      selected?.triage?.available &&
+      selected.triage.counts.UNKNOWN > 0 &&
+      selected.triage.counts.UI_DRIFT === 0 &&
+      selected.triage.counts.APP_ERROR === 0 &&
+      selected.triage.counts.VALUE_MISMATCH === 0 &&
+      activeProjectKind === 'url' ? (
+        <p
+          className="rounded-lg border px-3 py-2 text-[0.72rem]"
+          style={{ color: 'var(--hg-text-2)', borderColor: 'var(--hg-border)' }}
+        >
+          Git-diff UI_DRIFT healing is available for local repository projects — APP_ERROR
+          protection is active for this website.
+        </p>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Run History Sidebar */}

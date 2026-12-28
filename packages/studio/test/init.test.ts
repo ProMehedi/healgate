@@ -60,7 +60,9 @@ describe('initProject', () => {
     const pwConfig = fs.readFileSync(result.playwrightConfigPath, 'utf8');
     expect(pwConfig).toContain("reporter: [['list'], ['@healgate/reporter']]");
     expect(pwConfig).toContain("trace: 'retain-on-failure'");
-    expect(pwConfig).toContain('baseURL: "http://localhost:3000"');
+    expect(pwConfig).toContain(
+      'baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000"',
+    );
     expect(pwConfig).toContain('command: "pnpm run dev"');
 
     const gitignore = fs.readFileSync(path.join(dir, '.gitignore'), 'utf8');

@@ -41,6 +41,7 @@ export interface SpawnExecutionInput {
   file: string;
   args: string[];
   cwd: string;
+  env?: NodeJS.ProcessEnv;
   onStdout: (chunk: string) => void;
   onStderr: (chunk: string) => void;
 }
@@ -99,6 +100,24 @@ export function parsePlaywrightCounts(rawOutput: string): RunTestCounts {
   };
 }
 
+/**
+ * Walks up from projectDir (max 6 levels) to find the nearest
+ * `node_modules/@playwright/test/cli.js` so URL workspaces under
+ * `~/.healgate/workspaces/<slug>/` resolve the shared runtime installed
+ * once in `~/.healgate/workspaces/node_modules/`.
+ */
+export function findPlaywrightCliUpward(projectDir: string): string | null {
+  let dir = path.resolve(projectDir);
+  for (let depth = 0; depth < 6; depth += 1) {
+    const candidate = path.join(dir, 'node_modules', '@playwright', 'test', 'cli.js');
+    if (fs.existsSync(candidate)) return candidate;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+  return null;
+}
+
 export function buildPlaywrightRunCommand(
   projectDir: string,
   pm: PackageManager,
@@ -110,8 +129,8 @@ export function buildPlaywrightRunCommand(
   if (options.grep) pwArgs.push('--grep', options.grep);
 
   // Prefer executing Playwright's local JS entrypoint directly under Node.js (never Bun).
-  const localCli = path.join(projectDir, 'node_modules', '@playwright', 'test', 'cli.js');
-  if (fs.existsSync(localCli)) {
+  const localCli = findPlaywrightCliUpward(projectDir);
+  if (localCli) {
     return {
       file: process.execPath,
       args: [localCli, ...pwArgs],
@@ -241,12 +260,19 @@ export const defaultTriageExecutor: TriageExecutor = async ({ projectDir, baseRe
   }
 };
 
-const defaultSpawnExecutor: SpawnExecutor = async ({ file, args, cwd, onStdout, onStderr }) => {
+const defaultSpawnExecutor: SpawnExecutor = async ({
+  file,
+  args,
+  cwd,
+  env,
+  onStdout,
+  onStderr,
+}) => {
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, {
       cwd,
       shell: false,
-      env: { ...process.env, FORCE_COLOR: '0' },
+      env: { ...process.env, ...(env ?? {}), FORCE_COLOR: '0' },
     });
 
     child.stdout?.on('data', (buf: Buffer) => {
@@ -317,11 +343,17 @@ export async function runTests(options: RunTestsOptions): Promise<RunRecord> {
   let spawnError: string | null = null;
 
   const execSpawn = options.spawnExecutor ?? defaultSpawnExecutor;
+  // Forward the project's configured target URL so editing baseURL in Studio
+  // Settings takes effect immediately without rewriting playwright.config files.
+  const childEnv: NodeJS.ProcessEnv = config?.baseURL
+    ? { PLAYWRIGHT_BASE_URL: config.baseURL }
+    : {};
   try {
     const result = await execSpawn({
       file: cmd.file,
       args: cmd.args,
       cwd: projectDir,
+      env: childEnv,
       onStdout: (chunk) => {
         combinedOutput += chunk;
         emit({ type: 'stdout', timestamp: new Date().toISOString(), chunk });

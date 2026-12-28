@@ -113,7 +113,8 @@ export function OverviewView({
   onOpenNewFlow,
 }: OverviewViewProps) {
   const logRef = useRef<HTMLPreElement>(null);
-  const { stats, detected, config, initialized } = project;
+  const { stats, detected, config, initialized, activeProject } = project;
+  const isUrlWorkspace = activeProject?.kind === 'url';
   const passRate =
     stats.totalRuns > 0 ? Math.round((stats.passedRuns / stats.totalRuns) * 100) : null;
 
@@ -139,6 +140,23 @@ export function OverviewView({
     }
   }, [liveLogs, isRunning]);
 
+  if (!detected) {
+    return (
+      <div className="space-y-5">
+        <h1
+          id="main-heading"
+          className="text-[1.5rem] font-bold tracking-tight"
+          style={{ color: 'var(--hg-text)' }}
+        >
+          Dashboard
+        </h1>
+        <p className="text-[0.8125rem]" style={{ color: 'var(--hg-text-2)' }}>
+          Add a website or repository to get started.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* Header Row */}
@@ -153,8 +171,11 @@ export function OverviewView({
             Dashboard
           </h1>
           <p className="mt-0.5 text-[0.8125rem]" style={{ color: 'var(--hg-text-2)' }}>
-            {detected.name} · {detected.frameworkLabel} ·{' '}
-            <span className="font-mono text-[0.75rem]">{config?.baseURL ?? detected.baseURL}</span>
+            {project.activeProject?.name ?? detected.name} ·{' '}
+            {isUrlWorkspace ? 'Website' : detected.frameworkLabel} ·{' '}
+            <span className="font-mono text-[0.75rem]">
+              {config?.baseURL ?? project.activeProject?.baseURL ?? detected.baseURL}
+            </span>
           </p>
         </div>
 
@@ -178,8 +199,8 @@ export function OverviewView({
         </div>
       </header>
 
-      {/* Uninitialized Project Banner */}
-      {!initialized ? (
+      {/* Uninitialized Project Banner (URL workspaces are auto-initialized) */}
+      {!initialized && !isUrlWorkspace ? (
         <div
           className="flex flex-wrap items-center justify-between gap-4 rounded-xl border px-4 py-3.5"
           style={{

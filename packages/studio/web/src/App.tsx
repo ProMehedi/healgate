@@ -1,20 +1,31 @@
-import { Activity, FileCode2, LayoutGrid, Moon, Settings, Sun } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Activity, FileCode2, LayoutGrid, Moon, Plus, Settings, Sun } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   fetchFlows,
   fetchProject,
+  fetchProjects,
   fetchRuns,
   fetchSettings,
   initProjectApi,
   streamTestRun,
 } from './api';
+import { AddProjectModal } from './components/AddProjectModal';
 import { FlowBuilderView } from './components/FlowBuilderView';
 import { FlowsView } from './components/FlowsView';
 import { OverviewView } from './components/OverviewView';
+import { ProjectSwitcher } from './components/ProjectSwitcher';
 import { RunInspectorView } from './components/RunInspectorView';
 import { SettingsView } from './components/SettingsView';
+import { Button } from './components/ui/button';
 import { useTheme } from './theme';
-import type { FlowItem, ProjectOverview, PublicSettings, RunRecord } from './types';
+import type {
+  FlowItem,
+  ProjectOverview,
+  ProjectsListResponse,
+  PublicSettings,
+  RegisteredProjectSummary,
+  RunRecord,
+} from './types';
 
 type TabId = 'overview' | 'flows' | 'builder' | 'runs' | 'settings';
 
@@ -51,6 +62,7 @@ export function App() {
   const { preference, systemTheme, resolvedTheme, setPreference, toggleTheme } = useTheme();
   const [tab, setTab] = useState<TabId>('overview');
   const [project, setProject] = useState<ProjectOverview | null>(null);
+  const [projects, setProjects] = useState<ProjectsListResponse | null>(null);
   const [flows, setFlows] = useState<FlowItem[]>([]);
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [settings, setSettings] = useState<PublicSettings | null>(null);
@@ -59,18 +71,23 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [addModalOpen, setAddModalOpen] = useState(false);
 
   const [isRunning, setIsRunning] = useState(false);
   const [isInitializing, setIsInitializing] = useState(false);
   const [liveStatus, setLiveStatus] = useState('');
   const [liveLogs, setLiveLogs] = useState('');
 
+  const activeProject: RegisteredProjectSummary | null =
+    projects?.projects.find((p) => p.id === projects.activeProjectId) ?? null;
+  const isWelcomeMode = project?.welcome === true || (project !== null && !project.detected);
+
   useEffect(() => {
-    const projectName = project?.detected.name;
+    const projectName = activeProject?.name ?? project?.detected?.name;
     document.title = projectName
       ? `${TAB_TITLES[tab]} · ${projectName} · healgate Studio`
       : `${TAB_TITLES[tab]} · healgate Studio`;
-  }, [tab, project?.detected.name]);
+  }, [tab, activeProject?.name, project?.detected?.name]);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -84,13 +101,15 @@ export function App() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [proj, flw, rns, stg] = await Promise.all([
+      const [proj, prjList, flw, rns, stg] = await Promise.all([
         fetchProject(),
+        fetchProjects(),
         fetchFlows(),
         fetchRuns(30),
         fetchSettings(),
       ]);
       setProject(proj);
+      setProjects(prjList);
       setFlows(flw);
       setRuns(rns);
       setSettings(stg);
@@ -104,6 +123,24 @@ export function App() {
 
   useEffect(() => {
     refreshAll();
+  }, [refreshAll]);
+
+  // Open the Add Project modal once when Studio starts with no project at all.
+  const autoOpenedWelcomeRef = useRef(false);
+  useEffect(() => {
+    if (!loading && !error && isWelcomeMode && !autoOpenedWelcomeRef.current) {
+      autoOpenedWelcomeRef.current = true;
+      setAddModalOpen(true);
+    }
+  }, [loading, error, isWelcomeMode]);
+
+  const handleProjectSwitched = useCallback(async () => {
+    setSelectedRunId(null);
+    setSelectedFlowSlug(null);
+    setLiveLogs('');
+    setLiveStatus('');
+    setTab((current) => (current === 'builder' ? 'overview' : current));
+    await refreshAll();
   }, [refreshAll]);
 
   const handleRun = useCallback(
@@ -191,32 +228,35 @@ export function App() {
       {/* Theme-Adaptive Navigation Sidebar */}
       <aside className="hg-rail">
         <div
-          className="flex items-center justify-between gap-2 border-b px-4 py-4"
+          className="flex flex-col gap-3 border-b px-4 py-4"
           style={{ borderColor: 'var(--hg-rail-border)' }}
         >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <HealgateMark />
-            <div className="min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <HealgateMark />
               <div
                 className="truncate text-[0.9rem] font-bold tracking-tight"
                 style={{ color: 'var(--hg-rail-heading)' }}
               >
                 healgate
               </div>
-              <div
-                className="truncate font-mono text-[0.6875rem]"
-                style={{ color: 'var(--hg-rail-muted)' }}
-              >
-                {project?.detected.name ?? 'studio'}
-              </div>
             </div>
+            {isRunning ? (
+              <span
+                title="Test run active"
+                className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500"
+              />
+            ) : null}
           </div>
-          {isRunning ? (
-            <span
-              title="Test run active"
-              className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500"
-            />
-          ) : null}
+          <ProjectSwitcher
+            activeProject={activeProject}
+            projects={projects?.projects ?? []}
+            activeProjectId={projects?.activeProjectId ?? null}
+            isRunning={isRunning}
+            onSwitch={() => handleProjectSwitched()}
+            onError={notify}
+            onAddProject={() => setAddModalOpen(true)}
+          />
         </div>
 
         <nav
@@ -232,7 +272,7 @@ export function App() {
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => setTab(item.id)}
-                className="hg-nav-item flex-1 md:flex-none"
+                className="hg-nav-item flex-1 cursor-pointer md:flex-none"
               >
                 <span className="flex min-w-0 items-center gap-2.5">
                   <Icon
@@ -303,7 +343,7 @@ export function App() {
             type="button"
             onClick={toggleTheme}
             aria-label={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-[0.75rem] font-medium transition hover:opacity-90"
+            className="flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-[0.75rem] font-medium transition hover:opacity-90"
             style={{
               background: 'var(--hg-rail-card-bg)',
               color: 'var(--hg-rail-heading)',
@@ -353,6 +393,32 @@ export function App() {
               }}
             >
               {error ?? 'Could not load project.'}
+            </div>
+          ) : isWelcomeMode ? (
+            <div className="mx-auto flex max-w-lg flex-col items-center gap-5 py-20 text-center">
+              <HealgateMark />
+              <div>
+                <h1
+                  id="main-heading"
+                  tabIndex={-1}
+                  className="text-[1.5rem] font-bold tracking-tight"
+                  style={{ color: 'var(--hg-text)' }}
+                >
+                  Welcome to healgate Studio
+                </h1>
+                <p className="mt-2 text-[0.875rem]" style={{ color: 'var(--hg-text-2)' }}>
+                  Add a website URL or a local repository to run Playwright flows at $0 token cost.
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-3">
+                <Button type="button" onClick={() => setAddModalOpen(true)}>
+                  <Plus aria-hidden="true" />
+                  Add website or repo
+                </Button>
+                <Button type="button" variant="outline" onClick={refreshAll}>
+                  Refresh
+                </Button>
+              </div>
             </div>
           ) : (
             <>
@@ -424,6 +490,7 @@ export function App() {
                   runs={runs}
                   selectedRunId={selectedRunId}
                   theme={resolvedTheme}
+                  activeProjectKind={activeProject?.kind ?? null}
                   onSelectRun={setSelectedRunId}
                   isRunning={isRunning}
                   onRerun={(slug) => handleRun(slug)}
@@ -434,18 +501,34 @@ export function App() {
 
               {tab === 'settings' && settings ? (
                 <SettingsView
+                  key={activeProject?.id ?? 'none'}
                   settings={settings}
+                  activeProject={activeProject}
+                  canRemoveProject={(projects?.projects.length ?? 0) > 1}
+                  initialDevCommand={
+                    project.config?.devCommand ?? project.detected?.devCommand ?? null
+                  }
                   themePreference={preference}
                   systemTheme={systemTheme}
                   onChangeTheme={setPreference}
                   onUpdated={(next) => setSettings(next)}
                   onNotify={notify}
+                  onProjectChanged={handleProjectSwitched}
                 />
               ) : null}
             </>
           )}
         </div>
       </main>
+
+      <AddProjectModal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        onAdded={(message) => {
+          notify(message);
+          void handleProjectSwitched();
+        }}
+      />
 
       {toast ? (
         <div
