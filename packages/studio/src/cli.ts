@@ -10,7 +10,7 @@ import { runTests } from './core/runner.js';
 import type { RunRecord, TriageVerdict } from './core/runs.js';
 import { startStudioServer } from './server/server.js';
 
-export const STUDIO_VERSION = '0.2.0' as const;
+export const STUDIO_VERSION = '0.3.0' as const;
 
 export interface CliIo {
   stdout: (chunk: string) => void;

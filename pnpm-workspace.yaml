@@ -3,4 +3,4 @@ packages:
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
-  - healgate@0.1.3
+  - healgate@0.1.3 || 0.2.0
