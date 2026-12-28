@@ -1,0 +1,118 @@
+export type AriaRole =
+  | 'button'
+  | 'link'
+  | 'textbox'
+  | 'checkbox'
+  | 'radio'
+  | 'combobox'
+  | 'heading'
+  | 'tab'
+  | 'menuitem'
+  | 'listitem'
+  | 'option'
+  | 'dialog'
+  | 'alert'
+  | 'status'
+  | 'img'
+  | 'navigation'
+  | 'main'
+  | 'form'
+  | 'searchbox'
+  | 'switch';
+
+export type RecordedStep =
+  | { kind: 'goto'; path: string }
+  | { kind: 'clickRole'; role: AriaRole; name: string; exact?: boolean }
+  | { kind: 'clickText'; text: string; exact?: boolean }
+  | { kind: 'fillLabel'; label: string; value: string }
+  | { kind: 'fillPlaceholder'; placeholder: string; value: string }
+  | { kind: 'selectOption'; label: string; value: string }
+  | { kind: 'pressKey'; key: string }
+  | { kind: 'assertVisibleRole'; role: AriaRole; name: string; exact?: boolean }
+  | { kind: 'assertVisibleText'; text: string; exact?: boolean }
+  | { kind: 'assertUrlContains'; substring: string };
+
+export interface CompileSpecInput {
+  testTitle: string;
+  prompt: string;
+  steps: RecordedStep[];
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function sanitizeComment(text: string): string {
+  return text.replace(/[\r\n]+/g, ' ').trim();
+}
+
+function renderRoleOptions(name: string, exact?: boolean): string {
+  if (exact) {
+    return `{ name: ${JSON.stringify(name)}, exact: true }`;
+  }
+  return `{ name: ${JSON.stringify(name)} }`;
+}
+
+export function renderRecordedStep(step: RecordedStep): string {
+  switch (step.kind) {
+    case 'goto':
+      return `  await page.goto(${JSON.stringify(step.path)});`;
+    case 'clickRole':
+      return `  await page.getByRole(${JSON.stringify(step.role)}, ${renderRoleOptions(step.name, step.exact)}).click();`;
+    case 'clickText':
+      return step.exact
+        ? `  await page.getByText(${JSON.stringify(step.text)}, { exact: true }).click();`
+        : `  await page.getByText(${JSON.stringify(step.text)}).click();`;
+    case 'fillLabel':
+      return `  await page.getByLabel(${JSON.stringify(step.label)}).fill(${JSON.stringify(step.value)});`;
+    case 'fillPlaceholder':
+      return `  await page.getByPlaceholder(${JSON.stringify(step.placeholder)}).fill(${JSON.stringify(step.value)});`;
+    case 'selectOption':
+      return `  await page.getByLabel(${JSON.stringify(step.label)}).selectOption(${JSON.stringify(step.value)});`;
+    case 'pressKey':
+      return `  await page.keyboard.press(${JSON.stringify(step.key)});`;
+    case 'assertVisibleRole':
+      return `  await expect(page.getByRole(${JSON.stringify(step.role)}, ${renderRoleOptions(step.name, step.exact)})).toBeVisible();`;
+    case 'assertVisibleText':
+      return step.exact
+        ? `  await expect(page.getByText(${JSON.stringify(step.text)}, { exact: true })).toBeVisible();`
+        : `  await expect(page.getByText(${JSON.stringify(step.text)})).toBeVisible();`;
+    case 'assertUrlContains':
+      return `  await expect(page).toHaveURL(new RegExp(${JSON.stringify(escapeRegExp(step.substring))}));`;
+  }
+}
+
+/**
+ * Deterministically compiles live-verified browser actions into clean, idiomatic
+ * standard Playwright TypeScript code (zero arbitrary LLM code injection, zero
+ * waitForTimeout, zero .first() slop).
+ */
+export function compilePlaywrightSpec(input: CompileSpecInput): string {
+  if (input.steps.length === 0) {
+    throw new Error('Cannot compile Playwright spec with zero verified steps.');
+  }
+
+  const hasAssertions = input.steps.some(
+    (s) =>
+      s.kind === 'assertVisibleRole' ||
+      s.kind === 'assertVisibleText' ||
+      s.kind === 'assertUrlContains',
+  );
+
+  const imports = hasAssertions
+    ? "import { expect, test } from '@playwright/test';"
+    : "import { test } from '@playwright/test';";
+
+  const lines = [
+    imports,
+    '',
+    '// Generated once by healgate from plain English — runs forever at $0 token cost.',
+    `// Prompt: ${sanitizeComment(input.prompt)}`,
+    `test(${JSON.stringify(input.testTitle)}, async ({ page }) => {`,
+    ...input.steps.map(renderRecordedStep),
+    '});',
+    '',
+  ];
+
+  return lines.join('\n');
+}

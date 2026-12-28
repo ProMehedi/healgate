@@ -28,6 +28,7 @@ const COLD_RUNS = 3;
 const REPO_ROOT = process.cwd();
 const REPORTER_DIR = path.join(REPO_ROOT, 'packages', 'reporter');
 const CLI_DIR = path.join(REPO_ROOT, 'packages', 'cli');
+const STUDIO_DIR = path.join(REPO_ROOT, 'packages', 'studio');
 const GOLDEN_GQL_ZIP = path.join(
   REPO_ROOT,
   'packages',
@@ -199,9 +200,10 @@ try {
   fs.mkdirSync(packDir, { recursive: true });
   fs.mkdirSync(cacheDir, { recursive: true });
 
-  // 1. Pack & inspect both publishable packages
+  // 1. Pack & inspect publishable packages
   const reporterTgz = npmPack(REPORTER_DIR, packDir, cacheDir);
   const cliTgz = npmPack(CLI_DIR, packDir, cacheDir);
+  const studioTgz = npmPack(STUDIO_DIR, packDir, cacheDir);
 
   const reporterEntries = inspectTarball(
     '@healgate/reporter',
@@ -233,6 +235,26 @@ try {
     ],
     ['fflate', 'typescript'],
   );
+
+  const studioEntries = inspectTarball(
+    '@healgate/studio',
+    studioTgz,
+    [
+      'package/package.json',
+      'package/LICENSE',
+      'package/README.md',
+      'package/dist/cli.js',
+      'package/dist/web/index.html',
+    ],
+    ['@ai-sdk/anthropic', '@ai-sdk/google', '@ai-sdk/openai', 'ai', 'healgate', 'zod'],
+  );
+  if (
+    ![...studioEntries.keys()].some(
+      (k) => k.startsWith('package/dist/web/assets/') && k.endsWith('.js'),
+    )
+  ) {
+    fail('@healgate/studio tarball missing bundled dist/web/assets/*.js');
+  }
 
   // 2. Install extracted tarballs + exact runtime deps into a completely isolated temp dir
   const consumerDir = path.join(tmpRoot, 'clean-consumer');

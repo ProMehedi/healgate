@@ -1,0 +1,165 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  buildPlaywrightRunCommand,
+  parsePlaywrightCounts,
+  type RunnerEvent,
+  resolveHealgateCliPath,
+  runTests,
+} from '../src/core/runner.js';
+import { emptyVerdictCounts, listRuns, loadLatestRun, saveRun } from '../src/core/runs.js';
+
+const tempDirs: string[] = [];
+
+function makeTempProject(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-studio-'));
+  tempDirs.push(dir);
+  fs.mkdirSync(path.join(dir, 'tests'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'tests', 'home.spec.ts'),
+    "import { test } from '@playwright/test';\ntest('home', async () => {});\n",
+    'utf8',
+  );
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('zero-token runner & run history', () => {
+  it('runs Playwright at 0 tokens, streams events, skips triage on pass, and saves run history', async () => {
+    const dir = makeTempProject();
+    const events: RunnerEvent[] = [];
+    let triageCalled = false;
+
+    const record = await runTests({
+      projectDir: dir,
+      target: 'home',
+      onEvent: (e) => events.push(e),
+      spawnExecutor: async ({ onStdout }) => {
+        onStdout('Running 2 tests using 1 worker\n  2 passed (1.4s)\n');
+        return { exitCode: 0 };
+      },
+      triageExecutor: async () => {
+        triageCalled = true;
+        return { available: true, counts: emptyVerdictCounts(), clusters: [], verdicts: [] };
+      },
+    });
+
+    expect(record.status).toBe('passed');
+    expect(record.exitCode).toBe(0);
+    expect(record.tokensUsed).toBe(0);
+    expect(record.flowSlug).toBe('home');
+    expect(record.specFilter).toBe('tests/home.spec.ts');
+    expect(record.testCounts).toEqual({ total: 2, passed: 2, failed: 0, flaky: 0, skipped: 0 });
+    expect(record.triage).toBeNull();
+    expect(triageCalled).toBe(false);
+    expect(events.map((e) => e.type)).toEqual(['start', 'stdout', 'done']);
+
+    const latest = loadLatestRun(dir);
+    expect(latest?.runId).toBe(record.runId);
+    expect(listRuns(dir)).toHaveLength(1);
+  });
+
+  it('automatically invokes healgate triage on failure and preserves Pre-Heal Gate verdicts', async () => {
+    const dir = makeTempProject();
+    const events: RunnerEvent[] = [];
+
+    const record = await runTests({
+      projectDir: dir,
+      onEvent: (e) => events.push(e),
+      spawnExecutor: async ({ onStdout, onStderr }) => {
+        onStdout('  1 failed\n  1 passed (2.3s)\n');
+        onStderr('Error: locator timeout\n');
+        return { exitCode: 1 };
+      },
+      triageExecutor: async () => ({
+        available: true,
+        counts: { ...emptyVerdictCounts(), APP_ERROR: 1 },
+        clusters: [
+          {
+            clusterId: 'C1',
+            rootCauseKey: 'app:http:500',
+            verdict: 'APP_ERROR',
+            summary: 'App-origin HTTP 500 on POST /api/checkout',
+            count: 1,
+            evidenceIds: ['network[1]'],
+            evidenceDetails: [
+              { id: 'network[1]', summary: 'HTTP 500 on POST /api/checkout', count: 1 },
+            ],
+            diffExcerpts: [],
+            hypotheses: [],
+            tests: [{ testFile: 'tests/home.spec.ts', testLine: 2, testTitle: 'home' }],
+          },
+        ],
+        verdicts: [],
+      }),
+    });
+
+    expect(record.status).toBe('failed');
+    expect(record.tokensUsed).toBe(0);
+    expect(record.testCounts).toEqual({ total: 2, passed: 1, failed: 1, flaky: 0, skipped: 0 });
+    expect(record.triage?.available).toBe(true);
+    expect(record.triage?.counts.APP_ERROR).toBe(1);
+    expect(events.map((e) => e.type)).toEqual([
+      'start',
+      'stdout',
+      'stderr',
+      'triage-start',
+      'triage-done',
+      'done',
+    ]);
+  });
+
+  it('parses Playwright counts with ANSI escape sequences and prunes run retention', () => {
+    const parsed = parsePlaywrightCounts(
+      '\u001b[31m  1 failed\u001b[39m\n\u001b[33m  1 flaky\u001b[39m\n\u001b[32m  3 passed\u001b[39m (4.1s)\n  2 skipped\n',
+    );
+    expect(parsed).toEqual({ total: 7, passed: 3, failed: 1, flaky: 1, skipped: 2 });
+
+    const dir = makeTempProject();
+    for (let i = 1; i <= 5; i += 1) {
+      saveRun(
+        dir,
+        {
+          schemaVersion: 1,
+          runId: `run-2026-12-28-000${i}`,
+          startedAt: `2026-12-28T00:00:0${i}.000Z`,
+          finishedAt: `2026-12-28T00:00:0${i}.500Z`,
+          durationMs: 500,
+          status: 'passed',
+          exitCode: 0,
+          tokensUsed: 0,
+          flowSlug: null,
+          specFilter: null,
+          command: 'playwright test',
+          testCounts: { total: 1, passed: 1, failed: 0, flaky: 0, skipped: 0 },
+          outputTail: '',
+          triage: null,
+        },
+        3,
+      );
+    }
+    const runs = listRuns(dir);
+    expect(runs).toHaveLength(3);
+    expect(runs[0]?.runId).toBe('run-2026-12-28-0005');
+  });
+
+  it('resolves bundled healgate CLI binary and never runs Playwright via Bun', () => {
+    const healgatePath = resolveHealgateCliPath();
+    expect(fs.existsSync(healgatePath)).toBe(true);
+
+    const bunCmd = buildPlaywrightRunCommand('/nonexistent', 'bun', {
+      specFile: 'tests/home.spec.ts',
+      headed: true,
+    });
+    expect(bunCmd.file).toBe('npx');
+    expect(bunCmd.args).toEqual(['playwright', 'test', 'tests/home.spec.ts', '--headed']);
+  });
+});

@@ -14,8 +14,9 @@ import { type TriageReport, triageRun, VERDICTS } from '@healgate/gatekeeper';
 import { loadGatekeeperConfig } from './config.js';
 import { formatDemoJson, formatDemoReport, runOfflineDemo } from './demo.js';
 import { formatTriageJson, formatTriageReport, shouldUseColor } from './format.js';
+import { dispatchStudioCommand, isStudioCommand } from './studio-dispatch.js';
 
-export const CLI_VERSION = '0.1.3' as const;
+export const CLI_VERSION = '0.2.0' as const;
 
 export interface CliIo {
   stdout: (chunk: string) => void;
@@ -30,11 +31,16 @@ export function getVersionLine(): string {
 
 export function getHelpText(): string {
   return [
-    `healgate ${CLI_VERSION} — deterministic Playwright failure triage & pre-heal gate`,
+    `healgate ${CLI_VERSION} — zero-token Playwright QA Studio & Pre-Heal Gate`,
     '',
     'Usage:',
-    '  healgate demo [options]',
-    '  healgate triage [options]',
+    '  healgate init [options]              Auto-detect framework & configure Playwright + reporter',
+    '  healgate studio [options]            Launch local QA Studio web dashboard (localhost:4100)',
+    '  healgate create "<prompt>" [options] Explore live app once with BYOK AI & compile .spec.ts',
+    '  healgate run [flow-or-spec]          Run Playwright tests at $0 tokens with healgate triage',
+    '  healgate rewrite <flow> "<prompt>"   Explicitly edit a spec with BYOK AI (diff + verify)',
+    '  healgate triage [options]            Deterministic Pre-Heal Gate triage from trace.zip + git diff',
+    '  healgate demo [options]              Offline 3-scene golden trace demo (0 API calls)',
     '',
     'Options (demo):',
     '  --json               Output machine-readable JSON demo report',
@@ -268,9 +274,15 @@ export async function runCli(argv: string[], io?: CliIo): Promise<number> {
   if (cmd === 'triage') {
     return runTriageCommand(rest, effectiveIo);
   }
+  if (isStudioCommand(cmd)) {
+    return dispatchStudioCommand(argv, {
+      version: CLI_VERSION,
+      io: effectiveIo,
+    });
+  }
   if (cmd === 'fix') {
     effectiveIo.stderr(
-      'healgate: "fix" is deferred to v1.1 — v1 ships triage-only. Run "healgate triage" to diagnose failures.\n',
+      'healgate: "fix" is not a CLI subcommand — run "healgate triage" to diagnose failures, "healgate studio" for 1-click $0 UI_DRIFT apply, or "healgate rewrite".\n',
     );
     return 2;
   }

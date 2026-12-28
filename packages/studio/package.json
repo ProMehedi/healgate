@@ -1,0 +1,75 @@
+{
+  "name": "@healgate/studio",
+  "version": "0.2.0",
+  "description": "Local-first AI QA Studio for healgate — describe Playwright tests in plain English once with BYOK AI, compile standard specs, and run forever at $0 token cost",
+  "author": {
+    "name": "ProMehedi",
+    "url": "https://promehedi.com"
+  },
+  "homepage": "https://github.com/ProMehedi/healgate#readme",
+  "bugs": {
+    "url": "https://github.com/ProMehedi/healgate/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ProMehedi/healgate.git",
+    "directory": "packages/studio"
+  },
+  "keywords": [
+    "playwright",
+    "healgate",
+    "qa",
+    "automated-testing",
+    "e2e",
+    "ai-testing",
+    "zero-token"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "dist/cli.js",
+  "exports": {
+    ".": {
+      "import": "./dist/cli.js"
+    }
+  },
+  "bin": {
+    "healgate-studio": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build:cli": "tsup",
+    "build:web": "vite build",
+    "build": "pnpm run build:cli && pnpm run build:web",
+    "dev:web": "vite",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.web.json --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.129",
+    "@ai-sdk/google": "^4.0.149",
+    "@ai-sdk/openai": "^4.0.145",
+    "ai": "^7.1.21",
+    "healgate": "^0.1.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6"
+  }
+}

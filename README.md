@@ -2,16 +2,17 @@
 
 # healgate
 
-**Stop AI test healers from masking real bugs — zero-token Playwright failure triage from `trace.zip` + `git diff`.**
+**Describe Playwright tests in plain English once with AI — run them forever at $0 tokens, protected by a deterministic Pre-Heal Gate.**
 
 [![CI](https://github.com/ProMehedi/healgate/actions/workflows/ci.yml/badge.svg)](https://github.com/ProMehedi/healgate/actions/workflows/ci.yml)
 [![npm healgate](https://img.shields.io/npm/v/healgate?label=healgate)](https://www.npmjs.com/package/healgate)
 [![npm @healgate/reporter](https://img.shields.io/npm/v/%40healgate%2Freporter?label=%40healgate%2Freporter)](https://www.npmjs.com/package/@healgate/reporter)
+[![npm @healgate/studio](https://img.shields.io/npm/v/%40healgate%2Fstudio?label=%40healgate%2Fstudio)](https://www.npmjs.com/package/@healgate/studio)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![Node >=20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](./package.json)
 [![Playwright >=1.57](https://img.shields.io/badge/playwright-%3E%3D1.57.0-45ba4b.svg)](./docs/spike-findings.md)
 
-[Try the 35ms offline demo](#try-the-offline-demo-no-setup) · [Drop-in setup](#30-second-drop-in-setup) · [GitHub Action](./packages/action/README.md) · [Benchmarks](#measured-evidence--benchmarks) · [When NOT to use](#when-not-to-use-healgate)
+[Local AI QA Studio (`healgate studio`)](#local-ai-qa-studio-zero-token-runs) · [35ms offline demo](#try-the-offline-demo-no-setup) · [Drop-in CI setup](#30-second-drop-in-setup) · [GitHub Action](./packages/action/README.md) · [Benchmarks](#measured-evidence--benchmarks)
 
 </div>
 
@@ -33,6 +34,30 @@ Naive AI test healers and self-healing locators look at the broken DOM and **sil
 - **Zero cost on green runs.** Drop-in Playwright reporter (`@healgate/reporter`, `fflate`-only, zero native deps) that fast-paths passing tests.
 - **Read-only & comment-only in v1.** Posts one upserted PR triage comment (`contents: read`, `pull-requests: write`) — never edits your test files behind your back.
 - **Built-in secret redaction.** Scrubs `Authorization`, cookies, JWTs, API keys, DB URLs, and password inputs before writing `.gatekeeper/` JSONL and again before PR comments.
+
+---
+
+## Local AI QA Studio (Zero-Token Runs)
+
+Want to generate and manage Playwright tests visually from plain English — **without paying LLM tokens on every test run**?
+
+```bash
+# 1. Auto-detect Next.js / Vite / SvelteKit / Astro & configure Playwright + @healgate/reporter
+npx healgate init
+
+# 2. Launch the local web dashboard at http://localhost:4100 (bound strictly to 127.0.0.1)
+npx healgate studio
+
+# 3. Or drive everything from the CLI:
+npx healgate create "Open home page, click Create Project, and verify the dashboard loads"
+npx healgate run                                    # Always $0 tokens — plain Playwright + healgate triage
+npx healgate rewrite home "Also assert the URL"     # Explicit BYOK AI edit with diff preview + rollback
+```
+
+- **One-time BYOK AI (`@healgate/studio`):** Bring your own OpenAI, Anthropic Claude, or Google Gemini key (saved strictly to git-ignored `.healgate/.env.local` with `0600` permissions). AI explores your live app via ARIA snapshots and compiles standard `tests/*.spec.ts` files.
+- **$0 tokens forever on runs:** `healgate run` and CI execute plain Playwright with **zero LLM calls**.
+- **Pre-Heal Gate built in:** `APP_ERROR` blocks healing so real bugs are never hidden; diff-proven `UI_DRIFT` offers a **1-click $0 deterministic fix** with live Playwright verification and byte-exact rollback.
+- **Zero bloat in CI:** `healgate triage`, `@healgate/reporter` (`fflate`-only), and `ProMehedi/healgate@v0` remain 100% zero-LLM — `@healgate/studio` is only loaded when you invoke `init`, `studio`, `create`, `run`, or `rewrite`.
 
 ---
 

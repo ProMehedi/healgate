@@ -34,8 +34,9 @@ jobs:
           TAG_VER="${GITHUB_REF_NAME#v}"
           REP_VER="$(node -p "require('./packages/reporter/package.json').version")"
           CLI_VER="$(node -p "require('./packages/cli/package.json').version")"
-          if [ "$TAG_VER" != "$REP_VER" ] || [ "$TAG_VER" != "$CLI_VER" ]; then
-            echo "Version mismatch: tag=$TAG_VER reporter=$REP_VER cli=$CLI_VER"
+          STUDIO_VER="$(node -p "require('./packages/studio/package.json').version")"
+          if [ "$TAG_VER" != "$REP_VER" ] || [ "$TAG_VER" != "$CLI_VER" ] || [ "$TAG_VER" != "$STUDIO_VER" ]; then
+            echo "Version mismatch: tag=$TAG_VER reporter=$REP_VER cli=$CLI_VER studio=$STUDIO_VER"
             exit 1
           fi
 
@@ -66,6 +67,17 @@ jobs:
           VER="$(node -p "require('./package.json').version")"
           if npm view "healgate@${VER}" version >/dev/null 2>&1; then
             echo "healgate@${VER} is already published on npm — skipping."
+          else
+            npm publish --provenance --access public
+          fi
+
+      - name: Publish @healgate/studio via npm Trusted Publishing (OIDC)
+        working-directory: packages/studio
+        shell: bash
+        run: |
+          VER="$(node -p "require('./package.json').version")"
+          if npm view "@healgate/studio@${VER}" version >/dev/null 2>&1; then
+            echo "@healgate/studio@${VER} is already published on npm — skipping."
           else
             npm publish --provenance --access public
           fi

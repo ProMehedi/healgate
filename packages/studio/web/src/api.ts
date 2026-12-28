@@ -1,0 +1,348 @@
+import type { AiProviderId, FlowItem, ProjectOverview, PublicSettings, RunRecord } from './types';
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers ?? {}),
+    },
+  });
+  const text = await res.text();
+  const data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  if (!res.ok) {
+    const errMsg = typeof data.error === 'string' ? data.error : `Request failed (${res.status})`;
+    throw new Error(errMsg);
+  }
+  return data as T;
+}
+
+export function fetchProject(): Promise<ProjectOverview> {
+  return requestJson<ProjectOverview>('/api/project');
+}
+
+export function initProjectApi(body?: {
+  baseURL?: string;
+  devCommand?: string;
+  skipInstall?: boolean;
+}): Promise<unknown> {
+  return requestJson('/api/init', {
+    method: 'POST',
+    body: JSON.stringify(body ?? {}),
+  });
+}
+
+export async function fetchFlows(): Promise<FlowItem[]> {
+  const res = await requestJson<{ flows: FlowItem[] }>('/api/flows');
+  return res.flows;
+}
+
+export function fetchFlowDetail(
+  slug: string,
+): Promise<{ flow: FlowItem; specCode: string | null }> {
+  return requestJson(`/api/flows/${encodeURIComponent(slug)}`);
+}
+
+export function deleteFlowApi(slug: string, deleteSpec = false): Promise<{ deleted: boolean }> {
+  return requestJson(
+    `/api/flows/${encodeURIComponent(slug)}?deleteSpec=${deleteSpec ? 'true' : 'false'}`,
+    { method: 'DELETE' },
+  );
+}
+
+export async function fetchRuns(limit = 30): Promise<RunRecord[]> {
+  const res = await requestJson<{ runs: RunRecord[] }>(`/api/runs?limit=${limit}`);
+  return res.runs;
+}
+
+export function fetchSettings(): Promise<PublicSettings> {
+  return requestJson<PublicSettings>('/api/settings');
+}
+
+export interface DriftPreviewResponse {
+  preview: {
+    runId: string;
+    specFile: string;
+    line: number;
+    oldLiteral: string;
+    newLiteral: string;
+    unifiedDiff: string;
+    tokensUsed: 0;
+  };
+}
+
+export interface DriftApplyResponse {
+  result: {
+    applied: boolean;
+    rolledBack: boolean;
+    message: string;
+    tokensUsed: 0;
+    verificationRun: RunRecord | null;
+  };
+}
+
+export function previewDriftFixApi(
+  runId: string,
+  rootCauseKey?: string,
+): Promise<DriftPreviewResponse> {
+  return requestJson<DriftPreviewResponse>(`/api/runs/${encodeURIComponent(runId)}/drift/preview`, {
+    method: 'POST',
+    body: JSON.stringify(rootCauseKey ? { rootCauseKey } : {}),
+  });
+}
+
+export function applyDriftFixApi(
+  runId: string,
+  rootCauseKey?: string,
+): Promise<DriftApplyResponse> {
+  return requestJson<DriftApplyResponse>(`/api/runs/${encodeURIComponent(runId)}/drift/apply`, {
+    method: 'POST',
+    body: JSON.stringify(rootCauseKey ? { rootCauseKey } : {}),
+  });
+}
+
+export interface RewritePreviewResponse {
+  preview: {
+    specFile: string;
+    beforeContent: string;
+    afterContent: string;
+    unifiedDiff: string;
+    aiUsage: {
+      provider: AiProviderId;
+      model: string;
+      totalTokens: number;
+    };
+  };
+}
+
+export interface RewriteApplyResponse {
+  result: {
+    applied: boolean;
+    rolledBack: boolean;
+    specFile: string;
+    message: string;
+    verificationRun: RunRecord | null;
+  };
+}
+
+export function previewRewriteApi(
+  slug: string,
+  instruction: string,
+): Promise<RewritePreviewResponse> {
+  return requestJson<RewritePreviewResponse>(
+    `/api/flows/${encodeURIComponent(slug)}/rewrite/preview`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ instruction }),
+    },
+  );
+}
+
+export function applyRewriteApi(
+  slug: string,
+  payload: {
+    beforeContent: string;
+    afterContent: string;
+    instruction: string;
+  },
+): Promise<RewriteApplyResponse> {
+  return requestJson<RewriteApplyResponse>(`/api/flows/${encodeURIComponent(slug)}/rewrite/apply`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function saveSettingsApi(payload: {
+  defaultProvider?: AiProviderId;
+  defaultModel?: string;
+  apiKeys?: Partial<Record<AiProviderId, string | null>>;
+}): Promise<PublicSettings> {
+  return requestJson<PublicSettings>('/api/settings', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface StreamCreateCallbacks {
+  onStatus: (message: string) => void;
+  onComplete: (result: {
+    flow: { slug: string; name: string; specFile: string };
+    verified: boolean;
+    stepsCount: number;
+  }) => void;
+  onError: (message: string) => void;
+}
+
+export async function streamCreateFlow(
+  options: { prompt: string; name?: string; headed?: boolean },
+  callbacks: StreamCreateCallbacks,
+): Promise<void> {
+  const res = await fetch('/api/flows/create?stream=1', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    },
+    body: JSON.stringify(options),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    let message = `Create flow failed (${res.status})`;
+    try {
+      const parsed = JSON.parse(text) as { error?: string };
+      if (parsed.error) message = parsed.error;
+    } catch {
+      // ignore parse errors
+    }
+    callbacks.onError(message);
+    return;
+  }
+
+  if (!res.body) {
+    callbacks.onError('Streaming response body was empty.');
+    return;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const dispatchFrame = (frame: string) => {
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of frame.split(/\r?\n/)) {
+      if (line.startsWith('event:')) eventName = line.slice(6).trim();
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+    }
+    if (dataLines.length === 0) return;
+    let payload: Record<string, unknown>;
+    try {
+      payload = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    if (eventName === 'error') {
+      callbacks.onError(typeof payload.error === 'string' ? payload.error : 'Create flow failed.');
+      return;
+    }
+    if (typeof payload.message === 'string') {
+      callbacks.onStatus(payload.message);
+    }
+    if (eventName === 'done' && payload.result) {
+      callbacks.onComplete(
+        payload.result as {
+          flow: { slug: string; name: string; specFile: string };
+          verified: boolean;
+          stepsCount: number;
+        },
+      );
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let splitIdx = buffer.indexOf('\n\n');
+    while (splitIdx !== -1) {
+      const frame = buffer.slice(0, splitIdx);
+      buffer = buffer.slice(splitIdx + 2);
+      if (frame.trim()) dispatchFrame(frame);
+      splitIdx = buffer.indexOf('\n\n');
+    }
+  }
+}
+
+export interface StreamRunCallbacks {
+  onChunk: (chunk: string) => void;
+  onStatus: (status: string) => void;
+  onComplete: (run: RunRecord) => void;
+  onError: (message: string) => void;
+}
+
+export async function streamTestRun(
+  options: { flow?: string; headed?: boolean },
+  callbacks: StreamRunCallbacks,
+): Promise<void> {
+  const res = await fetch('/api/run?stream=1', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    },
+    body: JSON.stringify(options),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    let message = `Run failed (${res.status})`;
+    try {
+      const parsed = JSON.parse(text) as { error?: string };
+      if (parsed.error) message = parsed.error;
+    } catch {
+      // ignore parse errors
+    }
+    callbacks.onError(message);
+    return;
+  }
+
+  if (!res.body) {
+    callbacks.onError('Streaming response body was empty.');
+    return;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const dispatchFrame = (frame: string) => {
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of frame.split(/\r?\n/)) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    let payload: Record<string, unknown>;
+    try {
+      payload = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    if (eventName === 'start') {
+      callbacks.onStatus('Running Playwright at $0 tokens...');
+    } else if (
+      (eventName === 'stdout' || eventName === 'stderr') &&
+      typeof payload.chunk === 'string'
+    ) {
+      callbacks.onChunk(payload.chunk);
+    } else if (eventName === 'triage-start') {
+      callbacks.onStatus('Failure detected — running healgate Pre-Heal Gate triage...');
+    } else if (eventName === 'triage-done') {
+      callbacks.onStatus('Triage complete.');
+    } else if (eventName === 'complete' && payload.run) {
+      callbacks.onComplete(payload.run as RunRecord);
+    } else if (eventName === 'error') {
+      callbacks.onError(typeof payload.error === 'string' ? payload.error : 'Test run failed.');
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let splitIdx = buffer.indexOf('\n\n');
+    while (splitIdx !== -1) {
+      const frame = buffer.slice(0, splitIdx);
+      buffer = buffer.slice(splitIdx + 2);
+      if (frame.trim()) dispatchFrame(frame);
+      splitIdx = buffer.indexOf('\n\n');
+    }
+  }
+}

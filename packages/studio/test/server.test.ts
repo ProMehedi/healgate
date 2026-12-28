@@ -1,0 +1,222 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { DEFAULT_MODELS, saveConfig } from '../src/core/config.js';
+import { saveFlow } from '../src/core/flows.js';
+import type { RunRecord } from '../src/core/runs.js';
+import { type RunningStudioServer, startStudioServer } from '../src/server/server.js';
+
+const tempDirs: string[] = [];
+const activeServers: RunningStudioServer[] = [];
+
+function makeTempProject(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-studio-'));
+  tempDirs.push(dir);
+  fs.writeFileSync(
+    path.join(dir, 'package.json'),
+    JSON.stringify({
+      name: 'studio-test-app',
+      scripts: { dev: 'next dev' },
+      dependencies: { next: '16.0.0' },
+      devDependencies: { typescript: '5.9.0' },
+    }),
+    'utf8',
+  );
+  fs.mkdirSync(path.join(dir, 'tests'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'tests', 'login.spec.ts'),
+    "import { test } from '@playwright/test';\ntest('login', async () => {});\n",
+    'utf8',
+  );
+  saveConfig(dir, {
+    schemaVersion: 1,
+    framework: 'next',
+    packageManager: 'npm',
+    baseURL: 'http://localhost:3000',
+    devCommand: 'npm run dev',
+    testDir: 'tests',
+    playwrightConfig: 'playwright.config.ts',
+    defaultProvider: 'openai',
+    defaultModel: DEFAULT_MODELS.openai,
+  });
+  saveFlow(dir, {
+    schemaVersion: 1,
+    slug: 'login',
+    name: 'Login Flow',
+    prompt: 'Sign in with demo credentials',
+    specFile: 'tests/login.spec.ts',
+    createdAt: '2026-12-28T00:00:00.000Z',
+    updatedAt: '2026-12-28T00:00:00.000Z',
+    createdBy: 'ai',
+    aiUsage: {
+      provider: 'openai',
+      model: 'gpt-4o',
+      inputTokens: 900,
+      outputTokens: 200,
+      totalTokens: 1100,
+      recordedAt: '2026-12-28T00:00:00.000Z',
+    },
+  });
+  return dir;
+}
+
+afterEach(async () => {
+  while (activeServers.length > 0) {
+    const srv = activeServers.pop();
+    if (srv) await srv.close();
+  }
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('local Studio HTTP/SSE API server', () => {
+  it('binds strictly to 127.0.0.1, serves project/flows/masked settings, and blocks cross-origin requests', async () => {
+    const dir = makeTempProject();
+    const srv = await startStudioServer({ projectDir: dir, port: 0 });
+    activeServers.push(srv);
+    expect(srv.host).toBe('127.0.0.1');
+
+    // Cross-origin request must be blocked with 403
+    const evil = await fetch(`${srv.url}/api/settings`, {
+      headers: { Origin: 'https://evil.example' },
+    });
+    expect(evil.status).toBe(403);
+
+    // GET /api/project
+    const projRes = await fetch(`${srv.url}/api/project`);
+    expect(projRes.status).toBe(200);
+    const proj = (await projRes.json()) as {
+      initialized: boolean;
+      stats: { flowCount: number; tokensUsedOnRuns: number; totalAiCreationTokens: number };
+    };
+    expect(proj.initialized).toBe(true);
+    expect(proj.stats.flowCount).toBe(1);
+    expect(proj.stats.tokensUsedOnRuns).toBe(0);
+    expect(proj.stats.totalAiCreationTokens).toBe(1100);
+
+    // GET /api/flows and /api/flows/login
+    const flowsRes = await fetch(`${srv.url}/api/flows`);
+    const flowsData = (await flowsRes.json()) as { flows: Array<{ slug: string }> };
+    expect(flowsData.flows.map((f) => f.slug)).toEqual(['login']);
+
+    const detailRes = await fetch(`${srv.url}/api/flows/login`);
+    const detail = (await detailRes.json()) as { specCode: string };
+    expect(detail.specCode).toContain("test('login'");
+
+    // PUT /api/settings stores key and never echoes raw secret
+    const rawSecret = 'sk-server-test-secret-abcdef9999';
+    const putRes = await fetch(`${srv.url}/api/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        defaultProvider: 'google',
+        apiKeys: { openai: rawSecret },
+      }),
+    });
+    expect(putRes.status).toBe(200);
+    const putText = await putRes.text();
+    expect(putText).not.toContain(rawSecret);
+    expect(putText).toContain('sk-...9999');
+    expect(putText).toContain('"defaultProvider":"google"');
+  });
+
+  it('streams live SSE events from POST /api/run at 0 tokens and serves static web assets', async () => {
+    const dir = makeTempProject();
+    const webDir = path.join(dir, 'mock-web');
+    fs.mkdirSync(webDir, { recursive: true });
+    fs.writeFileSync(path.join(webDir, 'index.html'), '<h1>healgate UI</h1>', 'utf8');
+
+    const mockRun: RunRecord = {
+      schemaVersion: 1,
+      runId: 'run-sse-test-1',
+      startedAt: '2026-12-28T00:00:00.000Z',
+      finishedAt: '2026-12-28T00:00:01.000Z',
+      durationMs: 1000,
+      status: 'passed',
+      exitCode: 0,
+      tokensUsed: 0,
+      flowSlug: 'login',
+      specFilter: 'tests/login.spec.ts',
+      command: 'playwright test tests/login.spec.ts',
+      testCounts: { total: 1, passed: 1, failed: 0, flaky: 0, skipped: 0 },
+      outputTail: '1 passed (1.0s)',
+      triage: null,
+    };
+
+    const srv = await startStudioServer({
+      projectDir: dir,
+      port: 0,
+      webDistDir: webDir,
+      runTestsFn: async ({ onEvent }) => {
+        onEvent?.({ type: 'start', timestamp: mockRun.startedAt });
+        onEvent?.({ type: 'stdout', timestamp: mockRun.startedAt, chunk: '1 passed (1.0s)\n' });
+        onEvent?.({ type: 'done', timestamp: mockRun.finishedAt, run: mockRun });
+        return mockRun;
+      },
+    });
+    activeServers.push(srv);
+
+    // Static SPA served cleanly
+    const htmlRes = await fetch(`${srv.url}/`);
+    expect(htmlRes.status).toBe(200);
+    expect(await htmlRes.text()).toContain('healgate UI');
+
+    // SSE stream
+    const sseRes = await fetch(`${srv.url}/api/run?stream=1`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify({ flow: 'login' }),
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+    const sseBody = await sseRes.text();
+    expect(sseBody).toContain('event: start');
+    expect(sseBody).toContain('event: stdout');
+    expect(sseBody).toContain('event: complete');
+    expect(sseBody).toContain('"tokensUsed":0');
+  });
+
+  it('streams POST /api/flows/create SSE progress and returns compiled flow result', async () => {
+    const dir = makeTempProject();
+    const srv = await startStudioServer({
+      projectDir: dir,
+      port: 0,
+      createFlowFn: async ({ prompt, onEvent }) => {
+        onEvent?.({ type: 'status', timestamp: '2026-12-28T00:00:00.000Z', message: 'Exploring' });
+        return {
+          flow: {
+            schemaVersion: 1,
+            slug: 'signup',
+            name: 'Signup',
+            prompt,
+            specFile: 'tests/signup.spec.ts',
+            createdAt: '2026-12-28T00:00:00.000Z',
+            updatedAt: '2026-12-28T00:00:00.000Z',
+            createdBy: 'ai',
+            aiUsage: null,
+          },
+          specCode: '// compiled',
+          stepsCount: 3,
+          verified: true,
+          verificationRun: null,
+          summary: 'Verified signup flow',
+        };
+      },
+    });
+    activeServers.push(srv);
+
+    const res = await fetch(`${srv.url}/api/flows/create?stream=1`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify({ prompt: 'Sign up new user' }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain('event: status');
+    expect(body).toContain('event: done');
+    expect(body).toContain('"slug":"signup"');
+  });
+});

@@ -6,6 +6,7 @@
       "!**/node_modules",
       "!**/dist",
       "!**/.gatekeeper",
+      "!**/.healgate",
       "!**/docs/plan",
       "!**/evals/corpus",
       "!**/evals/triage-corpus/cases",

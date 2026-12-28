@@ -1,0 +1,285 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { generateText, type LanguageModel } from 'ai';
+import { type AiProviderId, loadConfig } from '../core/config.js';
+import { detectProject } from '../core/detect.js';
+import { createUnifiedDiff } from '../core/diff.js';
+import {
+  type FlowSummary,
+  type FlowTokenUsage,
+  listFlows,
+  loadFlow,
+  readFlowSpecCode,
+  saveFlow,
+} from '../core/flows.js';
+import { type RunTestsOptions, runTests } from '../core/runner.js';
+import type { RunRecord } from '../core/runs.js';
+import { createByokLanguageModel } from './provider.js';
+
+export interface RewritePreviewOptions {
+  projectDir: string;
+  slug: string;
+  instruction: string;
+  provider?: AiProviderId;
+  model?: string;
+  languageModelOverride?: {
+    provider: AiProviderId;
+    modelId: string;
+    model: LanguageModel;
+  };
+}
+
+export interface RewritePreviewResult {
+  flow: FlowSummary;
+  specFile: string;
+  beforeContent: string;
+  afterContent: string;
+  unifiedDiff: string;
+  aiUsage: FlowTokenUsage;
+}
+
+export interface ApplySpecEditOptions {
+  projectDir: string;
+  slug: string;
+  beforeContent: string;
+  afterContent: string;
+  instruction?: string;
+  aiUsage?: FlowTokenUsage;
+  verify?: boolean;
+  rollbackOnFailure?: boolean;
+  runTestsFn?: (options: RunTestsOptions) => Promise<RunRecord>;
+}
+
+export interface ApplySpecEditResult {
+  applied: boolean;
+  rolledBack: boolean;
+  specFile: string;
+  unifiedDiff: string;
+  verificationRun: RunRecord | null;
+  message: string;
+}
+
+const FORBIDDEN_PATTERNS: Array<{ re: RegExp; reason: string }> = [
+  {
+    re: /\bchild_process\b/,
+    reason: 'child_process imports are forbidden in generated Playwright specs',
+  },
+  {
+    re: /\b(?:node:)?fs\b/,
+    reason: 'filesystem imports are forbidden in generated Playwright specs',
+  },
+  { re: /\beval\s*\(/, reason: 'eval() is forbidden in generated Playwright specs' },
+  {
+    re: /\bnew\s+Function\s*\(/,
+    reason: 'new Function() is forbidden in generated Playwright specs',
+  },
+];
+
+export function stripMarkdownCodeFence(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = /^```(?:ts|tsx|typescript|js|javascript)?\s*\r?\n([\s\S]*?)\r?\n```\s*$/i.exec(
+    trimmed,
+  );
+  const body = fenced?.[1] ?? trimmed;
+  return body.endsWith('\n') ? body : `${body}\n`;
+}
+
+export function validateRewrittenSpec(code: string): void {
+  if (code.trim().length === 0) {
+    throw new Error('AI returned an empty Playwright spec.');
+  }
+  if (!code.includes('@playwright/test') || !/\btest\s*\(/.test(code)) {
+    throw new Error(
+      'AI response does not look like a valid Playwright spec (missing @playwright/test or test()).',
+    );
+  }
+  for (const rule of FORBIDDEN_PATTERNS) {
+    if (rule.re.test(code)) {
+      throw new Error(`Rejected unsafe AI rewrite: ${rule.reason}.`);
+    }
+  }
+}
+
+function findFlowOrThrow(projectDir: string, slug: string): FlowSummary {
+  const config = loadConfig(projectDir);
+  const testDir = config?.testDir ?? detectProject(projectDir).testDir;
+  const flow = listFlows(projectDir, testDir).find((f) => f.slug === slug);
+  if (!flow) {
+    throw new Error(`Flow "${slug}" not found.`);
+  }
+  return flow;
+}
+
+/**
+ * Explicitly rewrites an existing Playwright spec using BYOK AI and returns a
+ * unified diff preview WITHOUT modifying any file on disk.
+ */
+export async function previewAiRewrite(
+  options: RewritePreviewOptions,
+): Promise<RewritePreviewResult> {
+  const projectDir = path.resolve(options.projectDir);
+  const instruction = options.instruction.trim();
+  if (!instruction) {
+    throw new Error('Rewrite instruction must not be empty.');
+  }
+
+  const flow = findFlowOrThrow(projectDir, options.slug);
+  const beforeContent = readFlowSpecCode(projectDir, flow.specFile);
+  if (beforeContent === null) {
+    throw new Error(`Spec file "${flow.specFile}" does not exist on disk.`);
+  }
+
+  const resolvedModel =
+    options.languageModelOverride ??
+    createByokLanguageModel(projectDir, {
+      provider: options.provider,
+      model: options.model,
+    });
+
+  const result = await generateText({
+    model: resolvedModel.model,
+    temperature: 0,
+    system: [
+      'You are healgate, an expert Playwright TypeScript engineer.',
+      'Rewrite the provided Playwright test file strictly according to the user instruction.',
+      'Rules:',
+      '1. Output ONLY the complete updated TypeScript file content (no prose explanations).',
+      '2. Prefer resilient role/label/text locators (getByRole, getByLabel, getByText).',
+      '3. Never add page.waitForTimeout(), arbitrary sleeps, or .first() hacks.',
+      '4. Never import fs, child_process, or execute shell commands.',
+      '5. Keep existing unrelated tests and assertions intact unless asked to change them.',
+    ].join('\n'),
+    prompt: [
+      `Target file: ${flow.specFile}`,
+      flow.prompt ? `Original flow prompt: ${flow.prompt}` : '',
+      `User change instruction: ${instruction}`,
+      '',
+      'Current Playwright spec:',
+      '```ts',
+      beforeContent,
+      '```',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  });
+
+  const afterContent = stripMarkdownCodeFence(result.text);
+  validateRewrittenSpec(afterContent);
+
+  const usage = result.totalUsage ?? result.usage;
+  const inputTokens = usage?.inputTokens ?? 0;
+  const outputTokens = usage?.outputTokens ?? 0;
+  const totalTokens = usage?.totalTokens ?? inputTokens + outputTokens;
+
+  const unifiedDiff = createUnifiedDiff(flow.specFile, beforeContent, afterContent);
+
+  return {
+    flow,
+    specFile: flow.specFile,
+    beforeContent,
+    afterContent,
+    unifiedDiff,
+    aiUsage: {
+      provider: resolvedModel.provider,
+      model: resolvedModel.modelId,
+      inputTokens,
+      outputTokens,
+      totalTokens,
+      recordedAt: new Date().toISOString(),
+    },
+  };
+}
+
+/**
+ * Applies a previously previewed spec edit, verifies it live with plain Playwright
+ * ($0 tokens), and performs an atomic byte-exact rollback if verification fails.
+ */
+export async function applySpecEditWithVerify(
+  options: ApplySpecEditOptions,
+): Promise<ApplySpecEditResult> {
+  const projectDir = path.resolve(options.projectDir);
+  const flow = findFlowOrThrow(projectDir, options.slug);
+  validateRewrittenSpec(options.afterContent);
+
+  const absSpec = path.resolve(projectDir, flow.specFile);
+  if (!absSpec.startsWith(`${projectDir}${path.sep}`)) {
+    throw new Error(`Refusing to write outside project root: ${flow.specFile}`);
+  }
+  if (!fs.existsSync(absSpec)) {
+    throw new Error(`Spec file "${flow.specFile}" does not exist on disk.`);
+  }
+
+  const currentOnDisk = fs.readFileSync(absSpec, 'utf8');
+  if (currentOnDisk !== options.beforeContent) {
+    throw new Error(
+      `Spec file "${flow.specFile}" changed on disk since preview was generated. Re-run preview before applying.`,
+    );
+  }
+
+  const unifiedDiff = createUnifiedDiff(flow.specFile, options.beforeContent, options.afterContent);
+  fs.writeFileSync(absSpec, options.afterContent, 'utf8');
+
+  let verificationRun: RunRecord | null = null;
+  if (options.verify !== false) {
+    const execRun = options.runTestsFn ?? runTests;
+    try {
+      verificationRun = await execRun({
+        projectDir,
+        target: flow.specFile,
+        triageOnFailure: true,
+      });
+    } catch (err: unknown) {
+      if (options.rollbackOnFailure !== false) {
+        fs.writeFileSync(absSpec, options.beforeContent, 'utf8');
+      }
+      throw err;
+    }
+
+    if (verificationRun.status !== 'passed' && options.rollbackOnFailure !== false) {
+      fs.writeFileSync(absSpec, options.beforeContent, 'utf8');
+      return {
+        applied: false,
+        rolledBack: true,
+        specFile: flow.specFile,
+        unifiedDiff,
+        verificationRun,
+        message: `Live Playwright verification failed — rolled back ${flow.specFile} byte-for-byte.`,
+      };
+    }
+  }
+
+  // Update managed flow metadata timestamp & latest AI usage when present
+  const existingMeta = loadFlow(projectDir, flow.slug);
+  const now = new Date().toISOString();
+  if (existingMeta) {
+    saveFlow(projectDir, {
+      ...existingMeta,
+      updatedAt: now,
+      ...(options.aiUsage ? { aiUsage: options.aiUsage } : {}),
+    });
+  } else if (options.aiUsage) {
+    saveFlow(projectDir, {
+      schemaVersion: 1,
+      slug: flow.slug,
+      name: flow.name,
+      prompt: options.instruction?.trim() ?? flow.prompt,
+      specFile: flow.specFile,
+      createdAt: flow.createdAt,
+      updatedAt: now,
+      createdBy: flow.createdBy,
+      aiUsage: options.aiUsage,
+    });
+  }
+
+  return {
+    applied: true,
+    rolledBack: false,
+    specFile: flow.specFile,
+    unifiedDiff,
+    verificationRun,
+    message:
+      options.verify === false
+        ? `Updated ${flow.specFile} (verification skipped).`
+        : `Applied & verified update to ${flow.specFile} with plain Playwright ($0).`,
+  };
+}

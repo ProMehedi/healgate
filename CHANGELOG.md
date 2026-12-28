@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
+### Added
+
+- **`@healgate/studio` & unified `healgate` CLI (`init`, `studio`, `create`, `run`, `rewrite`):**
+  - `healgate init`: auto-detects Next.js, Vite, SvelteKit, Nuxt, Astro, Remix/React Router, CRA, and package managers (`pnpm`/`npm`/`yarn`/`bun`), installs `@playwright/test` + `@healgate/reporter`, configures `playwright.config.{ts,mjs}` (preserving existing configs unless `--force`), and updates `.gitignore`.
+  - `healgate studio`: local-only (`127.0.0.1:4100`) HTTP + SSE server and bundled React + Tailwind v4 QA Studio dashboard with Overview, Flows spec viewer, live SSE runner output, `healgate` Failure Inspector, and masked BYOK API key management (`.healgate/.env.local`, `0600`).
+  - `healgate create "<prompt>"`: bounded ARIA-snapshot browser explorer using BYOK OpenAI, Anthropic, or Google Gemini **once** to compile live-verified standard `tests/<slug>.spec.ts` files and verify them with plain Playwright at **$0 tokens**.
+  - `healgate run`: executes compiled Playwright tests at **$0 token cost forever**, persists 30-run history under `.healgate/runs/`, and automatically attaches `healgate triage` Pre-Heal Gate verdicts on failures.
+  - **$0 1-click `UI_DRIFT` apply & explicit `healgate rewrite`:** unified diff previews, live plain-Playwright verification, atomic byte-exact rollback on failure, and strict Pre-Heal Gate enforcement (`APP_ERROR` blocked).
+- Kept `healgate` CLI (`triage`/`demo`), `@healgate/reporter` (`fflate`-only), and the `node24` GitHub Action 100% zero-LLM and lightweight for CI by lazily dispatching Studio commands to `@healgate/studio`.
+
 ## [0.1.3] - 2026-12-28
 
 ### Fixed

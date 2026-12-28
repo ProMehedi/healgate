@@ -1,0 +1,133 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { getHelpText, getVersionLine, runCli, STUDIO_VERSION } from '../src/cli.js';
+
+const tempDirs: string[] = [];
+
+function createIo() {
+  let stdout = '';
+  let stderr = '';
+  return {
+    io: {
+      stdout: (c: string) => {
+        stdout += c;
+      },
+      stderr: (c: string) => {
+        stderr += c;
+      },
+    },
+    getStdout: () => stdout,
+    getStderr: () => stderr,
+  };
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('healgate CLI', () => {
+  it('prints version and help with exit code 0', async () => {
+    const v = createIo();
+    expect(await runCli(['--version'], v.io)).toBe(0);
+    expect(v.getStdout().trim()).toBe(`healgate ${STUDIO_VERSION}`);
+    expect(getVersionLine()).toContain(STUDIO_VERSION);
+
+    const h = createIo();
+    expect(await runCli(['--help'], h.io)).toBe(0);
+    expect(h.getStdout()).toBe(getHelpText());
+    expect(h.getStdout()).toContain('zero-token Playwright runs');
+  });
+
+  it('returns exit code 2 on unknown commands', async () => {
+    const bad = createIo();
+    expect(await runCli(['bogus'], bad.io)).toBe(2);
+    expect(bad.getStderr()).toContain('unknown');
+  });
+
+  it('runs healgate init --skip-install --json on a target directory', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-studio-'));
+    tempDirs.push(dir);
+    fs.writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({
+        name: 'cli-test-app',
+        scripts: { dev: 'next dev' },
+        dependencies: { next: '16.0.0' },
+        devDependencies: { typescript: '5.9.0' },
+      }),
+      'utf8',
+    );
+
+    const out = createIo();
+    const code = await runCli(['init', '--dir', dir, '--skip-install', '--json'], out.io);
+    expect(code).toBe(0);
+    const parsed = JSON.parse(out.getStdout()) as {
+      config: { framework: string; baseURL: string };
+      playwrightConfigStatus: string;
+    };
+    expect(parsed.config.framework).toBe('next');
+    expect(parsed.config.baseURL).toBe('http://localhost:3000');
+    expect(parsed.playwrightConfigStatus).toBe('created');
+  });
+
+  it('prints init help and exits 2 on invalid init flag', async () => {
+    const help = createIo();
+    expect(await runCli(['init', '--help'], help.io)).toBe(0);
+    expect(help.getStdout()).toContain('Usage: healgate init');
+
+    const badFlag = createIo();
+    expect(await runCli(['init', '--nope'], badFlag.io)).toBe(2);
+    expect(badFlag.getStderr()).toContain('healgate init:');
+  });
+
+  it('prints run help and exits 2 when target flow does not exist', async () => {
+    const help = createIo();
+    expect(await runCli(['run', '--help'], help.io)).toBe(0);
+    expect(help.getStdout()).toContain('Usage: healgate run');
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-studio-'));
+    tempDirs.push(dir);
+    const missing = createIo();
+    expect(await runCli(['run', 'nonexistent-flow', '--dir', dir], missing.io)).toBe(2);
+    expect(missing.getStderr()).toContain('Could not find flow or spec');
+  });
+
+  it('prints studio help and rejects invalid studio port', async () => {
+    const help = createIo();
+    expect(await runCli(['studio', '--help'], help.io)).toBe(0);
+    expect(help.getStdout()).toContain('Usage: healgate studio');
+
+    const badPort = createIo();
+    expect(await runCli(['studio', '--port', '99999'], badPort.io)).toBe(2);
+    expect(badPort.getStderr()).toContain('invalid --port');
+  });
+
+  it('prints create help and exits 2 when prompt or provider is invalid', async () => {
+    const help = createIo();
+    expect(await runCli(['create', '--help'], help.io)).toBe(0);
+    expect(help.getStdout()).toContain('Usage: healgate create');
+
+    const empty = createIo();
+    expect(await runCli(['create'], empty.io)).toBe(2);
+    expect(empty.getStderr()).toContain('missing plain-English test prompt');
+
+    const badProvider = createIo();
+    expect(await runCli(['create', 'test home', '--provider', 'unknown'], badProvider.io)).toBe(2);
+    expect(badProvider.getStderr()).toContain('invalid --provider');
+  });
+
+  it('prints rewrite help and exits 2 when arguments are missing', async () => {
+    const help = createIo();
+    expect(await runCli(['rewrite', '--help'], help.io)).toBe(0);
+    expect(help.getStdout()).toContain('Usage: healgate rewrite');
+
+    const missing = createIo();
+    expect(await runCli(['rewrite', 'home'], missing.io)).toBe(2);
+    expect(missing.getStderr()).toContain('expected <flow-slug>');
+  });
+});

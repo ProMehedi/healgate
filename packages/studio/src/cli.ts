@@ -1,0 +1,717 @@
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import type { AiProviderId } from './core/config.js';
+import { type InitResult, initProject } from './core/init.js';
+import { runTests } from './core/runner.js';
+import type { RunRecord, TriageVerdict } from './core/runs.js';
+import { startStudioServer } from './server/server.js';
+
+export const STUDIO_VERSION = '0.2.0' as const;
+
+export interface CliIo {
+  stdout: (chunk: string) => void;
+  stderr: (chunk: string) => void;
+}
+
+export function getVersionLine(): string {
+  return `healgate ${STUDIO_VERSION}`;
+}
+
+export function getHelpText(): string {
+  return [
+    `healgate ${STUDIO_VERSION} — local-first AI QA Studio (zero-token Playwright runs)`,
+    '',
+    'Usage:',
+    '  healgate [command] [options]',
+    '',
+    'Commands:',
+    '  init                 Auto-detect framework and configure Playwright + @healgate/reporter',
+    '  run [flow-or-spec]   Run compiled Playwright tests at $0 token cost with healgate triage',
+    '  create "<prompt>"    Explore app with BYOK AI and compile a verified Playwright test',
+    '  rewrite <flow> "..." Explicitly edit a spec with BYOK AI (diff preview + verify)',
+    '  studio               Launch the local QA Studio web dashboard (http://localhost:4100)',
+    '',
+    'Options:',
+    '  -h, --help           Show help',
+    '  -v, --version        Show version',
+    '',
+  ].join('\n');
+}
+
+export function getInitHelpText(): string {
+  return [
+    'Usage: healgate init [options]',
+    '',
+    'Auto-detect your framework, configure Playwright + @healgate/reporter, and initialize .healgate/.',
+    '',
+    'Options:',
+    '  --dir <path>         Target project directory (default: current directory)',
+    '  --url <url>          Override detected baseURL (e.g. http://localhost:3000)',
+    '  --dev-command <cmd>  Override detected dev server command (e.g. "pnpm run dev")',
+    '  --test-dir <dir>     Test directory relative to project root (default: tests)',
+    '  --force              Overwrite an existing playwright.config.* file',
+    '  --skip-install       Skip installing npm devDependencies and Chromium browser',
+    '  --install-browsers   Force installing Chromium even if @playwright/test is already installed',
+    '  --json               Print structured JSON output',
+    '  -h, --help           Show this help',
+    '',
+  ].join('\n');
+}
+
+export function getRunHelpText(): string {
+  return [
+    'Usage: healgate run [flow-or-spec] [options]',
+    '',
+    'Execute compiled Playwright tests at $0 token cost (zero LLM calls).',
+    'On failure, automatically runs healgate triage to classify APP_ERROR vs UI_DRIFT.',
+    '',
+    'Options:',
+    '  --dir <path>         Target project directory (default: current directory)',
+    '  --flow <slug>        Run a single flow by slug or spec path',
+    '  --headed             Run Playwright in headed browser mode',
+    '  --grep <pattern>     Filter tests matching title pattern',
+    '  --base-ref <ref>     Git base ref forwarded to healgate triage',
+    '  --no-triage          Skip automatic healgate triage on failure',
+    '  --json               Print structured JSON RunRecord output',
+    '  -h, --help           Show this help',
+    '',
+  ].join('\n');
+}
+
+export function getStudioHelpText(): string {
+  return [
+    'Usage: healgate studio [options]',
+    '',
+    'Start the local QA Studio API & web dashboard bound strictly to 127.0.0.1.',
+    '',
+    'Options:',
+    '  --dir <path>         Target project directory (default: current directory)',
+    '  --port <number>      Local port to listen on (default: 4100)',
+    '  --no-open            Do not automatically open the browser',
+    '  -h, --help           Show this help',
+    '',
+  ].join('\n');
+}
+
+export function getCreateHelpText(): string {
+  return [
+    'Usage: healgate create "<plain-english test description>" [options]',
+    '',
+    'Uses your BYOK AI key ONCE to explore the live app via ARIA snapshots,',
+    'compiles a standard tests/<slug>.spec.ts file, and verifies it with plain Playwright ($0).',
+    '',
+    'Options:',
+    '  --dir <path>         Target project directory (default: current directory)',
+    '  --name <name>        Optional flow name / slug override',
+    '  --provider <id>      Override BYOK provider (openai | anthropic | google)',
+    '  --model <id>         Override model ID',
+    '  --headed             Watch the browser live during exploration & verification',
+    '  --no-verify          Skip live plain-Playwright verification after compiling',
+    '  --json               Print structured JSON output',
+    '  -h, --help           Show this help',
+    '',
+  ].join('\n');
+}
+
+export function getRewriteHelpText(): string {
+  return [
+    'Usage: healgate rewrite <flow-slug> "<instruction>" [options]',
+    '',
+    'Explicitly rewrite a Playwright spec with BYOK AI. Previews unified diff by default;',
+    'pass --apply to write, verify live with plain Playwright ($0), and auto-rollback on failure.',
+    '',
+    'Options:',
+    '  --dir <path>         Target project directory (default: current directory)',
+    '  --apply              Apply the previewed edit and verify with Playwright ($0)',
+    '  --no-verify          Skip live Playwright verification when used with --apply',
+    '  --provider <id>      Override BYOK provider (openai | anthropic | google)',
+    '  --model <id>         Override model ID',
+    '  --json               Print structured JSON output',
+    '  -h, --help           Show this help',
+    '',
+  ].join('\n');
+}
+
+function formatInitSummary(result: InitResult): string {
+  const rel = (target: string) => path.relative(result.detected.projectDir, target) || target;
+  const lines: string[] = [
+    `healgate initialized for ${result.detected.name}`,
+    '',
+    `  Framework:         ${result.detected.frameworkLabel} (${result.config.framework})`,
+    `  Package manager:   ${result.config.packageManager}`,
+    `  Base URL:          ${result.config.baseURL}`,
+    `  Dev command:       ${result.config.devCommand ?? '(none detected)'}`,
+    `  Test directory:    ${result.config.testDir}`,
+    `  Config file:       ${rel(result.configPath)}`,
+    `  Playwright config: ${rel(result.playwrightConfigPath)} (${result.playwrightConfigStatus})`,
+  ];
+
+  if (result.gitignoreUpdated) {
+    lines.push(`  .gitignore:        added ${result.gitignoreAddedEntries.join(', ')}`);
+  }
+  if (result.installedPackages.length > 0) {
+    lines.push(`  Installed pkgs:    ${result.installedPackages.join(', ')}`);
+  }
+  if (result.browsersInstalled) {
+    lines.push('  Browsers:          chromium installed');
+  }
+
+  if (result.warnings.length > 0) {
+    lines.push('', 'Warnings:');
+    for (const warning of result.warnings) {
+      lines.push(`  ! ${warning}`);
+    }
+  }
+
+  lines.push(
+    '',
+    'Next steps:',
+    '  • Run tests at $0 token cost:  healgate run',
+    '  • Triage failures directly:    npx healgate triage',
+    '',
+  );
+
+  return `${lines.join('\n')}\n`;
+}
+
+function gateLabelForVerdict(verdict: TriageVerdict): string {
+  if (verdict === 'UI_DRIFT') return 'Pre-Heal Gate: SAFE TO HEAL';
+  if (verdict === 'FLAKE') return 'Pre-Heal Gate: FLAKE';
+  return 'Pre-Heal Gate: BLOCKED';
+}
+
+export function formatRunSummary(run: RunRecord): string {
+  const statusTag = run.status.toUpperCase();
+  const lines: string[] = [
+    '',
+    `healgate run · ${statusTag} (${run.durationMs}ms)`,
+    `  Run ID:      ${run.runId}`,
+    `  Target:      ${run.specFilter ?? 'all specs'}`,
+    `  Tests:       ${run.testCounts.passed} passed, ${run.testCounts.failed} failed, ${run.testCounts.flaky} flaky, ${run.testCounts.skipped} skipped`,
+    '  Tokens used: 0 ($0.00 — plain Playwright execution)',
+  ];
+
+  if (run.triage) {
+    lines.push('', 'healgate Pre-Heal Gate Triage:');
+    if (!run.triage.available) {
+      lines.push(`  ! Triage unavailable: ${run.triage.error ?? 'unknown error'}`);
+    } else if (run.triage.clusters.length === 0) {
+      lines.push('  No failure clusters reported.');
+    } else {
+      for (const cluster of run.triage.clusters) {
+        lines.push(`  [${cluster.verdict}] · ${gateLabelForVerdict(cluster.verdict)}`);
+        lines.push(`    ${cluster.summary}`);
+        if (cluster.evidenceDetails && cluster.evidenceDetails.length > 0) {
+          for (const detail of cluster.evidenceDetails.slice(0, 4)) {
+            const repeat = detail.count > 1 ? ` (×${detail.count})` : '';
+            lines.push(`    • ${detail.id}: ${detail.summary}${repeat}`);
+          }
+        }
+        if (
+          cluster.diffExcerpts.length > 0 &&
+          (cluster.verdict === 'UI_DRIFT' || cluster.verdict === 'VALUE_MISMATCH')
+        ) {
+          lines.push('    Diff excerpt:');
+          for (const excerpt of cluster.diffExcerpts.slice(0, 1)) {
+            for (const diffLine of excerpt.split('\n').slice(0, 8)) {
+              lines.push(`      ${diffLine}`);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return `${lines.join('\n')}\n`;
+}
+
+async function handleInitCommand(args: string[], io: CliIo): Promise<number> {
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args,
+      strict: true,
+      allowPositionals: false,
+      options: {
+        dir: { type: 'string' },
+        url: { type: 'string' },
+        'dev-command': { type: 'string' },
+        'test-dir': { type: 'string' },
+        force: { type: 'boolean', default: false },
+        'skip-install': { type: 'boolean', default: false },
+        'install-browsers': { type: 'boolean', default: false },
+        json: { type: 'boolean', default: false },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate init: ${msg}\nRun "healgate init --help" for usage.\n`);
+    return 2;
+  }
+
+  const values = parsed.values;
+  if (values.help) {
+    io.stdout(getInitHelpText());
+    return 0;
+  }
+
+  try {
+    const result = await initProject({
+      projectDir: typeof values.dir === 'string' ? values.dir : process.cwd(),
+      baseURL: typeof values.url === 'string' ? values.url : undefined,
+      devCommand: typeof values['dev-command'] === 'string' ? values['dev-command'] : undefined,
+      testDir: typeof values['test-dir'] === 'string' ? values['test-dir'] : undefined,
+      force: Boolean(values.force),
+      skipInstall: Boolean(values['skip-install']),
+      installBrowsers: values['install-browsers'] ? true : undefined,
+      onLog: (msg) => {
+        if (!values.json) io.stdout(`${msg}\n`);
+      },
+    });
+
+    if (values.json) {
+      io.stdout(`${JSON.stringify(result, null, 2)}\n`);
+    } else {
+      io.stdout(formatInitSummary(result));
+    }
+    return 0;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate init: ${msg}\n`);
+    return 1;
+  }
+}
+
+async function handleRunCommand(args: string[], io: CliIo): Promise<number> {
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args,
+      strict: true,
+      allowPositionals: true,
+      options: {
+        dir: { type: 'string' },
+        flow: { type: 'string' },
+        headed: { type: 'boolean', default: false },
+        grep: { type: 'string' },
+        'base-ref': { type: 'string' },
+        'no-triage': { type: 'boolean', default: false },
+        json: { type: 'boolean', default: false },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate run: ${msg}\nRun "healgate run --help" for usage.\n`);
+    return 2;
+  }
+
+  const values = parsed.values;
+  if (values.help) {
+    io.stdout(getRunHelpText());
+    return 0;
+  }
+
+  if (parsed.positionals.length > 1) {
+    io.stderr('healgate run: expected at most one [flow-or-spec] argument.\n');
+    return 2;
+  }
+
+  const target =
+    typeof values.flow === 'string'
+      ? values.flow
+      : parsed.positionals[0] !== undefined
+        ? parsed.positionals[0]
+        : undefined;
+
+  const asJson = Boolean(values.json);
+
+  try {
+    const run = await runTests({
+      projectDir: typeof values.dir === 'string' ? values.dir : process.cwd(),
+      target,
+      headed: Boolean(values.headed),
+      grep: typeof values.grep === 'string' ? values.grep : undefined,
+      baseRef: typeof values['base-ref'] === 'string' ? values['base-ref'] : undefined,
+      triageOnFailure: !values['no-triage'],
+      onEvent: (event) => {
+        if (asJson) return;
+        if (event.type === 'stdout' && event.chunk) io.stdout(event.chunk);
+        if (event.type === 'stderr' && event.chunk) io.stderr(event.chunk);
+      },
+    });
+
+    if (asJson) {
+      io.stdout(`${JSON.stringify(run, null, 2)}\n`);
+    } else {
+      io.stdout(formatRunSummary(run));
+    }
+
+    return run.status === 'passed' ? 0 : 1;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate run: ${msg}\n`);
+    return 2;
+  }
+}
+
+function openBrowserUrl(url: string): void {
+  const platform = process.platform;
+  if (platform === 'darwin') {
+    execFile('open', [url], () => {});
+  } else if (platform === 'win32') {
+    execFile('cmd', ['/c', 'start', '', url], () => {});
+  } else {
+    execFile('xdg-open', [url], () => {});
+  }
+}
+
+async function handleStudioCommand(args: string[], io: CliIo): Promise<number> {
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args,
+      strict: true,
+      allowPositionals: false,
+      options: {
+        dir: { type: 'string' },
+        port: { type: 'string' },
+        'no-open': { type: 'boolean', default: false },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate studio: ${msg}\nRun "healgate studio --help" for usage.\n`);
+    return 2;
+  }
+
+  const values = parsed.values;
+  if (values.help) {
+    io.stdout(getStudioHelpText());
+    return 0;
+  }
+
+  let port = 4100;
+  if (typeof values.port === 'string') {
+    port = Number.parseInt(values.port, 10);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+      io.stderr(`healgate studio: invalid --port "${values.port}". Expected 0-65535.\n`);
+      return 2;
+    }
+  }
+
+  const projectDir = path.resolve(typeof values.dir === 'string' ? values.dir : process.cwd());
+  try {
+    const running = await startStudioServer({
+      projectDir,
+      port,
+      version: STUDIO_VERSION,
+    });
+    io.stdout(
+      [
+        `healgate Studio v${STUDIO_VERSION} running at ${running.url}`,
+        `  Project: ${projectDir}`,
+        '  Bound:   127.0.0.1 (local only)',
+        '  Press Ctrl+C to stop.',
+        '',
+      ].join('\n'),
+    );
+
+    if (!values['no-open']) {
+      openBrowserUrl(running.url);
+    }
+
+    await new Promise<void>((resolve) => {
+      const shutdown = () => {
+        process.off('SIGINT', shutdown);
+        process.off('SIGTERM', shutdown);
+        running.close().finally(resolve);
+      };
+      process.once('SIGINT', shutdown);
+      process.once('SIGTERM', shutdown);
+    });
+    return 0;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate studio: failed to start server — ${msg}\n`);
+    return 1;
+  }
+}
+
+async function handleCreateCommand(args: string[], io: CliIo): Promise<number> {
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args,
+      strict: true,
+      allowPositionals: true,
+      options: {
+        dir: { type: 'string' },
+        name: { type: 'string' },
+        provider: { type: 'string' },
+        model: { type: 'string' },
+        headed: { type: 'boolean', default: false },
+        'no-verify': { type: 'boolean', default: false },
+        json: { type: 'boolean', default: false },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate create: ${msg}\nRun "healgate create --help" for usage.\n`);
+    return 2;
+  }
+
+  const values = parsed.values;
+  if (values.help) {
+    io.stdout(getCreateHelpText());
+    return 0;
+  }
+
+  const prompt = parsed.positionals.join(' ').trim();
+  if (!prompt) {
+    io.stderr(
+      'healgate create: missing plain-English test prompt.\nRun "healgate create --help" for usage.\n',
+    );
+    return 2;
+  }
+
+  let provider: AiProviderId | undefined;
+  if (typeof values.provider === 'string') {
+    if (
+      values.provider !== 'openai' &&
+      values.provider !== 'anthropic' &&
+      values.provider !== 'google'
+    ) {
+      io.stderr(
+        `healgate create: invalid --provider "${values.provider}". Use openai, anthropic, or google.\n`,
+      );
+      return 2;
+    }
+    provider = values.provider;
+  }
+
+  const asJson = Boolean(values.json);
+  try {
+    // Lazy-load AI module so `healgate run` never loads any LLM SDK code
+    const { createFlowFromPrompt } = await import('./ai/create-flow.js');
+    const result = await createFlowFromPrompt({
+      projectDir: typeof values.dir === 'string' ? values.dir : process.cwd(),
+      prompt,
+      name: typeof values.name === 'string' ? values.name : undefined,
+      provider,
+      model: typeof values.model === 'string' ? values.model : undefined,
+      headed: Boolean(values.headed),
+      verify: !values['no-verify'],
+      onEvent: (event) => {
+        if (!asJson && event.message) {
+          io.stdout(`[${event.type}] ${event.message}\n`);
+        }
+      },
+    });
+
+    if (asJson) {
+      io.stdout(`${JSON.stringify(result, null, 2)}\n`);
+    } else {
+      const tokens = result.flow.aiUsage?.totalTokens ?? 0;
+      io.stdout(
+        [
+          '',
+          `Created flow "${result.flow.slug}" -> ${result.flow.specFile}`,
+          `  Verified steps:       ${result.stepsCount}`,
+          `  One-time AI tokens:   ${tokens} (${result.flow.aiUsage?.provider ?? 'byok'}/${result.flow.aiUsage?.model ?? ''})`,
+          `  Playwright verify:    ${result.verified ? 'PASSED ($0)' : values['no-verify'] ? 'SKIPPED' : 'FAILED'}`,
+          `  Run forever at $0:    healgate run ${result.flow.slug}`,
+          '',
+        ].join('\n'),
+      );
+    }
+
+    return result.verified || values['no-verify'] ? 0 : 1;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate create: ${msg}\n`);
+    return 1;
+  }
+}
+
+async function handleRewriteCommand(args: string[], io: CliIo): Promise<number> {
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args,
+      strict: true,
+      allowPositionals: true,
+      options: {
+        dir: { type: 'string' },
+        apply: { type: 'boolean', default: false },
+        'no-verify': { type: 'boolean', default: false },
+        provider: { type: 'string' },
+        model: { type: 'string' },
+        json: { type: 'boolean', default: false },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate rewrite: ${msg}\nRun "healgate rewrite --help" for usage.\n`);
+    return 2;
+  }
+
+  const values = parsed.values;
+  if (values.help) {
+    io.stdout(getRewriteHelpText());
+    return 0;
+  }
+
+  const [slug, ...instructionParts] = parsed.positionals;
+  const instruction = instructionParts.join(' ').trim();
+  if (!slug || !instruction) {
+    io.stderr(
+      'healgate rewrite: expected <flow-slug> and "<instruction>".\nRun "healgate rewrite --help" for usage.\n',
+    );
+    return 2;
+  }
+
+  let provider: AiProviderId | undefined;
+  if (typeof values.provider === 'string') {
+    if (
+      values.provider !== 'openai' &&
+      values.provider !== 'anthropic' &&
+      values.provider !== 'google'
+    ) {
+      io.stderr(
+        `healgate rewrite: invalid --provider "${values.provider}". Use openai, anthropic, or google.\n`,
+      );
+      return 2;
+    }
+    provider = values.provider;
+  }
+
+  const projectDir = typeof values.dir === 'string' ? values.dir : process.cwd();
+  const asJson = Boolean(values.json);
+
+  try {
+    const { applySpecEditWithVerify, previewAiRewrite } = await import('./ai/rewrite.js');
+    const preview = await previewAiRewrite({
+      projectDir,
+      slug,
+      instruction,
+      provider,
+      model: typeof values.model === 'string' ? values.model : undefined,
+    });
+
+    if (!values.apply) {
+      if (asJson) {
+        io.stdout(`${JSON.stringify({ preview }, null, 2)}\n`);
+      } else {
+        io.stdout(
+          [
+            `AI Rewrite Preview for ${preview.specFile} (${preview.aiUsage.totalTokens} tokens):`,
+            '',
+            preview.unifiedDiff || '(no diff — spec unchanged)',
+            'Pass --apply to write and verify live with plain Playwright ($0).',
+            '',
+          ].join('\n'),
+        );
+      }
+      return 0;
+    }
+
+    const applied = await applySpecEditWithVerify({
+      projectDir,
+      slug,
+      beforeContent: preview.beforeContent,
+      afterContent: preview.afterContent,
+      instruction,
+      aiUsage: preview.aiUsage,
+      verify: !values['no-verify'],
+    });
+
+    if (asJson) {
+      io.stdout(`${JSON.stringify({ preview, result: applied }, null, 2)}\n`);
+    } else {
+      io.stdout(`${applied.message}\n`);
+    }
+    return applied.applied ? 0 : 1;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate rewrite: ${msg}\n`);
+    return 1;
+  }
+}
+
+export async function runCli(argv: string[], io?: CliIo): Promise<number> {
+  const effectiveIo: CliIo = io ?? {
+    stdout: (chunk) => {
+      process.stdout.write(chunk);
+    },
+    stderr: (chunk) => {
+      process.stderr.write(chunk);
+    },
+  };
+
+  if (argv.length === 0) {
+    effectiveIo.stdout(getHelpText());
+    return 0;
+  }
+
+  const [cmd, ...rest] = argv;
+  if (cmd === '-h' || cmd === '--help' || cmd === 'help') {
+    effectiveIo.stdout(getHelpText());
+    return 0;
+  }
+  if (cmd === '-v' || cmd === '--version' || cmd === 'version') {
+    effectiveIo.stdout(`${getVersionLine()}\n`);
+    return 0;
+  }
+  if (cmd === 'init') {
+    return handleInitCommand(rest, effectiveIo);
+  }
+  if (cmd === 'run') {
+    return handleRunCommand(rest, effectiveIo);
+  }
+  if (cmd === 'create') {
+    return handleCreateCommand(rest, effectiveIo);
+  }
+  if (cmd === 'rewrite') {
+    return handleRewriteCommand(rest, effectiveIo);
+  }
+  if (cmd === 'studio') {
+    return handleStudioCommand(rest, effectiveIo);
+  }
+
+  effectiveIo.stderr(
+    `healgate: unknown or unimplemented command "${cmd ?? ''}". Run "healgate --help".\n`,
+  );
+  return 2;
+}
+
+export { runCli as runStudioCli };
+
+function isDirectInvocation(): boolean {
+  const argv1 = process.argv[1];
+  if (!argv1) return false;
+  try {
+    return fs.realpathSync(argv1) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return argv1.endsWith('dist/cli.js') || argv1.endsWith('dist\\cli.js');
+  }
+}
+
+if (isDirectInvocation()) {
+  runCli(process.argv.slice(2))
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`healgate: fatal error — ${msg}\n`);
+      process.exitCode = 2;
+    });
+}
