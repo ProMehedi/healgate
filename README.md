@@ -39,24 +39,26 @@ Naive AI test healers and self-healing locators look at the broken DOM and **sil
 
 ## Local AI QA Studio (Zero-Token Runs)
 
-Want to generate and manage Playwright tests visually from plain English — **without paying LLM tokens on every test run**?
+Want to create, visually edit, and run Playwright tests across **both local repos and live websites** — without paying LLM tokens on every test run?
 
 ```bash
-# 1. Auto-detect Next.js / Vite / SvelteKit / Astro & configure Playwright + @healgate/reporter
+# Option A: Test any live website URL immediately (no repo setup needed)
+npx healgate studio --url https://staging.your-app.com
+
+# Option B: Set up a local repository (Next.js / Vite / SvelteKit / Nuxt / Astro)
 npx healgate init
+npx healgate studio                                 # Local dashboard at http://localhost:4100 (127.0.0.1 only)
 
-# 2. Launch the local web dashboard at http://localhost:4100 (bound strictly to 127.0.0.1)
-npx healgate studio
-
-# 3. Or drive everything from the CLI:
+# Or drive everything from the CLI:
 npx healgate create "Open home page, click Create Project, and verify the dashboard loads"
 npx healgate run                                    # Always $0 tokens — plain Playwright + healgate triage
 npx healgate rewrite home "Also assert the URL"     # Explicit BYOK AI edit with diff preview + rollback
 ```
 
-- **One-time BYOK AI (`@healgate/studio`):** Bring your own OpenAI, Anthropic Claude, or Google Gemini key (saved strictly to git-ignored `.healgate/.env.local` with `0600` permissions). AI explores your live app via ARIA snapshots and compiles standard `tests/*.spec.ts` files.
-- **$0 tokens forever on runs:** `healgate run` and CI execute plain Playwright with **zero LLM calls**.
-- **Pre-Heal Gate built in:** `APP_ERROR` blocks healing so real bugs are never hidden; diff-proven `UI_DRIFT` offers a **1-click $0 deterministic fix** with live Playwright verification and byte-exact rollback.
+- **One-time BYOK AI (`@healgate/studio`):** Bring your own **OpenAI, Anthropic Claude, Google Gemini, or DeepSeek** key (stored locally in `~/.healgate/.env.local` or per-project `.healgate/.env.local` with `0600` permissions — never echoed raw). AI explores your live app via ARIA snapshots, rejects 404 routes automatically, and compiles standard `tests/*.spec.ts` files.
+- **Visual Flow Editor + $0 manual edits:** Inspect and edit flows visually (add, reorder, edit, or delete steps with inline validation) or switch to the **Code** tab to edit raw Playwright TypeScript — all recompiled locally at **$0 tokens**.
+- **Multi-project & website switcher:** Manage local repositories and remote website URLs (`~/.healgate/workspaces/` with one shared Playwright install) from one sidebar switcher, with Light / Dark / System themes.
+- **$0 tokens forever on runs:** `healgate run` and CI execute plain Playwright with **zero LLM calls**, protected by the deterministic Pre-Heal Gate (`APP_ERROR` blocked; diff-proven `UI_DRIFT` offers a 1-click $0 fix with atomic rollback).
 - **Zero bloat in CI:** `healgate triage`, `@healgate/reporter` (`fflate`-only), and `ProMehedi/healgate@v0` remain 100% zero-LLM — `@healgate/studio` is only loaded when you invoke `init`, `studio`, `create`, `run`, or `rewrite`.
 
 ---

@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
+### Added
+
+- **Multi-project & live website URL support (`@healgate/studio`):**
+  - Sidebar **Project Switcher** and **Add Project** modal supporting both **Website URLs** (`healgate studio --url https://...`) and **Local repositories** without restarting Studio.
+  - Managed URL workspaces under `~/.healgate/workspaces/` sharing a single Playwright + `@healgate/reporter` runtime (`< 50ms` to add additional sites).
+  - Global BYOK API key storage (`~/.healgate/.env.local`, `0600`) shared across all projects with optional per-project overrides, plus editable project display name, `baseURL`, and `devCommand` in Settings.
+  - Welcome mode when launching `healgate studio` outside a project directory, and automatic reuse of the last-used project or existing `--url` workspace.
+- **Visual Flow Editor & $0 manual editing:**
+  - Dedicated **Flow Builder** with live streaming visual step cards (`Visual Flow | Code` toggle) and inline editing right after exploration.
+  - Persisted structured `steps[]` in `.healgate/flows/<slug>.json` and `PUT /api/flows/:slug` supporting both visual step recompilation (`mode: "steps"`) and direct Playwright TypeScript code editing (`mode: "code"`) at **$0 tokens**.
+- **DeepSeek BYOK provider:** Added `deepseek` (`DEEPSEEK_API_KEY`, `deepseek-chat`, `deepseek-reasoner`) alongside OpenAI, Anthropic Claude, and Google Gemini.
+- **Redesigned Studio UI:** Migrated Studio web controls to `shadcn/ui` primitives (`radix-ui`), added Light / Dark / System theme switching, `prism-react-renderer` syntax highlighting for specs and unified diffs, and interactive activity / verdict breakdown charts.
+
+### Fixed
+
+- Hardened the AI browser explorer (`explorer.ts`) to fail immediately on HTTP `>= 400` responses, stop cleanly via a new `cannotComplete` tool when requested routes/elements do not exist, and require `finish()` plus at least one assertion before saving a spec.
+- Fixed streaming code line-alignment glitches in `CodeBlock.tsx` and header wrapping/height jumps on long flow slugs in `TestActivityChart`.
+- Updated `@healgate/studio` dependency on `healgate` from `^0.1.3` to `^0.2.0`.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added
