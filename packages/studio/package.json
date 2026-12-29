@@ -1,6 +1,6 @@
 {
   "name": "@healgate/studio",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Local-first AI QA Studio for healgate — describe Playwright tests in plain English once with BYOK AI, compile standard specs, and run forever at $0 token cost",
   "author": {
     "name": "ProMehedi",

@@ -279,6 +279,10 @@ export function App() {
             activeProjectId={projects?.activeProjectId ?? null}
             isRunning={isRunning}
             onSwitch={() => handleProjectSwitched()}
+            onRemoved={(removedWasActive, message) => {
+              notify(message);
+              return removedWasActive ? handleProjectSwitched() : refreshAll();
+            }}
             onError={notify}
             onAddProject={() => setAddModalOpen(true)}
           />

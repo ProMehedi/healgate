@@ -16,7 +16,7 @@ import { formatDemoJson, formatDemoReport, runOfflineDemo } from './demo.js';
 import { formatTriageJson, formatTriageReport, shouldUseColor } from './format.js';
 import { dispatchStudioCommand, isStudioCommand } from './studio-dispatch.js';
 
-export const CLI_VERSION = '0.3.0' as const;
+export const CLI_VERSION = '0.3.1' as const;
 
 export interface CliIo {
   stdout: (chunk: string) => void;
