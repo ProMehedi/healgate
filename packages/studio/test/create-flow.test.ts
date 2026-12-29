@@ -467,4 +467,260 @@ describe('createFlowFromPrompt (BYOK AI explorer + deterministic Playwright comp
     expect(fs.existsSync(path.join(dir, 'tests'))).toBe(false);
     expect(fs.existsSync(path.join(dir, '.healgate', 'flows'))).toBe(false);
   });
+
+  it('defaults starting route from baseURL subpath, blocks redundant reload & speculative goto loops, and allows non-recorded waitForContent', async () => {
+    const dir = makeTempProject();
+    saveConfig(dir, {
+      schemaVersion: 1,
+      framework: 'generic',
+      packageManager: 'npm',
+      baseURL: 'https://searchmydeal.com/hakkaheritage',
+      devCommand: null,
+      testDir: 'tests',
+      playwrightConfig: 'playwright.config.mjs',
+      defaultProvider: 'openai',
+      defaultModel: DEFAULT_MODELS.openai,
+    });
+
+    const visitedUrls: string[] = [];
+    let currentUrl = 'https://searchmydeal.com/hakkaheritage';
+    let hydrated = false;
+    let clickedOrder = false;
+
+    const mockSession: BrowserSession = {
+      goto: async (url) => {
+        visitedUrls.push(url);
+        currentUrl = url;
+      },
+      getUrl: () => currentUrl,
+      getAriaSnapshot: async () => {
+        if (!hydrated) return '- main:\n  - img "ZipZappos Logo"';
+        if (clickedOrder) return '- heading "Menu" [level=1]\n- heading "Soup" [level=2]';
+        return '- dialog "Order details":\n  - button "Start Order"';
+      },
+      waitForContent: async () => {
+        hydrated = true;
+      },
+      clickRole: async (_role, name) => {
+        if (name === 'Start Order') clickedOrder = true;
+      },
+      clickText: async () => {},
+      fillLabel: async () => {},
+      fillPlaceholder: async () => {},
+      selectOption: async () => {},
+      pressKey: async () => {},
+      assertVisibleRole: async (_role, name) => {
+        if (!clickedOrder || name !== 'Menu') throw new Error('Menu not visible');
+      },
+      assertVisibleText: async () => {},
+      close: async () => {},
+    };
+
+    const mockModel = new MockLanguageModelV4({
+      provider: 'openai',
+      modelId: 'gpt-4o',
+      doGenerate: [
+        // Attempt 1: redundant reload of same path -> must be blocked without recording a step
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-1',
+              toolName: 'goto',
+              input: JSON.stringify({ path: '/hakkaheritage' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(100, 20),
+          warnings: [],
+        },
+        // Attempt 2: call waitForContent -> hydrates page without recording waitForTimeout
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-2',
+              toolName: 'waitForContent',
+              input: JSON.stringify({ seconds: 4 }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(120, 20),
+          warnings: [],
+        },
+        // Attempt 3: click Start Order
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-3',
+              toolName: 'clickRole',
+              input: JSON.stringify({ role: 'button', name: 'Start Order' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(140, 25),
+          warnings: [],
+        },
+        // Attempt 4: assert Menu visible
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-4',
+              toolName: 'assertVisibleRole',
+              input: JSON.stringify({ role: 'heading', name: 'Menu' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(160, 25),
+          warnings: [],
+        },
+        // Attempt 5: finish
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-5',
+              toolName: 'finish',
+              input: JSON.stringify({
+                flowName: 'Storefront Menu',
+                testTitle: 'opens storefront and starts order',
+                summary:
+                  'Waited for SPA hydration, clicked Start Order, and verified Menu heading.',
+              }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(180, 30),
+          warnings: [],
+        },
+      ],
+    });
+
+    const result = await createFlowFromPrompt({
+      projectDir: dir,
+      prompt: 'Open storefront and start an order',
+      skipServerBoot: true,
+      verify: false,
+      sessionOverride: mockSession,
+      languageModelOverride: {
+        provider: 'openai',
+        modelId: 'gpt-4o',
+        model: mockModel,
+      },
+    });
+
+    // Opened /hakkaheritage automatically (NOT /) and never reloaded it
+    expect(visitedUrls).toEqual(['https://searchmydeal.com/hakkaheritage']);
+    expect(result.stepsCount).toBe(3); // goto + clickRole + assertVisibleRole (no duplicate goto, no wait step)
+    expect(result.specCode).toContain('await page.goto("/hakkaheritage");');
+    expect(result.specCode).not.toContain('waitForTimeout');
+  });
+
+  it('blocks runaway speculative goto loops without interaction', async () => {
+    const dir = makeTempProject();
+    const visitedUrls: string[] = [];
+    let currentUrl = 'http://localhost:3000/';
+
+    const mockSession: BrowserSession = {
+      goto: async (url) => {
+        visitedUrls.push(url);
+        currentUrl = url;
+      },
+      getUrl: () => currentUrl,
+      getAriaSnapshot: async () => '- heading "Not Found" [level=1]',
+      clickRole: async () => {},
+      clickText: async () => {},
+      fillLabel: async () => {},
+      fillPlaceholder: async () => {},
+      selectOption: async () => {},
+      pressKey: async () => {},
+      assertVisibleRole: async () => {},
+      assertVisibleText: async () => {},
+      close: async () => {},
+    };
+
+    const mockModel = new MockLanguageModelV4({
+      provider: 'openai',
+      modelId: 'gpt-4o',
+      doGenerate: [
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'c1',
+              toolName: 'goto',
+              input: JSON.stringify({ path: '/shop' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(100, 15),
+          warnings: [],
+        },
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'c2',
+              toolName: 'goto',
+              input: JSON.stringify({ path: '/cart' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(100, 15),
+          warnings: [],
+        },
+        // 3rd consecutive goto without interaction -> must be blocked!
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'c3',
+              toolName: 'goto',
+              input: JSON.stringify({ path: '/login' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(100, 15),
+          warnings: [],
+        },
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'c4',
+              toolName: 'cannotComplete',
+              input: JSON.stringify({ reason: 'Storefront routes are missing on the live app' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(100, 20),
+          warnings: [],
+        },
+      ],
+    });
+
+    await expect(
+      createFlowFromPrompt({
+        projectDir: dir,
+        prompt: 'Checkout on storefront',
+        skipServerBoot: true,
+        verify: false,
+        sessionOverride: mockSession,
+        languageModelOverride: {
+          provider: 'openai',
+          modelId: 'gpt-4o',
+          model: mockModel,
+        },
+      }),
+    ).rejects.toThrow(/Storefront routes are missing/);
+
+    // /login was blocked before navigating
+    expect(visitedUrls).toEqual([
+      'http://localhost:3000/',
+      'http://localhost:3000/shop',
+      'http://localhost:3000/cart',
+    ]);
+  });
 });

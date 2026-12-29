@@ -10,7 +10,7 @@ import {
   RotateCcw,
   XCircle,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type CreateFlowStreamEvent, streamCreateFlow, updateFlowStepsApi } from '../api';
 import { cn } from '../lib/utils';
 import type { ResolvedTheme } from '../theme';
@@ -39,6 +39,17 @@ interface FlowBuilderViewProps {
 type BuilderPhase = 'idle' | 'exploring' | 'verifying' | 'passed' | 'failed' | 'error';
 type BuilderTab = 'visual' | 'code';
 
+function deriveDefaultStartPath(baseURL: string): string {
+  if (!baseURL) return '/';
+  try {
+    const parsed = new URL(baseURL);
+    const pathname = parsed.pathname || '/';
+    return `${pathname}${parsed.search}${parsed.hash}` || '/';
+  } catch {
+    return '/';
+  }
+}
+
 export function FlowBuilderView({
   project,
   settings,
@@ -50,10 +61,17 @@ export function FlowBuilderView({
   onRunFlow,
   onRefresh,
 }: FlowBuilderViewProps) {
+  const baseURL = project.config?.baseURL ?? project.detected?.baseURL ?? '';
+  const defaultStartPath = deriveDefaultStartPath(baseURL);
+
   const [name, setName] = useState('');
-  const [startPath, setStartPath] = useState('/');
+  const [startPath, setStartPath] = useState(defaultStartPath);
   const [prompt, setPrompt] = useState('');
   const [headed, setHeaded] = useState(false);
+
+  useEffect(() => {
+    setStartPath(defaultStartPath);
+  }, [defaultStartPath]);
 
   const [phase, setPhase] = useState<BuilderPhase>('idle');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -133,7 +151,7 @@ export function FlowBuilderView({
       {
         prompt: prompt.trim(),
         ...(name.trim() ? { name: name.trim() } : {}),
-        startPath: startPath.trim() || '/',
+        startPath: startPath.trim() || defaultStartPath,
         headed,
         verify: true,
       },
@@ -151,6 +169,8 @@ export function FlowBuilderView({
             } else if (event.step) {
               stepsRef.current = [...stepsRef.current, event.step];
               setLiveSteps(stepsRef.current);
+            } else {
+              setStatusMessage(event.message);
             }
             if (event.partialCode) {
               setLiveCode(event.partialCode);
@@ -201,7 +221,6 @@ export function FlowBuilderView({
     );
   };
 
-  const baseURL = project.config?.baseURL ?? project.detected?.baseURL ?? '';
   const specFilenamePreview =
     result?.specFile ??
     `${project.config?.testDir ?? project.detected?.testDir ?? 'tests'}/${
@@ -320,7 +339,7 @@ export function FlowBuilderView({
                   disabled={isBusy}
                   value={startPath}
                   onChange={(e) => setStartPath(e.target.value)}
-                  placeholder="/"
+                  placeholder={defaultStartPath}
                   className="mt-1 h-8 font-mono text-[0.8125rem]"
                 />
               </div>

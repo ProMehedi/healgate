@@ -27,14 +27,14 @@ export type AriaRole = (typeof ARIA_ROLES)[number];
 
 export type RecordedStep =
   | { kind: 'goto'; path: string }
-  | { kind: 'clickRole'; role: AriaRole; name: string; exact?: boolean }
-  | { kind: 'clickText'; text: string; exact?: boolean }
+  | { kind: 'clickRole'; role: AriaRole; name: string; exact?: boolean; nth?: number }
+  | { kind: 'clickText'; text: string; exact?: boolean; nth?: number }
   | { kind: 'fillLabel'; label: string; value: string }
   | { kind: 'fillPlaceholder'; placeholder: string; value: string }
   | { kind: 'selectOption'; label: string; value: string }
   | { kind: 'pressKey'; key: string }
-  | { kind: 'assertVisibleRole'; role: AriaRole; name: string; exact?: boolean }
-  | { kind: 'assertVisibleText'; text: string; exact?: boolean }
+  | { kind: 'assertVisibleRole'; role: AriaRole; name: string; exact?: boolean; nth?: number }
+  | { kind: 'assertVisibleText'; text: string; exact?: boolean; nth?: number }
   | { kind: 'assertUrlContains'; substring: string };
 
 export interface CompileSpecInput {
@@ -45,6 +45,7 @@ export interface CompileSpecInput {
 
 const ariaRoleSchema = z.enum(ARIA_ROLES);
 const exactFlagSchema = z.boolean().optional();
+const nthIndexSchema = z.number().int().min(0).max(500).optional();
 const nonEmptyText = z.string().trim().min(1, 'Value must not be empty');
 
 export const recordedStepSchema = z.discriminatedUnion('kind', [
@@ -60,11 +61,13 @@ export const recordedStepSchema = z.discriminatedUnion('kind', [
     role: ariaRoleSchema,
     name: nonEmptyText,
     exact: exactFlagSchema,
+    nth: nthIndexSchema,
   }),
   z.object({
     kind: z.literal('clickText'),
     text: nonEmptyText,
     exact: exactFlagSchema,
+    nth: nthIndexSchema,
   }),
   z.object({
     kind: z.literal('fillLabel'),
@@ -90,11 +93,13 @@ export const recordedStepSchema = z.discriminatedUnion('kind', [
     role: ariaRoleSchema,
     name: nonEmptyText,
     exact: exactFlagSchema,
+    nth: nthIndexSchema,
   }),
   z.object({
     kind: z.literal('assertVisibleText'),
     text: nonEmptyText,
     exact: exactFlagSchema,
+    nth: nthIndexSchema,
   }),
   z.object({
     kind: z.literal('assertUrlContains'),
@@ -119,16 +124,20 @@ function renderRoleOptions(name: string, exact?: boolean): string {
   return `{ name: ${JSON.stringify(name)} }`;
 }
 
+function renderNth(nth?: number): string {
+  return nth !== undefined ? `.nth(${nth})` : '';
+}
+
 export function renderRecordedStep(step: RecordedStep): string {
   switch (step.kind) {
     case 'goto':
       return `  await page.goto(${JSON.stringify(step.path)});`;
     case 'clickRole':
-      return `  await page.getByRole(${JSON.stringify(step.role)}, ${renderRoleOptions(step.name, step.exact)}).click();`;
+      return `  await page.getByRole(${JSON.stringify(step.role)}, ${renderRoleOptions(step.name, step.exact)})${renderNth(step.nth)}.click();`;
     case 'clickText':
       return step.exact
-        ? `  await page.getByText(${JSON.stringify(step.text)}, { exact: true }).click();`
-        : `  await page.getByText(${JSON.stringify(step.text)}).click();`;
+        ? `  await page.getByText(${JSON.stringify(step.text)}, { exact: true })${renderNth(step.nth)}.click();`
+        : `  await page.getByText(${JSON.stringify(step.text)})${renderNth(step.nth)}.click();`;
     case 'fillLabel':
       return `  await page.getByLabel(${JSON.stringify(step.label)}).fill(${JSON.stringify(step.value)});`;
     case 'fillPlaceholder':
@@ -138,11 +147,11 @@ export function renderRecordedStep(step: RecordedStep): string {
     case 'pressKey':
       return `  await page.keyboard.press(${JSON.stringify(step.key)});`;
     case 'assertVisibleRole':
-      return `  await expect(page.getByRole(${JSON.stringify(step.role)}, ${renderRoleOptions(step.name, step.exact)})).toBeVisible();`;
+      return `  await expect(page.getByRole(${JSON.stringify(step.role)}, ${renderRoleOptions(step.name, step.exact)})${renderNth(step.nth)}).toBeVisible();`;
     case 'assertVisibleText':
       return step.exact
-        ? `  await expect(page.getByText(${JSON.stringify(step.text)}, { exact: true })).toBeVisible();`
-        : `  await expect(page.getByText(${JSON.stringify(step.text)})).toBeVisible();`;
+        ? `  await expect(page.getByText(${JSON.stringify(step.text)}, { exact: true })${renderNth(step.nth)}).toBeVisible();`
+        : `  await expect(page.getByText(${JSON.stringify(step.text)})${renderNth(step.nth)}).toBeVisible();`;
     case 'assertUrlContains':
       return `  await expect(page).toHaveURL(new RegExp(${JSON.stringify(escapeRegExp(step.substring))}));`;
   }
@@ -175,6 +184,7 @@ export function compilePlaywrightSpec(input: CompileSpecInput): string {
     '// Generated once by healgate from plain English — runs forever at $0 token cost.',
     `// Prompt: ${sanitizeComment(input.prompt)}`,
     `test(${JSON.stringify(input.testTitle)}, async ({ page }) => {`,
+    ...(input.steps.length >= 12 ? ['  test.setTimeout(60_000);'] : []),
     ...input.steps.map(renderRecordedStep),
     '});',
     '',

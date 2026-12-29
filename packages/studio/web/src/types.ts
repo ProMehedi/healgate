@@ -82,14 +82,14 @@ export type AriaRole =
 
 export type RecordedStep =
   | { kind: 'goto'; path: string }
-  | { kind: 'clickRole'; role: AriaRole; name: string; exact?: boolean }
-  | { kind: 'clickText'; text: string; exact?: boolean }
+  | { kind: 'clickRole'; role: AriaRole; name: string; exact?: boolean; nth?: number }
+  | { kind: 'clickText'; text: string; exact?: boolean; nth?: number }
   | { kind: 'fillLabel'; label: string; value: string }
   | { kind: 'fillPlaceholder'; placeholder: string; value: string }
   | { kind: 'selectOption'; label: string; value: string }
   | { kind: 'pressKey'; key: string }
-  | { kind: 'assertVisibleRole'; role: AriaRole; name: string; exact?: boolean }
-  | { kind: 'assertVisibleText'; text: string; exact?: boolean }
+  | { kind: 'assertVisibleRole'; role: AriaRole; name: string; exact?: boolean; nth?: number }
+  | { kind: 'assertVisibleText'; text: string; exact?: boolean; nth?: number }
   | { kind: 'assertUrlContains'; substring: string };
 
 export interface FlowItem {

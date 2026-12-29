@@ -119,6 +119,7 @@ function renderStepSummary(step: RecordedStep): ReactNode {
         <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
           <span>Click {step.role}</span>
           <TokenChip>{step.name}</TokenChip>
+          {step.nth !== undefined ? <TokenChip mono>{`#${step.nth + 1}`}</TokenChip> : null}
         </span>
       );
     case 'clickText':
@@ -126,6 +127,7 @@ function renderStepSummary(step: RecordedStep): ReactNode {
         <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
           <span>Click text</span>
           <TokenChip>{step.text}</TokenChip>
+          {step.nth !== undefined ? <TokenChip mono>{`#${step.nth + 1}`}</TokenChip> : null}
         </span>
       );
     case 'fillLabel':
@@ -167,6 +169,7 @@ function renderStepSummary(step: RecordedStep): ReactNode {
         <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
           <span>Expect {step.role}</span>
           <TokenChip>{step.name}</TokenChip>
+          {step.nth !== undefined ? <TokenChip mono>{`#${step.nth + 1}`}</TokenChip> : null}
           <span className="text-foreground-2">visible</span>
         </span>
       );
@@ -175,6 +178,7 @@ function renderStepSummary(step: RecordedStep): ReactNode {
         <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
           <span>Expect text</span>
           <TokenChip>{step.text}</TokenChip>
+          {step.nth !== undefined ? <TokenChip mono>{`#${step.nth + 1}`}</TokenChip> : null}
           <span className="text-foreground-2">visible</span>
         </span>
       );

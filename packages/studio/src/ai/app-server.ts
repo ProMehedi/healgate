@@ -5,9 +5,19 @@ export interface AppServerHandle {
   stop: () => Promise<void>;
 }
 
-export async function isUrlReachable(url: string, timeoutMs = 1500): Promise<boolean> {
+function isLocalhostUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
+export async function isUrlReachable(url: string, timeoutMs?: number): Promise<boolean> {
+  const effectiveTimeout = timeoutMs ?? (isLocalhostUrl(url) ? 1500 : 8000);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(), effectiveTimeout);
   try {
     const res = await fetch(url, { method: 'GET', signal: controller.signal });
     return res.status < 500 || res.status === 500;
