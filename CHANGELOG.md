@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Live execution console & Watch browser toggle (`@healgate/studio`):**
   - Inline live Playwright output console, spinning **Running...** state, pass/fail completion summary, toast notification, and **Inspect run →** shortcut directly inside **Flows** and **Runs & Triage**.
   - Added **Watch browser** toggle next to **Run ($0)** in **Flows** and **Re-run ($0)** in **Runs & Triage**.
+- **Compact Settings redesign (`@healgate/studio`):**
+  - Replaced stacked vertical Settings cards with a compact 2-column layout (grouped sub-navigation rail, hairline-divided inline rows, tabbed BYOK provider keys with live configured status dots, and segmented scope/theme controls).
 - **Project Switcher deletion (`@healgate/studio`):**
   - Added an inline remove button with confirmation modal (including optional `~/.healgate/workspaces` cleanup for URL workspaces) directly inside the Project Switcher dropdown.
 - **Observation-only `waitForContent` tool & `nth` disambiguation:**
