@@ -4,6 +4,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import {
   DEFAULT_MODELS,
+  HEALGATE_AUTH_DIR,
   HEALGATE_DIR,
   HEALGATE_ENV_FILE,
   HEALGATE_FLOWS_DIR,
@@ -54,6 +55,7 @@ export interface InitResult {
 
 const REQUIRED_GITIGNORE_ENTRIES = [
   `${HEALGATE_DIR}/${HEALGATE_ENV_FILE}`,
+  `${HEALGATE_DIR}/${HEALGATE_AUTH_DIR}/`,
   `${HEALGATE_DIR}/${HEALGATE_RUNS_DIR}/`,
   '.gatekeeper/',
   'test-results/',
@@ -134,6 +136,9 @@ export function renderPlaywrightConfig(params: {
     "  reporter: [['list'], ['@healgate/reporter']],",
     '  use: {',
     `    baseURL: process.env.PLAYWRIGHT_BASE_URL || ${baseUrlLiteral},`,
+    '    ...(process.env.HEALGATE_STORAGE_STATE',
+    '      ? { storageState: process.env.HEALGATE_STORAGE_STATE }',
+    '      : {}),',
     "    trace: 'retain-on-failure',",
     "    screenshot: 'only-on-failure',",
     '  },',
@@ -149,12 +154,15 @@ export function renderPlaywrightConfig(params: {
   ].join('\n');
 }
 
-function updateGitignore(projectDir: string): { updated: boolean; added: string[] } {
+export function ensureGitignoreEntries(
+  projectDir: string,
+  entries: readonly string[],
+): { updated: boolean; added: string[] } {
   const gitignorePath = path.join(projectDir, '.gitignore');
   const existing = fs.existsSync(gitignorePath) ? fs.readFileSync(gitignorePath, 'utf8') : '';
   const existingLines = new Set(existing.split(/\r?\n/).map((line) => line.trim()));
 
-  const missing = REQUIRED_GITIGNORE_ENTRIES.filter((entry) => {
+  const missing = entries.filter((entry) => {
     const trimmed = entry.replace(/\/$/, '');
     return !existingLines.has(entry) && !existingLines.has(trimmed);
   });
@@ -175,6 +183,10 @@ function updateGitignore(projectDir: string): { updated: boolean; added: string[
   const block = `${prefix}# healgate local artifacts\n${missing.join('\n')}\n`;
   fs.writeFileSync(gitignorePath, `${existing}${block}`, 'utf8');
   return { updated: true, added: missing };
+}
+
+function updateGitignore(projectDir: string): { updated: boolean; added: string[] } {
+  return ensureGitignoreEntries(projectDir, REQUIRED_GITIGNORE_ENTRIES);
 }
 
 function inspectExistingPlaywrightConfig(configPath: string): string[] {

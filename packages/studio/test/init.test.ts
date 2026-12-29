@@ -60,6 +60,8 @@ describe('initProject', () => {
     const pwConfig = fs.readFileSync(result.playwrightConfigPath, 'utf8');
     expect(pwConfig).toContain("reporter: [['list'], ['@healgate/reporter']]");
     expect(pwConfig).toContain("trace: 'retain-on-failure'");
+    expect(pwConfig).toContain('process.env.HEALGATE_STORAGE_STATE');
+    expect(pwConfig).toContain('storageState: process.env.HEALGATE_STORAGE_STATE');
     expect(pwConfig).toContain(
       'baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000"',
     );
@@ -67,6 +69,7 @@ describe('initProject', () => {
 
     const gitignore = fs.readFileSync(path.join(dir, '.gitignore'), 'utf8');
     expect(gitignore).toContain('.healgate/.env.local');
+    expect(gitignore).toContain('.healgate/auth/');
     expect(gitignore).toContain('.healgate/runs/');
     expect(gitignore).toContain('.gatekeeper/');
     // Config and flows remain committable so teams share test definitions

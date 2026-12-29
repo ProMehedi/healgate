@@ -23,6 +23,8 @@ export const HEALGATE_DIR = '.healgate';
 export const HEALGATE_CONFIG_FILE = 'config.json';
 export const HEALGATE_FLOWS_DIR = 'flows';
 export const HEALGATE_RUNS_DIR = 'runs';
+export const HEALGATE_AUTH_DIR = 'auth';
+export const DEFAULT_AUTH_PROFILE = 'default';
 export const HEALGATE_ENV_FILE = '.env.local';
 
 export interface HealGateStudioConfig {
