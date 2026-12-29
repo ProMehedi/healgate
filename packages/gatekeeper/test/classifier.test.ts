@@ -241,7 +241,7 @@ describe('Stage 3 deterministic verdict engine (classifier.ts)', () => {
       ).verdict,
     ).toBe('UNKNOWN');
 
-    // Fail-closed 2: duplicate target (2 matching buttons in DOM) -> UNKNOWN
+    // Fail-closed 2: duplicate target (2 matching buttons in DOM) -> UNKNOWN with matched labels shown
     const dupTarget = makeBundle();
     dupTarget.signals.domContext = {
       url: 'http://127.0.0.1:4310/checkout',
@@ -250,15 +250,18 @@ describe('Stage 3 deterministic verdict engine (classifier.ts)', () => {
       nodeCount: 20,
       previousNodeCount: 20,
     };
-    expect(
-      (
-        await triageBundle(dupTarget, {
-          sourceText: SPEC_SOURCE,
-          rawDiff: RENAME_DIFF,
-          noRepro: true,
-        })
-      ).verdict,
-    ).toBe('UNKNOWN');
+    const dupReport = await triageBundle(dupTarget, {
+      sourceText: SPEC_SOURCE,
+      rawDiff: RENAME_DIFF,
+      noRepro: true,
+    });
+    expect(dupReport.verdict).toBe('UNKNOWN');
+    expect(dupReport.stage2.domConfirmation?.matchedLabels).toEqual([
+      'Complete purchase',
+      'Complete purchase now',
+    ]);
+    expect(dupReport.summary).toContain('"Complete purchase", "Complete purchase now"');
+    expect(dupReport.hypotheses[0]).toContain('"Complete purchase", "Complete purchase now"');
 
     // Fail-closed 3: CONDITIONAL_GATED -> UNKNOWN
     const gatedDiff = [
@@ -396,5 +399,46 @@ describe('Stage 3 deterministic verdict engine (classifier.ts)', () => {
     const consoleDetail = cluster?.evidenceDetails.find((d) => d.id === 'console[0]');
     expect(consoleDetail?.count).toBe(2);
     expect(consoleDetail?.summary).toContain('Checkout API failed');
+  });
+
+  it('surfaces colliding element labels in strict mode violation hypotheses', async () => {
+    const strictMsg = [
+      "Error: locator.click: Error: strict mode violation: getByRole('button', { name: 'Pay now' }) resolved to 2 elements:",
+      "    1) <button>Pay now</button> aka getByRole('button', { name: 'Pay now', exact: true })",
+      "    2) <button>Pay now with card</button> aka getByRole('button', { name: 'Pay now with card' })",
+    ].join('\n');
+    const strictBundle = makeBundle({
+      attempts: [
+        {
+          retry: 0,
+          status: 'failed',
+          durationMs: 400,
+          startTime: 1000,
+          errors: [{ message: strictMsg }],
+        },
+      ],
+      failingStep: {
+        title: "locator.getByRole('button', { name: 'Pay now' }).click()",
+        startTime: 1100,
+        endTime: 1500,
+        errorMessage: strictMsg,
+        location: {
+          file: 'tests/checkout.spec.ts',
+          absoluteFile: '/workspace/app/tests/checkout.spec.ts',
+          line: 4,
+          column: 55,
+        },
+      },
+    });
+
+    const report = await triageBundle(strictBundle, {
+      sourceText: SPEC_SOURCE,
+      rawDiff: '',
+      noRepro: true,
+    });
+
+    expect(report.verdict).toBe('UNKNOWN');
+    expect(report.hypotheses[0]).toContain("getByRole('button', { name: 'Pay now', exact: true })");
+    expect(report.hypotheses[0]).toContain("getByRole('button', { name: 'Pay now with card' })");
   });
 });

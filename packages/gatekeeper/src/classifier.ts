@@ -32,6 +32,7 @@ export interface DecisionStep {
 export interface DomConfirmationResult {
   confirmed: boolean;
   matchCount: number;
+  matchedLabels?: string[];
   evidenceId?: string;
   reason: string;
 }
@@ -159,6 +160,51 @@ function matchesLabel(actual: string, expected: string, exact: boolean): boolean
   return a.toLowerCase().includes(e.toLowerCase());
 }
 
+const MAX_DISPLAYED_MATCHED_LABELS = 5;
+const MAX_MATCHED_LABEL_LEN = 60;
+
+function sanitizeMatchedLabel(raw: string): string {
+  const collapsed = raw.replace(/\s+/g, ' ').trim();
+  if (collapsed.length <= MAX_MATCHED_LABEL_LEN) return collapsed;
+  return `${collapsed.slice(0, MAX_MATCHED_LABEL_LEN - 1)}…`;
+}
+
+function formatMatchedLabels(labels: readonly string[]): string {
+  const shown = labels.slice(0, MAX_DISPLAYED_MATCHED_LABELS).map((l) => JSON.stringify(l));
+  const remaining = labels.length - shown.length;
+  return remaining > 0 ? `${shown.join(', ')}, +${remaining} more` : shown.join(', ');
+}
+
+function extractStrictModeMatches(bundle: FailureBundle): string[] {
+  const texts: string[] = [];
+  if (bundle.failingStep?.errorMessage) texts.push(bundle.failingStep.errorMessage);
+  for (const attempt of bundle.attempts) {
+    for (const err of attempt.errors) {
+      texts.push(err.message);
+    }
+  }
+
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const lineRe = /^\s*\d+\)\s+(.+)$/gm;
+  for (const text of texts) {
+    if (!/strict mode violation/i.test(text)) continue;
+    for (const m of text.matchAll(lineRe)) {
+      const rawLine = m[1]?.trim();
+      if (!rawLine) continue;
+      // Prefer Playwright's concise `aka getByRole(...)` locator when present
+      const akaMatch = /\baka\s+(.+)$/.exec(rawLine);
+      const label = sanitizeMatchedLabel(akaMatch?.[1] ?? rawLine);
+      if (label && !seen.has(label)) {
+        seen.add(label);
+        found.push(label);
+      }
+      if (found.length >= MAX_DISPLAYED_MATCHED_LABELS) return found;
+    }
+  }
+  return found;
+}
+
 /**
  * Confirms that a candidate replacement literal from `git diff` appears
  * **exactly once** in the failure DOM snapshot with a matching ARIA role.
@@ -192,7 +238,7 @@ export function confirmTargetInDom(
       };
     }
 
-    let matchCount = 0;
+    const matchedLabels: string[] = [];
     for (const line of lines) {
       const m = ARIA_LINE_RE.exec(line);
       if (!m?.[1]) continue;
@@ -202,17 +248,19 @@ export function confirmTargetInDom(
       if (requiredRole !== undefined) {
         if (role !== requiredRole) continue;
         if (matchesLabel(label, newLiteral, exact)) {
-          matchCount += 1;
+          matchedLabels.push(sanitizeMatchedLabel(label));
         }
       } else if (matchesLabel(label, newLiteral, exact)) {
-        matchCount += 1;
+        matchedLabels.push(sanitizeMatchedLabel(label));
       }
     }
 
+    const matchCount = matchedLabels.length;
     if (matchCount === 1) {
       return {
         confirmed: true,
         matchCount: 1,
+        matchedLabels,
         evidenceId: `dom:${domContext.format}:${requiredRole ?? locator.method}:${newLiteral}`,
         reason: `Confirmed exactly 1 matching ${requiredRole ?? locator.method} "${newLiteral}" in ARIA snapshot.`,
       };
@@ -221,15 +269,16 @@ export function confirmTargetInDom(
     return {
       confirmed: false,
       matchCount,
+      ...(matchCount > 0 ? { matchedLabels } : {}),
       reason:
         matchCount === 0
           ? `Replacement "${newLiteral}" was not found with matching role (${requiredRole ?? locator.method}) in ARIA snapshot.`
-          : `Replacement "${newLiteral}" matched ${matchCount} controls in ARIA snapshot (expected exactly 1).`,
+          : `Replacement "${newLiteral}" matched ${matchCount} controls in ARIA snapshot (${formatMatchedLabels(matchedLabels)}; expected exactly 1).`,
     };
   }
 
   // Fallback format: `frame-snapshot-text`
-  let matchCount = 0;
+  const matchedLabels: string[] = [];
   for (const line of lines) {
     const m = FRAME_TEXT_LINE_RE.exec(line);
     if (!m?.[1]) continue;
@@ -241,7 +290,7 @@ export function confirmTargetInDom(
     if (locator.method === 'getByTestId') {
       const tidMatch = /\btestid=([^\s\]]+)/.exec(meta);
       if (tidMatch?.[1] === newLiteral) {
-        matchCount += 1;
+        matchedLabels.push(sanitizeMatchedLabel(label || tidMatch[1]));
       }
       continue;
     }
@@ -249,17 +298,19 @@ export function confirmTargetInDom(
     if (requiredRole !== undefined) {
       if (mappedRole !== requiredRole && rawRole !== requiredRole) continue;
       if (matchesLabel(label, newLiteral, exact)) {
-        matchCount += 1;
+        matchedLabels.push(sanitizeMatchedLabel(label));
       }
     } else if (matchesLabel(label, newLiteral, exact)) {
-      matchCount += 1;
+      matchedLabels.push(sanitizeMatchedLabel(label));
     }
   }
 
+  const matchCount = matchedLabels.length;
   if (matchCount === 1) {
     return {
       confirmed: true,
       matchCount: 1,
+      matchedLabels,
       evidenceId: `dom:${domContext.format}:${requiredRole ?? locator.method}:${newLiteral}`,
       reason: `Confirmed exactly 1 matching ${requiredRole ?? locator.method} "${newLiteral}" in frame snapshot.`,
     };
@@ -268,10 +319,11 @@ export function confirmTargetInDom(
   return {
     confirmed: false,
     matchCount,
+    ...(matchCount > 0 ? { matchedLabels } : {}),
     reason:
       matchCount === 0
         ? `Replacement "${newLiteral}" was not found with matching role (${requiredRole ?? locator.method}) in frame snapshot.`
-        : `Replacement "${newLiteral}" matched ${matchCount} elements in frame snapshot (expected exactly 1).`,
+        : `Replacement "${newLiteral}" matched ${matchCount} elements in frame snapshot (${formatMatchedLabels(matchedLabels)}; expected exactly 1).`,
   };
 }
 
@@ -664,8 +716,11 @@ export async function triageBundle(
   // Priority 5: UNKNOWN (fail-closed catch-all with candidate hypotheses)
   const hypotheses: string[] = [];
   if (failureType.failureType === 'STRICT_MODE_VIOLATION') {
+    const strictMatches = extractStrictModeMatches(bundle);
     hypotheses.push(
-      'Locator matched multiple elements (strict mode violation); refine selector or add exact/scoping.',
+      strictMatches.length > 0
+        ? `Locator matched multiple elements (strict mode violation: ${formatMatchedLabels(strictMatches)}); refine selector or add exact/scoping.`
+        : 'Locator matched multiple elements (strict mode violation); refine selector or add exact/scoping.',
     );
   } else if (failureType.locator?.hasDynamicArgs) {
     hypotheses.push(
