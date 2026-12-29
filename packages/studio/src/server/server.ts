@@ -3,6 +3,11 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  type ActiveAuthCapture,
+  type StartAuthCaptureOptions,
+  startAuthCapture,
+} from '../ai/auth-capture.js';
 import { compilePlaywrightSpec, type RecordedStep, recordedStepsSchema } from '../ai/compiler.js';
 import {
   type CreateFlowEvent,
@@ -19,7 +24,14 @@ import {
   type RewritePreviewResult,
   validateRewrittenSpec,
 } from '../ai/rewrite.js';
-import { type AiProviderId, isAiProviderId, loadConfig, saveConfig } from '../core/config.js';
+import { assertValidProfile, clearAuthSession, getAuthSessionStatus } from '../core/auth-store.js';
+import {
+  type AiProviderId,
+  DEFAULT_AUTH_PROFILE,
+  isAiProviderId,
+  loadConfig,
+  saveConfig,
+} from '../core/config.js';
 import { detectProject } from '../core/detect.js';
 import {
   applyDriftFix,
@@ -82,6 +94,7 @@ export interface StudioServerOptions {
   applyDriftFixFn?: (options: DriftFixOptions) => Promise<DriftFixApplyResult>;
   previewRewriteFn?: (options: RewritePreviewOptions) => Promise<RewritePreviewResult>;
   applyRewriteFn?: (options: ApplySpecEditOptions) => Promise<ApplySpecEditResult>;
+  startAuthCaptureFn?: (options: StartAuthCaptureOptions) => Promise<ActiveAuthCapture>;
 }
 
 export interface RegisteredProjectSummary extends RegisteredProject {
@@ -243,6 +256,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
   const execApplyDrift = options.applyDriftFixFn ?? applyDriftFix;
   const execPreviewRewrite = options.previewRewriteFn ?? previewAiRewrite;
   const execApplyRewrite = options.applyRewriteFn ?? applySpecEditWithVerify;
+  const execStartAuthCapture = options.startAuthCaptureFn ?? startAuthCapture;
   const enableProjectRegistry = options.enableProjectRegistry !== false;
 
   // Mutable multi-project state. `null` means welcome mode (no active project).
@@ -290,8 +304,37 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
   };
 
   let activeRun = false;
+  let activeCapture: ActiveAuthCapture | null = null;
+  let captureStarting = false;
 
-  return http.createServer(async (req, res) => {
+  const getLiveCapture = (): ActiveAuthCapture | null => {
+    if (!activeCapture) return null;
+    if (!activeCapture.isOpen()) {
+      activeCapture = null;
+      return null;
+    }
+    return activeCapture;
+  };
+
+  const isCaptureBusy = (): boolean => captureStarting || getLiveCapture() !== null;
+
+  const buildAuthResponse = (dir: string | null, profile: string = DEFAULT_AUTH_PROFILE) => {
+    const live = getLiveCapture();
+    return {
+      session: dir ? getAuthSessionStatus(dir, profile) : null,
+      capture: live
+        ? {
+            active: true,
+            profile: live.profile,
+            targetUrl: live.targetUrl,
+            currentUrl: live.getCurrentUrl(),
+            startedAt: live.startedAt,
+          }
+        : { active: false },
+    };
+  };
+
+  const server = http.createServer(async (req, res) => {
     const method = req.method ?? 'GET';
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const pathname = url.pathname;
@@ -322,7 +365,145 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
 
       // GET /api/health
       if (method === 'GET' && pathname === '/api/health') {
-        sendJson(res, 200, { ok: true, version, projectDir, runInProgress: activeRun });
+        sendJson(res, 200, {
+          ok: true,
+          version,
+          projectDir,
+          runInProgress: activeRun,
+          captureActive: isCaptureBusy(),
+        });
+        return;
+      }
+
+      // GET /api/auth (public metadata + active capture status — never returns secrets)
+      if (method === 'GET' && pathname === '/api/auth') {
+        const rawProfile = url.searchParams.get('profile') ?? DEFAULT_AUTH_PROFILE;
+        let profile: string;
+        try {
+          profile = assertValidProfile(rawProfile);
+        } catch (err: unknown) {
+          sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+          return;
+        }
+        sendJson(res, 200, buildAuthResponse(projectDir, profile));
+        return;
+      }
+
+      // POST /api/auth/capture/start (launch headed Chromium for 1-time interactive sign-in)
+      if (method === 'POST' && pathname === '/api/auth/capture/start') {
+        if (!projectDir) {
+          sendJson(res, 409, { error: 'No active project. Add a website or repository first.' });
+          return;
+        }
+        if (isCaptureBusy()) {
+          sendJson(res, 409, {
+            error: 'A login browser window is already open. Save or cancel it first.',
+          });
+          return;
+        }
+        if (activeRun) {
+          sendJson(res, 409, {
+            error:
+              'Wait for the active test run or flow build to finish before starting login capture.',
+          });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const startPath =
+          typeof body.startPath === 'string' && body.startPath.trim()
+            ? body.startPath.trim()
+            : undefined;
+        let profile: string;
+        try {
+          profile = assertValidProfile(
+            typeof body.profile === 'string' && body.profile.trim()
+              ? body.profile.trim()
+              : DEFAULT_AUTH_PROFILE,
+          );
+        } catch (err: unknown) {
+          sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+          return;
+        }
+
+        captureStarting = true;
+        try {
+          const capture = await execStartAuthCapture({
+            projectDir,
+            startPath,
+            profile,
+            onClosed: () => {
+              if (activeCapture === capture) {
+                activeCapture = null;
+              }
+            },
+          });
+          activeCapture = capture;
+          sendJson(res, 200, buildAuthResponse(projectDir, capture.profile));
+        } catch (err: unknown) {
+          sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+        } finally {
+          captureStarting = false;
+        }
+        return;
+      }
+
+      // POST /api/auth/capture/save (persist captured storageState & close Chromium)
+      if (method === 'POST' && pathname === '/api/auth/capture/save') {
+        const live = getLiveCapture();
+        if (!live) {
+          sendJson(res, 409, {
+            error: 'No active login browser window to save. Start a login capture first.',
+          });
+          return;
+        }
+        try {
+          const session = await live.save();
+          if (activeCapture === live) {
+            activeCapture = null;
+          }
+          sendJson(res, 200, { session, capture: { active: false } });
+        } catch (err: unknown) {
+          sendJson(res, 400, {
+            error: err instanceof Error ? err.message : String(err),
+            ...buildAuthResponse(projectDir, live.profile),
+          });
+        }
+        return;
+      }
+
+      // POST /api/auth/capture/cancel (discard open capture & close Chromium)
+      if (method === 'POST' && pathname === '/api/auth/capture/cancel') {
+        const live = getLiveCapture();
+        if (live) {
+          activeCapture = null;
+          await live.cancel();
+        }
+        sendJson(res, 200, {
+          cancelled: Boolean(live),
+          ...buildAuthResponse(projectDir),
+        });
+        return;
+      }
+
+      // DELETE /api/auth (remove saved session file)
+      if (method === 'DELETE' && pathname === '/api/auth') {
+        if (!projectDir) {
+          sendJson(res, 409, { error: 'No active project. Add a website or repository first.' });
+          return;
+        }
+        const rawProfile = url.searchParams.get('profile') ?? DEFAULT_AUTH_PROFILE;
+        let profile: string;
+        try {
+          profile = assertValidProfile(rawProfile);
+        } catch (err: unknown) {
+          sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+          return;
+        }
+        const cleared = clearAuthSession(projectDir, profile);
+        sendJson(res, 200, {
+          cleared,
+          ...buildAuthResponse(projectDir, profile),
+        });
         return;
       }
 
@@ -334,9 +515,11 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
 
       // POST /api/projects (add a website URL workspace or a local repository)
       if (method === 'POST' && pathname === '/api/projects') {
-        if (activeRun) {
+        if (activeRun || isCaptureBusy()) {
           sendJson(res, 409, {
-            error: 'Cannot switch projects while a test run or flow build is in progress.',
+            error: isCaptureBusy()
+              ? 'Cannot switch projects while a login capture window is open. Save or cancel it first.'
+              : 'Cannot switch projects while a test run or flow build is in progress.',
           });
           return;
         }
@@ -393,9 +576,11 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
 
       // POST /api/projects/active (switch the active project)
       if (method === 'POST' && pathname === '/api/projects/active') {
-        if (activeRun) {
+        if (activeRun || isCaptureBusy()) {
           sendJson(res, 409, {
-            error: 'Cannot switch projects while a test run or flow build is in progress.',
+            error: isCaptureBusy()
+              ? 'Cannot switch projects while a login capture window is open. Save or cancel it first.'
+              : 'Cannot switch projects while a test run or flow build is in progress.',
           });
           return;
         }
@@ -453,9 +638,11 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
       // DELETE /api/projects/:id?deleteFiles=true (URL workspaces only)
       const projectDeleteMatch = /^\/api\/projects\/([^/]+)$/.exec(pathname);
       if (method === 'DELETE' && projectDeleteMatch?.[1]) {
-        if (activeRun) {
+        if (activeRun || isCaptureBusy()) {
           sendJson(res, 409, {
-            error: 'Cannot switch projects while a test run or flow build is in progress.',
+            error: isCaptureBusy()
+              ? 'Cannot switch projects while a login capture window is open. Save or cancel it first.'
+              : 'Cannot switch projects while a test run or flow build is in progress.',
           });
           return;
         }
@@ -491,6 +678,8 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
             detected: null,
             config: null,
             activeProject: null,
+            auth: null,
+            captureActive: isCaptureBusy(),
             runInProgress: activeRun,
             stats: {
               flowCount: 0,
@@ -521,6 +710,8 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
           detected,
           config,
           activeProject: getActiveProject(),
+          auth: getAuthSessionStatus(projectDir),
+          captureActive: isCaptureBusy(),
           runInProgress: activeRun,
           stats: {
             flowCount: flows.length,
@@ -590,6 +781,12 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
           sendJson(res, 409, { error: 'No active project. Add a website or repository first.' });
           return;
         }
+        if (isCaptureBusy()) {
+          sendJson(res, 409, {
+            error: 'Finish or cancel the open login browser window before building a flow.',
+          });
+          return;
+        }
         if (activeRun) {
           sendJson(res, 409, {
             error: 'Another browser run or flow creation is already in progress.',
@@ -614,6 +811,16 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
         const startPath = typeof body.startPath === 'string' ? body.startPath : undefined;
         const headed = body.headed === true;
         const verify = body.verify !== false;
+        const useAuth = body.useAuth !== false;
+        let authProfile: string | undefined;
+        if (typeof body.authProfile === 'string' && body.authProfile.trim()) {
+          try {
+            authProfile = assertValidProfile(body.authProfile.trim());
+          } catch (err: unknown) {
+            sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+            return;
+          }
+        }
 
         if (name) {
           const config = loadConfig(projectDir);
@@ -648,6 +855,8 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
               model,
               headed,
               verify,
+              useAuth,
+              authProfile,
               onEvent: (event: CreateFlowEvent) => {
                 sendSse(res, event.type, event);
               },
@@ -674,6 +883,8 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
             model,
             headed,
             verify,
+            useAuth,
+            authProfile,
           });
           sendJson(res, 200, { result });
         } catch (err: unknown) {
@@ -726,6 +937,12 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
           return;
         }
 
+        if (isCaptureBusy()) {
+          sendJson(res, 409, {
+            error: 'Finish or cancel the open login browser window before applying edits.',
+          });
+          return;
+        }
         if (activeRun) {
           sendJson(res, 409, { error: 'Another browser run is already in progress.' });
           return;
@@ -734,6 +951,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
           sendJson(res, 400, { error: 'Fields "beforeContent" and "afterContent" are required.' });
           return;
         }
+        const useAuth = body.useAuth !== false;
         activeRun = true;
         try {
           const result = await execApplyRewrite({
@@ -743,6 +961,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
             afterContent: body.afterContent,
             instruction: typeof body.instruction === 'string' ? body.instruction : undefined,
             verify: body.verify !== false,
+            useAuth,
             rollbackOnFailure: body.rollbackOnFailure !== false,
           });
           sendJson(res, 200, { result });
@@ -939,6 +1158,12 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
           return;
         }
 
+        if (isCaptureBusy()) {
+          sendJson(res, 409, {
+            error: 'Finish or cancel the open login browser window before applying drift fixes.',
+          });
+          return;
+        }
         if (activeRun) {
           sendJson(res, 409, { error: 'Another browser run is already in progress.' });
           return;
@@ -988,6 +1213,12 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
           sendJson(res, 409, { error: 'No active project. Add a website or repository first.' });
           return;
         }
+        if (isCaptureBusy()) {
+          sendJson(res, 409, {
+            error: 'Finish or cancel the open login browser window before running tests.',
+          });
+          return;
+        }
         if (activeRun) {
           sendJson(res, 409, { error: 'A test run is already in progress.' });
           return;
@@ -1008,6 +1239,16 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
         const grep = typeof body.grep === 'string' ? body.grep : undefined;
         const baseRef = typeof body.baseRef === 'string' ? body.baseRef : undefined;
         const triageOnFailure = body.triageOnFailure !== false;
+        const useAuth = body.useAuth !== false;
+        let authProfile: string | undefined;
+        if (typeof body.authProfile === 'string' && body.authProfile.trim()) {
+          try {
+            authProfile = assertValidProfile(body.authProfile.trim());
+          } catch (err: unknown) {
+            sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+            return;
+          }
+        }
 
         activeRun = true;
         if (wantsSse) {
@@ -1023,6 +1264,8 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
               headed,
               grep,
               baseRef,
+              useAuth,
+              authProfile,
               triageOnFailure,
               onEvent: (event: RunnerEvent) => {
                 sendSse(res, event.type, event);
@@ -1047,6 +1290,8 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
             headed,
             grep,
             baseRef,
+            useAuth,
+            authProfile,
             triageOnFailure,
           });
           sendJson(res, 200, { run });
@@ -1100,6 +1345,16 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
       }
     }
   });
+
+  server.on('close', () => {
+    const cap = activeCapture;
+    activeCapture = null;
+    if (cap) {
+      void cap.cancel();
+    }
+  });
+
+  return server;
 }
 
 export async function startStudioServer(

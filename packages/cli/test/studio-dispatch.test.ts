@@ -8,6 +8,7 @@ describe('unified healgate -> @healgate/studio dispatcher', () => {
     expect(isStudioCommand('create')).toBe(true);
     expect(isStudioCommand('rewrite')).toBe(true);
     expect(isStudioCommand('studio')).toBe(true);
+    expect(isStudioCommand('auth')).toBe(true);
     expect(isStudioCommand('triage')).toBe(false);
     expect(isStudioCommand('demo')).toBe(false);
   });

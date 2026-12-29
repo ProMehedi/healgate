@@ -38,6 +38,7 @@ export function getHelpText(): string {
     '  healgate studio [options]            Launch local QA Studio web dashboard (localhost:4100)',
     '  healgate create "<prompt>" [options] Explore live app once with BYOK AI & compile .spec.ts',
     '  healgate run [flow-or-spec]          Run Playwright tests at $0 tokens with healgate triage',
+    '  healgate auth <login|status|clear>   Capture & reuse a local Playwright login session',
     '  healgate rewrite <flow> "<prompt>"   Explicitly edit a spec with BYOK AI (diff + verify)',
     '  healgate triage [options]            Deterministic Pre-Heal Gate triage from trace.zip + git diff',
     '  healgate demo [options]              Offline 3-scene golden trace demo (0 API calls)',

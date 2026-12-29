@@ -9,6 +9,7 @@ import {
   runCli,
   STUDIO_VERSION,
 } from '../src/cli.js';
+import { saveAuthStorageState } from '../src/core/auth-store.js';
 
 const tempDirs: string[] = [];
 
@@ -182,5 +183,65 @@ describe('healgate CLI', () => {
     const missing = createIo();
     expect(await runCli(['rewrite', 'home'], missing.io)).toBe(2);
     expect(missing.getStderr()).toContain('expected <flow-slug>');
+  });
+
+  it('supports healgate auth help, status, clear, and validates subcommands/profiles', async () => {
+    const help = createIo();
+    expect(await runCli(['auth', '--help'], help.io)).toBe(0);
+    expect(help.getStdout()).toContain('Usage: healgate auth <login|status|clear>');
+
+    const badSub = createIo();
+    expect(await runCli(['auth', 'bogus'], badSub.io)).toBe(2);
+    expect(badSub.getStderr()).toContain('unknown subcommand');
+
+    const badProfile = createIo();
+    expect(await runCli(['auth', 'status', '--profile', '../evil'], badProfile.io)).toBe(2);
+    expect(badProfile.getStderr()).toContain('Invalid auth profile');
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-cli-auth-'));
+    tempDirs.push(dir);
+
+    // Status when unconfigured
+    const emptyStatus = createIo();
+    expect(await runCli(['auth', 'status', '--dir', dir, '--json'], emptyStatus.io)).toBe(0);
+    expect(JSON.parse(emptyStatus.getStdout()).configured).toBe(false);
+
+    // Save a session and verify status --json never leaks secrets
+    const canary = 'CLI_SECRET_COOKIE_987';
+    saveAuthStorageState(dir, {
+      cookies: [
+        {
+          name: 'sid',
+          value: canary,
+          domain: 'localhost',
+          path: '/',
+          expires: -1,
+          httpOnly: true,
+          secure: false,
+          sameSite: 'Lax',
+        },
+      ],
+      origins: [],
+    });
+
+    const activeStatus = createIo();
+    expect(await runCli(['auth', 'status', '--dir', dir, '--json'], activeStatus.io)).toBe(0);
+    expect(activeStatus.getStdout()).not.toContain(canary);
+    const parsedStatus = JSON.parse(activeStatus.getStdout()) as {
+      configured: boolean;
+      cookieCount: number;
+    };
+    expect(parsedStatus.configured).toBe(true);
+    expect(parsedStatus.cookieCount).toBe(1);
+
+    // Clear removes the saved session
+    const cleared = createIo();
+    expect(await runCli(['auth', 'clear', '--dir', dir, '--json'], cleared.io)).toBe(0);
+    const parsedClear = JSON.parse(cleared.getStdout()) as {
+      cleared: boolean;
+      session: { configured: boolean };
+    };
+    expect(parsedClear.cleared).toBe(true);
+    expect(parsedClear.session.configured).toBe(false);
   });
 });

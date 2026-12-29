@@ -1,9 +1,16 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { type AiProviderId, isAiProviderId } from './core/config.js';
+import {
+  type AuthSessionStatus,
+  assertValidProfile,
+  clearAuthSession,
+  getAuthSessionStatus,
+} from './core/auth-store.js';
+import { type AiProviderId, DEFAULT_AUTH_PROFILE, isAiProviderId } from './core/config.js';
 import { type InitResult, initProject } from './core/init.js';
 import { createUrlWorkspaceProject, loadProjectRegistry } from './core/projects.js';
 import { runTests } from './core/runner.js';
@@ -33,6 +40,7 @@ export function getHelpText(): string {
     '  run [flow-or-spec]   Run compiled Playwright tests at $0 token cost with healgate triage',
     '  create "<prompt>"    Explore app with BYOK AI and compile a verified Playwright test',
     '  rewrite <flow> "..." Explicitly edit a spec with BYOK AI (diff preview + verify)',
+    '  auth <subcommand>    Capture, inspect, or clear a local Playwright login session',
     '  studio               Launch the local QA Studio web dashboard (http://localhost:4100)',
     '',
     'Options:',
@@ -75,6 +83,7 @@ export function getRunHelpText(): string {
     '  --headed             Run Playwright in headed browser mode',
     '  --grep <pattern>     Filter tests matching title pattern',
     '  --base-ref <ref>     Git base ref forwarded to healgate triage',
+    '  --no-auth            Run logged-out even if a saved session exists',
     '  --no-triage          Skip automatic healgate triage on failure',
     '  --json               Print structured JSON RunRecord output',
     '  -h, --help           Show this help',
@@ -112,6 +121,7 @@ export function getCreateHelpText(): string {
     '  --provider <id>      Override BYOK provider (openai | anthropic | google | deepseek)',
     '  --model <id>         Override model ID',
     '  --headed             Watch the browser live during exploration & verification',
+    '  --no-auth            Explore and verify logged-out even if a saved session exists',
     '  --no-verify          Skip live plain-Playwright verification after compiling',
     '  --json               Print structured JSON output',
     '  -h, --help           Show this help',
@@ -136,6 +146,63 @@ export function getRewriteHelpText(): string {
     '  -h, --help           Show this help',
     '',
   ].join('\n');
+}
+
+export function getAuthHelpText(): string {
+  return [
+    'Usage: healgate auth <login|status|clear> [options]',
+    '',
+    'Capture and manage a local Playwright login session (storageState) stored',
+    'securely at .healgate/auth/<profile>.json (0600, git-ignored).',
+    'Credentials stay in your browser and are never sent to any LLM.',
+    '',
+    'Subcommands:',
+    '  login                Open headed Chromium, sign in once, and press Enter to save',
+    '  status               Show saved session metadata (cookies, origins, expiry)',
+    '  clear                Delete the saved session file from disk',
+    '',
+    'Options:',
+    '  --dir <path>         Target project directory (default: current directory)',
+    '  --path <route>       Starting route for login (e.g. /login)',
+    '  --profile <name>     Auth profile name (default: default)',
+    '  --json               Print structured JSON output',
+    '  -h, --help           Show this help',
+    '',
+  ].join('\n');
+}
+
+function formatAuthStatusSummary(status: AuthSessionStatus): string {
+  if (!status.configured) {
+    return [
+      `Auth session (${status.profile}): not configured`,
+      `  File:              ${status.relPath} (not saved yet)`,
+      `  Playwright config: ${status.playwrightConfigWired ? 'wired (HEALGATE_STORAGE_STATE)' : 'not wired'}`,
+      '',
+      'Capture a session once with: healgate auth login --path /login',
+      '',
+    ].join('\n');
+  }
+
+  const stateLabel = status.expired ? 'EXPIRED (re-capture recommended)' : 'ACTIVE';
+  const lines = [
+    `Auth session (${status.profile}): ${stateLabel}`,
+    `  File:              ${status.relPath} (0600, git-ignored)`,
+    `  Cookies:           ${status.cookieCount}`,
+    `  Storage origins:   ${status.originCount}${status.origins.length > 0 ? ` (${status.origins.join(', ')})` : ''}`,
+    `  Saved at:          ${status.savedAt ?? 'unknown'}`,
+    `  Expires at:        ${status.expiresAt ?? 'session cookies only'}`,
+    `  Playwright config: ${status.playwrightConfigWired ? 'wired (HEALGATE_STORAGE_STATE)' : 'not wired'}`,
+  ];
+
+  if (!status.playwrightConfigWired) {
+    lines.push(
+      '',
+      'Add this inside `use: { ... }` in your playwright.config.ts so $0 runs reuse your session:',
+      '  ...(process.env.HEALGATE_STORAGE_STATE ? { storageState: process.env.HEALGATE_STORAGE_STATE } : {}),',
+    );
+  }
+  lines.push('');
+  return lines.join('\n');
 }
 
 function formatInitSummary(result: InitResult): string {
@@ -302,6 +369,7 @@ async function handleRunCommand(args: string[], io: CliIo): Promise<number> {
         headed: { type: 'boolean', default: false },
         grep: { type: 'string' },
         'base-ref': { type: 'string' },
+        'no-auth': { type: 'boolean', default: false },
         'no-triage': { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
@@ -340,6 +408,7 @@ async function handleRunCommand(args: string[], io: CliIo): Promise<number> {
       headed: Boolean(values.headed),
       grep: typeof values.grep === 'string' ? values.grep : undefined,
       baseRef: typeof values['base-ref'] === 'string' ? values['base-ref'] : undefined,
+      useAuth: !values['no-auth'],
       triageOnFailure: !values['no-triage'],
       onEvent: (event) => {
         if (asJson) return;
@@ -541,6 +610,7 @@ async function handleCreateCommand(args: string[], io: CliIo): Promise<number> {
         provider: { type: 'string' },
         model: { type: 'string' },
         headed: { type: 'boolean', default: false },
+        'no-auth': { type: 'boolean', default: false },
         'no-verify': { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
@@ -588,6 +658,7 @@ async function handleCreateCommand(args: string[], io: CliIo): Promise<number> {
       provider,
       model: typeof values.model === 'string' ? values.model : undefined,
       headed: Boolean(values.headed),
+      useAuth: !values['no-auth'],
       verify: !values['no-verify'],
       onEvent: (event) => {
         if (!asJson && event.message) {
@@ -723,6 +794,174 @@ async function handleRewriteCommand(args: string[], io: CliIo): Promise<number> 
   }
 }
 
+async function handleAuthCommand(args: string[], io: CliIo): Promise<number> {
+  if (args.length === 0 || args[0] === '-h' || args[0] === '--help' || args[0] === 'help') {
+    io.stdout(getAuthHelpText());
+    return 0;
+  }
+
+  const [subcmd, ...rest] = args;
+  if (subcmd !== 'login' && subcmd !== 'status' && subcmd !== 'clear') {
+    io.stderr(
+      `healgate auth: unknown subcommand "${subcmd ?? ''}". Expected login, status, or clear.\nRun "healgate auth --help" for usage.\n`,
+    );
+    return 2;
+  }
+
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args: rest,
+      strict: true,
+      allowPositionals: false,
+      options: {
+        dir: { type: 'string' },
+        path: { type: 'string' },
+        profile: { type: 'string' },
+        json: { type: 'boolean', default: false },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate auth ${subcmd}: ${msg}\nRun "healgate auth --help" for usage.\n`);
+    return 2;
+  }
+
+  const values = parsed.values;
+  if (values.help) {
+    io.stdout(getAuthHelpText());
+    return 0;
+  }
+
+  let profile: string;
+  try {
+    profile = assertValidProfile(
+      typeof values.profile === 'string' ? values.profile : DEFAULT_AUTH_PROFILE,
+    );
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate auth ${subcmd}: ${msg}\n`);
+    return 2;
+  }
+
+  const projectDir = path.resolve(typeof values.dir === 'string' ? values.dir : process.cwd());
+  const asJson = Boolean(values.json);
+
+  if (subcmd === 'status') {
+    const status = getAuthSessionStatus(projectDir, profile);
+    if (asJson) {
+      io.stdout(`${JSON.stringify(status, null, 2)}\n`);
+    } else {
+      io.stdout(formatAuthStatusSummary(status));
+    }
+    return 0;
+  }
+
+  if (subcmd === 'clear') {
+    const cleared = clearAuthSession(projectDir, profile);
+    const status = getAuthSessionStatus(projectDir, profile);
+    if (asJson) {
+      io.stdout(`${JSON.stringify({ cleared, session: status }, null, 2)}\n`);
+    } else if (cleared) {
+      io.stdout(`Cleared saved auth session (${status.relPath}).\n`);
+    } else {
+      io.stdout(`No saved auth session found for profile "${profile}".\n`);
+    }
+    return 0;
+  }
+
+  // subcmd === 'login'
+  try {
+    const { startAuthCapture } = await import('./ai/auth-capture.js');
+    let closedByUser = false;
+    let rl: readline.Interface | null = null;
+    const capture = await startAuthCapture({
+      projectDir,
+      startPath: typeof values.path === 'string' ? values.path : undefined,
+      profile,
+      onStatus: (msg) => {
+        if (!asJson) io.stdout(`${msg}\n`);
+      },
+      onClosed: () => {
+        closedByUser = true;
+        rl?.close();
+      },
+    });
+
+    if (!asJson) {
+      io.stdout(
+        [
+          '',
+          `Chromium opened at ${capture.targetUrl}`,
+          'Complete sign-in in the browser window (OAuth, 2FA, passkeys all work).',
+          'Press Enter here when signed in to save your session (Ctrl+C to cancel).',
+          '',
+        ].join('\n'),
+      );
+    }
+
+    const exitCode = await new Promise<number>((resolve) => {
+      let settled = false;
+      const finish = (code: number) => {
+        if (settled) return;
+        settled = true;
+        process.off('SIGINT', onSignal);
+        process.off('SIGTERM', onSignal);
+        rl?.close();
+        resolve(code);
+      };
+
+      const onSignal = () => {
+        if (!asJson) io.stdout('\nCancelling login capture...\n');
+        void capture.cancel().finally(() => finish(130));
+      };
+
+      process.once('SIGINT', onSignal);
+      process.once('SIGTERM', onSignal);
+
+      rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+      rl.on('line', () => {
+        void (async () => {
+          try {
+            const saved = await capture.save();
+            if (asJson) {
+              io.stdout(`${JSON.stringify(saved, null, 2)}\n`);
+            } else {
+              io.stdout(`\n${formatAuthStatusSummary(saved)}`);
+            }
+            finish(0);
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : String(err);
+            io.stderr(`healgate auth login: ${msg}\n`);
+            if (!capture.isOpen()) {
+              finish(1);
+            } else if (!asJson) {
+              io.stdout('Press Enter again once sign-in is complete (or Ctrl+C to cancel).\n');
+            }
+          }
+        })();
+      });
+
+      rl.on('close', () => {
+        if (settled) return;
+        if (closedByUser || !capture.isOpen()) {
+          io.stderr('healgate auth login: browser window closed before saving session.\n');
+          finish(1);
+        } else {
+          void capture.cancel().finally(() => finish(1));
+        }
+      });
+    });
+
+    return exitCode;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(`healgate auth login: ${msg}\n`);
+    return 1;
+  }
+}
+
 export async function runCli(argv: string[], io?: CliIo): Promise<number> {
   const effectiveIo: CliIo = io ?? {
     stdout: (chunk) => {
@@ -758,6 +997,9 @@ export async function runCli(argv: string[], io?: CliIo): Promise<number> {
   }
   if (cmd === 'rewrite') {
     return handleRewriteCommand(rest, effectiveIo);
+  }
+  if (cmd === 'auth') {
+    return handleAuthCommand(rest, effectiveIo);
   }
   if (cmd === 'studio') {
     return handleStudioCommand(rest, effectiveIo);

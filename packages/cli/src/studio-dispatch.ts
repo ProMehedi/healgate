@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const STUDIO_COMMANDS = new Set(['init', 'run', 'create', 'rewrite', 'studio']);
+export const STUDIO_COMMANDS = new Set(['init', 'run', 'create', 'rewrite', 'studio', 'auth']);
 
 export interface StudioCliIo {
   stdout: (chunk: string) => void;
@@ -78,7 +78,7 @@ async function defaultSpawnNpxStudio(version: string, argv: string[]): Promise<n
 }
 
 /**
- * Dispatches Studio commands (`init`, `run`, `create`, `rewrite`, `studio`) to
+ * Dispatches Studio commands (`init`, `run`, `create`, `rewrite`, `studio`, `auth`) to
  * `@healgate/studio` while keeping the core `healgate` CLI zero-LLM and tiny for CI.
  */
 export async function dispatchStudioCommand(

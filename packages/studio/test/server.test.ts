@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ActiveAuthCapture } from '../src/ai/auth-capture.js';
+import { saveAuthStorageState } from '../src/core/auth-store.js';
 import { DEFAULT_MODELS, saveConfig } from '../src/core/config.js';
 import { saveFlow } from '../src/core/flows.js';
 import type { RunRecord } from '../src/core/runs.js';
@@ -563,5 +565,224 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(dupRenameRes.status).toBe(409);
     const dupRenameData = (await dupRenameRes.json()) as { error: string };
     expect(dupRenameData.error).toMatch(/already exists/i);
+  });
+
+  it('handles full auth capture lifecycle, enforces 409 mutex locks, never leaks secrets, and cleans up on close', async () => {
+    const dir = makeTempProject();
+    const secretVal = 'AUTH_COOKIE_SECRET_DO_NOT_LEAK_42';
+    let open = false;
+    const cancelSpy = vi.fn(async () => {
+      open = false;
+    });
+
+    const srv = await startStudioServer({
+      projectDir: dir,
+      port: 0,
+      startAuthCaptureFn: async ({ projectDir, startPath, profile = 'default' }) => {
+        open = true;
+        const capture: ActiveAuthCapture = {
+          projectDir,
+          profile,
+          targetUrl: `http://localhost:3000${startPath ?? '/'}`,
+          startedAt: '2026-12-30T00:00:00.000Z',
+          isOpen: () => open,
+          getCurrentUrl: () => 'http://localhost:3000/dashboard',
+          save: async () => {
+            open = false;
+            return saveAuthStorageState(
+              projectDir,
+              {
+                cookies: [
+                  {
+                    name: 'session_token',
+                    value: secretVal,
+                    domain: 'localhost',
+                    path: '/',
+                    expires: Math.floor(Date.now() / 1000) + 3600,
+                    httpOnly: true,
+                    secure: false,
+                    sameSite: 'Lax',
+                  },
+                ],
+                origins: [],
+              },
+              profile,
+            );
+          },
+          cancel: cancelSpy,
+        };
+        return capture;
+      },
+    });
+    activeServers.push(srv);
+
+    // 1. Initial status: unconfigured
+    const initial = (await (await fetch(`${srv.url}/api/auth`)).json()) as {
+      session: { configured: boolean };
+      capture: { active: boolean };
+    };
+    expect(initial.session.configured).toBe(false);
+    expect(initial.capture.active).toBe(false);
+
+    // 2. Start capture
+    const startRes = await fetch(`${srv.url}/api/auth/capture/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ startPath: '/login' }),
+    });
+    expect(startRes.status).toBe(200);
+    const started = (await startRes.json()) as {
+      capture: { active: boolean; targetUrl: string; currentUrl: string };
+    };
+    expect(started.capture.active).toBe(true);
+    expect(started.capture.targetUrl).toBe('http://localhost:3000/login');
+
+    // 3. Mutex: duplicate start, run, flow create, and project switch all return 409
+    expect(
+      (
+        await fetch(`${srv.url}/api/auth/capture/start`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await fetch(`${srv.url}/api/run`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await fetch(`${srv.url}/api/flows/create`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: 'test' }),
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await fetch(`${srv.url}/api/projects/active`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: 'anything' }),
+        })
+      ).status,
+    ).toBe(409);
+
+    // 4. Save capture -> returns public metadata only (zero secrets!)
+    const saveRes = await fetch(`${srv.url}/api/auth/capture/save`, { method: 'POST' });
+    expect(saveRes.status).toBe(200);
+    const saveText = await saveRes.text();
+    expect(saveText).not.toContain(secretVal);
+    expect(saveText).not.toContain('session_token');
+    const saved = JSON.parse(saveText) as {
+      session: { configured: boolean; cookieCount: number };
+      capture: { active: boolean };
+    };
+    expect(saved.session.configured).toBe(true);
+    expect(saved.session.cookieCount).toBe(1);
+    expect(saved.capture.active).toBe(false);
+
+    // 5. GET /api/project exposes auth metadata with zero secrets
+    const projText = await (await fetch(`${srv.url}/api/project`)).text();
+    expect(projText).not.toContain(secretVal);
+    const proj = JSON.parse(projText) as { auth: { configured: boolean; cookieCount: number } };
+    expect(proj.auth.configured).toBe(true);
+    expect(proj.auth.cookieCount).toBe(1);
+
+    // 6. DELETE /api/auth clears saved session
+    const delRes = await fetch(`${srv.url}/api/auth`, { method: 'DELETE' });
+    expect(delRes.status).toBe(200);
+    const delData = (await delRes.json()) as { cleared: boolean; session: { configured: boolean } };
+    expect(delData.cleared).toBe(true);
+    expect(delData.session.configured).toBe(false);
+
+    // 7. Open capture is automatically cancelled when the Studio server closes
+    const startAgain = await fetch(`${srv.url}/api/auth/capture/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    expect(startAgain.status).toBe(200);
+    await srv.close();
+    activeServers.pop();
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('forwards useAuth flag from POST /api/run and POST /api/flows/create', async () => {
+    const dir = makeTempProject();
+    const seenRunUseAuth: Array<boolean | undefined> = [];
+    const seenCreateUseAuth: Array<boolean | undefined> = [];
+
+    const srv = await startStudioServer({
+      projectDir: dir,
+      port: 0,
+      runTestsFn: async (opts) => {
+        seenRunUseAuth.push(opts.useAuth);
+        return {
+          schemaVersion: 1,
+          runId: 'run-auth-fwd',
+          startedAt: '2026-12-30T00:00:00.000Z',
+          finishedAt: '2026-12-30T00:00:01.000Z',
+          durationMs: 100,
+          status: 'passed',
+          exitCode: 0,
+          tokensUsed: 0,
+          flowSlug: null,
+          specFilter: null,
+          command: 'playwright test',
+          testCounts: { total: 1, passed: 1, failed: 0, flaky: 0, skipped: 0 },
+          outputTail: '',
+          triage: null,
+        };
+      },
+      createFlowFn: async (opts) => {
+        seenCreateUseAuth.push(opts.useAuth);
+        return {
+          flow: {
+            schemaVersion: 1,
+            slug: 'pub',
+            name: 'Pub',
+            prompt: opts.prompt,
+            specFile: 'tests/pub.spec.ts',
+            createdAt: '2026-12-30T00:00:00.000Z',
+            updatedAt: '2026-12-30T00:00:00.000Z',
+            createdBy: 'ai',
+            aiUsage: null,
+          },
+          specCode: '// ok',
+          stepsCount: 1,
+          verified: true,
+          verificationRun: null,
+          summary: 'ok',
+        };
+      },
+    });
+    activeServers.push(srv);
+
+    await fetch(`${srv.url}/api/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    await fetch(`${srv.url}/api/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ useAuth: false }),
+    });
+    await fetch(`${srv.url}/api/flows/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'test public page', useAuth: false }),
+    });
+
+    expect(seenRunUseAuth).toEqual([true, false]);
+    expect(seenCreateUseAuth).toEqual([false]);
   });
 });
