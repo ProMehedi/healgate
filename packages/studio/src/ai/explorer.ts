@@ -59,6 +59,7 @@ export interface ExploreOptions {
   prompt: string;
   baseURL: string;
   startPath?: string;
+  storageStatePath?: string;
   model: LanguageModel;
   provider: AiProviderId;
   modelId: string;
@@ -266,11 +267,24 @@ export async function createPlaywrightBrowserSession(
   projectDir: string,
   baseURL: string,
   headed = false,
+  storageStatePath?: string,
 ): Promise<BrowserSession> {
   const pw = loadProjectPlaywright(projectDir);
   const browser = await pw.chromium.launch({ headless: !headed });
-  const context = await browser.newContext({ baseURL });
-  const page = await context.newPage();
+  let context: PlaywrightContextLike | null = null;
+  let page: PlaywrightPageLike;
+  try {
+    context = await browser.newContext({
+      baseURL,
+      ...(storageStatePath ? { storageState: storageStatePath } : {}),
+    });
+    page = await context.newPage();
+  } catch (err) {
+    await context?.close().catch(() => {});
+    await browser.close().catch(() => {});
+    throw err;
+  }
+  const activeContext = context;
 
   // Track active document/script/XHR/fetch requests so SPA hydration and
   // post-click API calls settle cleanly without stalling on WebSockets/HMR.
@@ -467,7 +481,7 @@ export async function createPlaywrightBrowserSession(
       });
     },
     close: async () => {
-      await context.close().catch(() => {});
+      await activeContext.close().catch(() => {});
       await browser.close().catch(() => {});
     },
   };
@@ -498,7 +512,8 @@ export async function exploreAndRecord(options: ExploreOptions): Promise<Explora
   } = options;
 
   const session =
-    options.session ?? (await createPlaywrightBrowserSession(projectDir, baseURL, headed));
+    options.session ??
+    (await createPlaywrightBrowserSession(projectDir, baseURL, headed, options.storageStatePath));
   const shouldCloseSession = !options.session;
 
   const steps: RecordedStep[] = [];

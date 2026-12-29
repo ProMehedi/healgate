@@ -5,6 +5,7 @@ import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFlowFromPrompt, DuplicateFlowNameError } from '../src/ai/create-flow.js';
 import type { BrowserSession } from '../src/ai/explorer.js';
+import { saveAuthStorageState } from '../src/core/auth-store.js';
 import { DEFAULT_MODELS, saveConfig } from '../src/core/config.js';
 import { loadFlow, saveFlow } from '../src/core/flows.js';
 
@@ -817,5 +818,150 @@ describe('createFlowFromPrompt (BYOK AI explorer + deterministic Playwright comp
     });
     expect(created.flow.slug).toBe('checkout-flow-2');
     expect(created.flow.name).toBe('Checkout flow 2');
+  });
+
+  it('announces saved login session and propagates useAuth to verification without leaking secrets', async () => {
+    const dir = makeTempProject();
+    const secretCookie = 'SUPER_SECRET_COOKIE_NEVER_SEND_TO_AI';
+    saveAuthStorageState(dir, {
+      cookies: [
+        {
+          name: 'session_id',
+          value: secretCookie,
+          domain: 'localhost',
+          path: '/',
+          expires: -1,
+          httpOnly: true,
+          secure: false,
+          sameSite: 'Lax',
+        },
+      ],
+      origins: [],
+    });
+
+    const makeMockSession = (): BrowserSession => ({
+      goto: async () => {},
+      getUrl: () => 'http://localhost:3000/dashboard',
+      getAriaSnapshot: async () => '- heading "Dashboard" [level=1]',
+      clickRole: async () => {},
+      clickText: async () => {},
+      fillLabel: async () => {},
+      fillPlaceholder: async () => {},
+      selectOption: async () => {},
+      pressKey: async () => {},
+      assertVisibleRole: async () => {},
+      assertVisibleText: async () => {},
+      close: async () => {},
+    });
+
+    const makeModel = (flowName: string) =>
+      new MockLanguageModelV4({
+        provider: 'openai',
+        modelId: 'gpt-4o',
+        doGenerate: [
+          {
+            content: [
+              {
+                type: 'tool-call',
+                toolCallId: 'c1',
+                toolName: 'assertVisibleRole',
+                input: JSON.stringify({ role: 'heading', name: 'Dashboard' }),
+              },
+            ],
+            finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+            usage: makeMockUsage(100, 15),
+            warnings: [],
+          },
+          {
+            content: [
+              {
+                type: 'tool-call',
+                toolCallId: 'c2',
+                toolName: 'finish',
+                input: JSON.stringify({
+                  flowName,
+                  testTitle: `verifies ${flowName}`,
+                  summary: 'Verified dashboard heading.',
+                }),
+              },
+            ],
+            finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+            usage: makeMockUsage(100, 20),
+            warnings: [],
+          },
+        ],
+      });
+
+    // 1. Default (useAuth = true): emits status event without secrets and passes useAuth: true
+    const authMessages: string[] = [];
+    let verifyUseAuth: boolean | undefined;
+    await createFlowFromPrompt({
+      projectDir: dir,
+      prompt: 'Check dashboard while signed in',
+      skipServerBoot: true,
+      sessionOverride: makeMockSession(),
+      languageModelOverride: { provider: 'openai', modelId: 'gpt-4o', model: makeModel('Dash 1') },
+      onEvent: (e) => {
+        if (e.message) authMessages.push(e.message);
+      },
+      runTestsFn: async (opts) => {
+        verifyUseAuth = opts.useAuth;
+        return {
+          schemaVersion: 1,
+          runId: 'run-auth-1',
+          startedAt: '2026-12-28T00:00:00.000Z',
+          finishedAt: '2026-12-28T00:00:01.000Z',
+          durationMs: 500,
+          status: 'passed',
+          exitCode: 0,
+          tokensUsed: 0,
+          flowSlug: 'dash-1',
+          specFilter: opts.target ?? null,
+          command: 'playwright test',
+          testCounts: { total: 1, passed: 1, failed: 0, flaky: 0, skipped: 0 },
+          outputTail: '1 passed',
+          triage: null,
+        };
+      },
+    });
+    expect(authMessages.some((m) => m.includes('.healgate/auth/default.json'))).toBe(true);
+    expect(authMessages.join('\n')).not.toContain(secretCookie);
+    expect(verifyUseAuth).toBe(true);
+
+    // 2. Logged-out mode (useAuth = false): skips saved session notice and passes useAuth: false
+    const loggedOutMessages: string[] = [];
+    let verifyLoggedOut: boolean | undefined;
+    await createFlowFromPrompt({
+      projectDir: dir,
+      prompt: 'Check public login page',
+      useAuth: false,
+      skipServerBoot: true,
+      sessionOverride: makeMockSession(),
+      languageModelOverride: { provider: 'openai', modelId: 'gpt-4o', model: makeModel('Dash 2') },
+      onEvent: (e) => {
+        if (e.message) loggedOutMessages.push(e.message);
+      },
+      runTestsFn: async (opts) => {
+        verifyLoggedOut = opts.useAuth;
+        return {
+          schemaVersion: 1,
+          runId: 'run-auth-2',
+          startedAt: '2026-12-28T00:00:00.000Z',
+          finishedAt: '2026-12-28T00:00:01.000Z',
+          durationMs: 500,
+          status: 'passed',
+          exitCode: 0,
+          tokensUsed: 0,
+          flowSlug: 'dash-2',
+          specFilter: opts.target ?? null,
+          command: 'playwright test',
+          testCounts: { total: 1, passed: 1, failed: 0, flaky: 0, skipped: 0 },
+          outputTail: '1 passed',
+          triage: null,
+        };
+      },
+    });
+    expect(loggedOutMessages.some((m) => m.includes('.healgate/auth/'))).toBe(false);
+    expect(verifyLoggedOut).toBe(false);
   });
 });

@@ -4,7 +4,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { loadConfig, type PackageManager } from './config.js';
+import { ensureUrlWorkspaceStorageStateConfig, resolveActiveAuthStatePath } from './auth-store.js';
+import { DEFAULT_AUTH_PROFILE, loadConfig, type PackageManager } from './config.js';
 import { detectProject } from './detect.js';
 import { resolveFlowOrSpec } from './flows.js';
 import {
@@ -59,6 +60,8 @@ export interface RunTestsOptions {
   headed?: boolean;
   grep?: string;
   baseRef?: string;
+  useAuth?: boolean;
+  authProfile?: string;
   triageOnFailure?: boolean;
   onEvent?: (event: RunnerEvent) => void;
   spawnExecutor?: SpawnExecutor;
@@ -269,10 +272,16 @@ const defaultSpawnExecutor: SpawnExecutor = async ({
   onStderr,
 }) => {
   return new Promise((resolve, reject) => {
+    const mergedEnv: NodeJS.ProcessEnv = { ...process.env, ...(env ?? {}), FORCE_COLOR: '0' };
+    for (const [key, value] of Object.entries(mergedEnv)) {
+      if (value === undefined) {
+        delete mergedEnv[key];
+      }
+    }
     const child = spawn(file, args, {
       cwd,
       shell: false,
-      env: { ...process.env, ...(env ?? {}), FORCE_COLOR: '0' },
+      env: mergedEnv,
     });
 
     child.stdout?.on('data', (buf: Buffer) => {
@@ -348,6 +357,16 @@ export async function runTests(options: RunTestsOptions): Promise<RunRecord> {
   const childEnv: NodeJS.ProcessEnv = config?.baseURL
     ? { PLAYWRIGHT_BASE_URL: config.baseURL }
     : {};
+  if (options.useAuth === false) {
+    childEnv.HEALGATE_STORAGE_STATE = undefined;
+  } else {
+    const authProfile = options.authProfile ?? DEFAULT_AUTH_PROFILE;
+    const authStatePath = resolveActiveAuthStatePath(projectDir, authProfile);
+    if (authStatePath) {
+      ensureUrlWorkspaceStorageStateConfig(projectDir);
+      childEnv.HEALGATE_STORAGE_STATE = authStatePath;
+    }
+  }
   try {
     const result = await execSpawn({
       file: cmd.file,

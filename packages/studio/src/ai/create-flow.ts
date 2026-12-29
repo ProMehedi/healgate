@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { LanguageModel } from 'ai';
-import { type AiProviderId, loadConfig } from '../core/config.js';
+import { getAuthStateRelPath, resolveActiveAuthStatePath } from '../core/auth-store.js';
+import { type AiProviderId, DEFAULT_AUTH_PROFILE, loadConfig } from '../core/config.js';
 import { detectProject } from '../core/detect.js';
 import {
   type FlowRecord,
@@ -38,6 +39,8 @@ export interface CreateFlowOptions {
   model?: string;
   headed?: boolean;
   verify?: boolean;
+  useAuth?: boolean;
+  authProfile?: string;
   maxSteps?: number;
   onEvent?: (event: CreateFlowEvent) => void;
   // Injectable dependencies for deterministic tests
@@ -129,11 +132,23 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
       model: options.model,
     });
 
+  const useAuth = options.useAuth !== false;
+  const authProfile = options.authProfile ?? DEFAULT_AUTH_PROFILE;
+  const authStatePath = useAuth ? resolveActiveAuthStatePath(projectDir, authProfile) : null;
+
   emit({
     type: 'status',
     timestamp: new Date().toISOString(),
     message: `Using ${resolvedModel.provider}/${resolvedModel.modelId} (BYOK) to explore ${baseURL}`,
   });
+
+  if (authStatePath) {
+    emit({
+      type: 'status',
+      timestamp: new Date().toISOString(),
+      message: `Using saved login session (${getAuthStateRelPath(authProfile)}) — credentials stay local and are never sent to AI`,
+    });
+  }
 
   const serverHandle = options.skipServerBoot
     ? { reused: true, stop: async () => {} }
@@ -154,6 +169,7 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
       prompt,
       baseURL,
       startPath: options.startPath,
+      storageStatePath: authStatePath ?? undefined,
       model: resolvedModel.model,
       provider: resolvedModel.provider,
       modelId: resolvedModel.modelId,
@@ -238,6 +254,8 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
         projectDir,
         target: specFile,
         headed: options.headed,
+        useAuth,
+        authProfile,
         triageOnFailure: true,
       });
       verified = verificationRun.status === 'passed';

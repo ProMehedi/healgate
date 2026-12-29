@@ -46,6 +46,8 @@ export interface ApplySpecEditOptions {
   instruction?: string;
   aiUsage?: FlowTokenUsage;
   verify?: boolean;
+  useAuth?: boolean;
+  authProfile?: string;
   rollbackOnFailure?: boolean;
   runTestsFn?: (options: RunTestsOptions) => Promise<RunRecord>;
 }
@@ -246,6 +248,8 @@ export async function applySpecEditWithVerify(
       verificationRun = await execRun({
         projectDir,
         target: flow.specFile,
+        useAuth: options.useAuth,
+        authProfile: options.authProfile,
         triageOnFailure: true,
       });
     } catch (err: unknown) {
