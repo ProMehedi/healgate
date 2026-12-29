@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { generateText, hasToolCall, type LanguageModel, stepCountIs, tool } from 'ai';
 import { z } from 'zod';
+import type { PlaywrightStorageState } from '../core/auth-store.js';
 import type { AiProviderId } from '../core/config.js';
 import type { FlowTokenUsage } from '../core/flows.js';
 import { ARIA_ROLES, type AriaRole, type RecordedStep } from './compiler.js';
@@ -71,15 +72,22 @@ interface PlaywrightRequestLike {
   resourceType?: () => string;
 }
 
-interface PlaywrightModuleLike {
+export interface PlaywrightContextLike {
+  newPage: () => Promise<PlaywrightPageLike>;
+  storageState?: (opts?: { path?: string }) => Promise<PlaywrightStorageState>;
+  close: () => Promise<void>;
+  once?: (event: string, listener: (...args: unknown[]) => void) => void;
+}
+
+export interface PlaywrightBrowserLike {
+  newContext: (opts: { baseURL: string; storageState?: string }) => Promise<PlaywrightContextLike>;
+  close: () => Promise<void>;
+  once?: (event: string, listener: (...args: unknown[]) => void) => void;
+}
+
+export interface PlaywrightModuleLike {
   chromium: {
-    launch: (opts: { headless: boolean }) => Promise<{
-      newContext: (opts: { baseURL: string }) => Promise<{
-        newPage: () => Promise<PlaywrightPageLike>;
-        close: () => Promise<void>;
-      }>;
-      close: () => Promise<void>;
-    }>;
+    launch: (opts: { headless: boolean }) => Promise<PlaywrightBrowserLike>;
   };
 }
 
@@ -94,7 +102,7 @@ interface PlaywrightLocatorLike {
   ariaSnapshot: (opts?: { timeout?: number }) => Promise<string>;
 }
 
-interface PlaywrightPageLike {
+export interface PlaywrightPageLike {
   goto: (
     url: string,
     opts: { waitUntil: 'domcontentloaded'; timeout: number },
@@ -111,6 +119,8 @@ interface PlaywrightPageLike {
     opts?: { timeout?: number },
   ) => Promise<void>;
   on?: (event: string, listener: (req: PlaywrightRequestLike) => void) => void;
+  once?: (event: string, listener: (...args: unknown[]) => void) => void;
+  isClosed?: () => boolean;
 }
 
 function delay(ms: number): Promise<void> {
@@ -226,7 +236,7 @@ export function formatToolError(message: string): string {
   return trimmed;
 }
 
-function loadProjectPlaywright(projectDir: string): PlaywrightModuleLike {
+export function loadProjectPlaywright(projectDir: string): PlaywrightModuleLike {
   // URL workspaces (no package.json) use a virtual filename: createRequire
   // resolves relative to the directory and walks up to the shared
   // ~/.healgate/workspaces/node_modules/ runtime automatically.
