@@ -520,4 +520,48 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(deleteData.activeProjectId).toBe(onlyId);
     expect(fs.existsSync(dir)).toBe(true);
   });
+
+  it('rejects duplicate flow names with HTTP 409 on POST /api/flows/create and PUT /api/flows/:slug', async () => {
+    const dir = makeTempProject();
+    let createInvoked = false;
+    const srv = await startStudioServer({
+      projectDir: dir,
+      port: 0,
+      createFlowFn: async () => {
+        createInvoked = true;
+        throw new Error('Should not run when duplicate name is rejected');
+      },
+    });
+    activeServers.push(srv);
+
+    // "login" already exists in makeTempProject() as tests/login.spec.ts ("Login")
+    const dupCreateRes = await fetch(`${srv.url}/api/flows/create?stream=1`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify({ name: 'LOGIN', prompt: 'Log in to app' }),
+    });
+    expect(dupCreateRes.status).toBe(409);
+    const dupCreateData = (await dupCreateRes.json()) as { error: string };
+    expect(dupCreateData.error).toMatch(/already exists/i);
+    expect(createInvoked).toBe(false);
+
+    // Create a second spec on disk and try renaming it to "Login" via PUT
+    fs.writeFileSync(
+      path.join(dir, 'tests', 'checkout.spec.ts'),
+      "import { test } from '@playwright/test';\ntest('checkout', async () => {});\n",
+      'utf8',
+    );
+    const dupRenameRes = await fetch(`${srv.url}/api/flows/checkout`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'steps',
+        name: 'login',
+        steps: [{ kind: 'goto', path: '/' }],
+      }),
+    });
+    expect(dupRenameRes.status).toBe(409);
+    const dupRenameData = (await dupRenameRes.json()) as { error: string };
+    expect(dupRenameData.error).toMatch(/already exists/i);
+  });
 });

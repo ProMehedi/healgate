@@ -44,6 +44,31 @@ export function slugifyFlowName(input: string): string {
   return cleaned || 'flow';
 }
 
+export function normalizeFlowNameKey(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/**
+ * Finds an existing flow whose display name or derived slug collides with
+ * `candidateName` (case-insensitive, whitespace-normalized).
+ */
+export function findDuplicateFlow(
+  projectDir: string,
+  candidateName: string,
+  testDir = 'tests',
+  excludeSlug?: string,
+): FlowSummary | null {
+  const key = normalizeFlowNameKey(candidateName);
+  if (!key) return null;
+  const candidateSlug = slugifyFlowName(candidateName);
+  return (
+    listFlows(projectDir, testDir).find((f) => {
+      if (excludeSlug && f.slug === excludeSlug) return false;
+      return normalizeFlowNameKey(f.name) === key || f.slug === candidateSlug;
+    }) ?? null
+  );
+}
+
 export function assertValidSlug(slug: string): string {
   if (!SLUG_RE.test(slug)) {
     throw new Error(

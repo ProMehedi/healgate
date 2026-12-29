@@ -3,10 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createFlowFromPrompt } from '../src/ai/create-flow.js';
+import { createFlowFromPrompt, DuplicateFlowNameError } from '../src/ai/create-flow.js';
 import type { BrowserSession } from '../src/ai/explorer.js';
 import { DEFAULT_MODELS, saveConfig } from '../src/core/config.js';
-import { loadFlow } from '../src/core/flows.js';
+import { loadFlow, saveFlow } from '../src/core/flows.js';
 
 const tempDirs: string[] = [];
 
@@ -722,5 +722,100 @@ describe('createFlowFromPrompt (BYOK AI explorer + deterministic Playwright comp
       'http://localhost:3000/shop',
       'http://localhost:3000/cart',
     ]);
+  });
+
+  it('rejects duplicate explicit flow names before spending AI tokens and disambiguates colliding AI-generated names', async () => {
+    const dir = makeTempProject();
+    saveFlow(dir, {
+      schemaVersion: 1,
+      slug: 'checkout-flow',
+      name: 'Checkout flow',
+      prompt: 'Existing checkout',
+      specFile: 'tests/checkout-flow.spec.ts',
+      createdAt: '2026-12-28T00:00:00.000Z',
+      updatedAt: '2026-12-28T00:00:00.000Z',
+      createdBy: 'ai',
+      aiUsage: null,
+    });
+
+    let browserTouched = false;
+    const mockSession: BrowserSession = {
+      goto: async () => {
+        browserTouched = true;
+      },
+      getUrl: () => 'http://localhost:3000/',
+      getAriaSnapshot: async () => '- heading "Home" [level=1]',
+      clickRole: async () => {},
+      clickText: async () => {},
+      fillLabel: async () => {},
+      fillPlaceholder: async () => {},
+      selectOption: async () => {},
+      pressKey: async () => {},
+      assertVisibleRole: async () => {},
+      assertVisibleText: async () => {},
+      close: async () => {},
+    };
+
+    // 1. Explicit duplicate name (even with different casing) fails fast at $0 tokens
+    await expect(
+      createFlowFromPrompt({
+        projectDir: dir,
+        name: 'checkout flow',
+        prompt: 'Test checkout',
+        skipServerBoot: true,
+        verify: false,
+        sessionOverride: mockSession,
+      }),
+    ).rejects.toBeInstanceOf(DuplicateFlowNameError);
+    expect(browserTouched).toBe(false);
+
+    // 2. When name is omitted and AI picks a colliding flowName, BOTH slug and display name disambiguate cleanly
+    const mockModel = new MockLanguageModelV4({
+      provider: 'openai',
+      modelId: 'gpt-4o',
+      doGenerate: [
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'c1',
+              toolName: 'assertVisibleRole',
+              input: JSON.stringify({ role: 'heading', name: 'Home' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(100, 15),
+          warnings: [],
+        },
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'c2',
+              toolName: 'finish',
+              input: JSON.stringify({
+                flowName: 'Checkout flow',
+                testTitle: 'verifies checkout flow',
+                summary: 'Verified home heading.',
+              }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(100, 20),
+          warnings: [],
+        },
+      ],
+    });
+
+    const created = await createFlowFromPrompt({
+      projectDir: dir,
+      prompt: 'Verify homepage',
+      skipServerBoot: true,
+      verify: false,
+      sessionOverride: mockSession,
+      languageModelOverride: { provider: 'openai', modelId: 'gpt-4o', model: mockModel },
+    });
+    expect(created.flow.slug).toBe('checkout-flow-2');
+    expect(created.flow.name).toBe('Checkout flow 2');
   });
 });

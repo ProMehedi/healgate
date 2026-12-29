@@ -3,14 +3,17 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Code2,
+  Loader2,
   Play,
   Plus,
   Search,
   Sparkles,
+  Terminal,
   Trash2,
+  X,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   applyRewriteApi,
   deleteFlowApi,
@@ -22,13 +25,14 @@ import {
 } from '../api';
 import { cn } from '../lib/utils';
 import type { ResolvedTheme } from '../theme';
-import type { FlowItem, PublicSettings, RecordedStep } from '../types';
+import type { FlowItem, PublicSettings, RecordedStep, RunRecord } from '../types';
 import { CodeBlock } from './CodeBlock';
 import { DiffBlock } from './DiffBlock';
 import { ModalDialog } from './ModalDialog';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
+import { Switch } from './ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Textarea } from './ui/textarea';
 import { VisualFlowEditor } from './VisualFlowEditor';
@@ -39,7 +43,12 @@ interface FlowsViewProps {
   settings: PublicSettings | null;
   theme: ResolvedTheme;
   isRunning: boolean;
-  onRunFlow: (slug: string) => void;
+  runningFlowSlug: string | null;
+  liveStatus: string;
+  liveLogs: string;
+  lastLiveRun: RunRecord | null;
+  onClearLogs: () => void;
+  onRunFlow: (slug: string, options?: { headed?: boolean }) => void;
   onRefresh: () => void;
   onNotify: (msg: string) => void;
   onOpenNewFlow: () => void;
@@ -54,6 +63,11 @@ export function FlowsView({
   settings,
   theme,
   isRunning,
+  runningFlowSlug,
+  liveStatus,
+  liveLogs,
+  lastLiveRun,
+  onClearLogs,
   onRunFlow,
   onRefresh,
   onNotify,
@@ -64,6 +78,8 @@ export function FlowsView({
     initialSelectedSlug ?? flows[0]?.slug ?? null,
   );
   const [query, setQuery] = useState('');
+  const [watchBrowser, setWatchBrowser] = useState(false);
+  const logRef = useRef<HTMLPreElement>(null);
 
   useEffect(() => {
     if (initialSelectedSlug) {
@@ -114,6 +130,24 @@ export function FlowsView({
     filteredFlows[0] ??
     null;
   const activeSlug = selectedFlow?.slug ?? null;
+
+  const isRunningThisFlow =
+    isRunning && (runningFlowSlug === null || runningFlowSlug === activeSlug);
+  const liveOutputMatchesSelected =
+    activeSlug !== null &&
+    (runningFlowSlug === activeSlug ||
+      runningFlowSlug === null ||
+      lastLiveRun?.flowSlug === activeSlug ||
+      (selectedFlow !== null && lastLiveRun?.specFilter === selectedFlow.specFile));
+  const showLiveConsole =
+    liveOutputMatchesSelected &&
+    (isRunning || Boolean(liveLogs) || Boolean(liveStatus) || lastLiveRun !== null);
+
+  useEffect(() => {
+    if (logRef.current && isRunning && liveLogs.length > 0) {
+      logRef.current.scrollTop = logRef.current.scrollHeight;
+    }
+  }, [liveLogs, isRunning]);
 
   useEffect(() => {
     if (!activeSlug) {
@@ -415,13 +449,35 @@ export function FlowsView({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    htmlFor="flows-watch-browser"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-secondary px-2.5 py-1.5 text-[0.75rem] font-medium text-foreground-2"
+                  >
+                    <Switch
+                      id="flows-watch-browser"
+                      checked={watchBrowser}
+                      disabled={isRunning}
+                      onCheckedChange={(checked) => setWatchBrowser(checked)}
+                      aria-label="Watch browser while running flow"
+                    />
+                    <span>Watch browser</span>
+                  </label>
                   <Button
                     type="button"
                     disabled={isRunning}
-                    onClick={() => onRunFlow(selectedFlow.slug)}
+                    onClick={() => onRunFlow(selectedFlow.slug, { headed: watchBrowser })}
                   >
-                    <Play aria-hidden="true" className="fill-current" />
-                    Run ($0)
+                    {isRunningThisFlow ? (
+                      <>
+                        <Loader2 aria-hidden="true" className="animate-spin" />
+                        Running...
+                      </>
+                    ) : (
+                      <>
+                        <Play aria-hidden="true" className="fill-current" />
+                        Run ($0)
+                      </>
+                    )}
                   </Button>
                   <Button
                     type="button"
@@ -448,6 +504,75 @@ export function FlowsView({
                   </Button>
                 </div>
               </div>
+
+              {showLiveConsole ? (
+                <div
+                  className="border-b"
+                  style={{
+                    borderColor: 'var(--hg-border)',
+                    background: 'var(--hg-code-bg)',
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2 font-mono text-[0.75rem] text-slate-200">
+                      {isRunning ? (
+                        <Loader2
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-400"
+                        />
+                      ) : lastLiveRun?.status === 'passed' ? (
+                        <CheckCircle2
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                        />
+                      ) : lastLiveRun ? (
+                        <XCircle
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 shrink-0 text-rose-400"
+                        />
+                      ) : (
+                        <Terminal
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 shrink-0 text-indigo-400"
+                        />
+                      )}
+                      <span className="truncate">{liveStatus || 'Playwright output'}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <span className="font-mono text-[0.6875rem] text-emerald-400">0 tokens</span>
+                      {!isRunning && lastLiveRun ? (
+                        <button
+                          type="button"
+                          onClick={() => onInspectRun(lastLiveRun.runId)}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-[0.7rem] font-medium text-slate-100 transition hover:bg-white/10"
+                        >
+                          Inspect run
+                          <ArrowUpRight aria-hidden="true" className="h-3 w-3" />
+                        </button>
+                      ) : null}
+                      {!isRunning ? (
+                        <button
+                          type="button"
+                          onClick={onClearLogs}
+                          aria-label="Dismiss run output"
+                          className="cursor-pointer rounded p-1 text-slate-400 transition hover:bg-white/10 hover:text-white"
+                        >
+                          <X aria-hidden="true" className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <pre
+                    ref={logRef}
+                    className="max-h-56 overflow-auto px-4 py-3 font-mono text-[0.73rem] leading-relaxed text-slate-300 [overscroll-behavior:contain]"
+                  >
+                    {liveLogs ||
+                      (isRunning
+                        ? 'Launching Playwright browser...'
+                        : '(no console output captured)')}
+                  </pre>
+                </div>
+              ) : null}
 
               <Tabs
                 value={specTab}

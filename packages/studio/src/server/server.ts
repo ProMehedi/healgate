@@ -32,6 +32,7 @@ import {
   assertValidSlug,
   deleteFlow,
   type FlowRecord,
+  findDuplicateFlow,
   listFlows,
   loadFlow,
   readFlowSpecCode,
@@ -608,10 +609,23 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
           ? rawProvider
           : undefined;
         const model = typeof body.model === 'string' ? body.model : undefined;
-        const name = typeof body.name === 'string' ? body.name : undefined;
+        const name =
+          typeof body.name === 'string' && body.name.trim() ? body.name.trim() : undefined;
         const startPath = typeof body.startPath === 'string' ? body.startPath : undefined;
         const headed = body.headed === true;
         const verify = body.verify !== false;
+
+        if (name) {
+          const config = loadConfig(projectDir);
+          const testDir = config?.testDir ?? detectProject(projectDir).testDir;
+          const duplicate = findDuplicateFlow(projectDir, name, testDir);
+          if (duplicate) {
+            sendJson(res, 409, {
+              error: `A flow named "${duplicate.name}" (${duplicate.specFile}) already exists. Choose a different flow name.`,
+            });
+            return;
+          }
+        }
 
         const wantsSse =
           url.searchParams.get('stream') === '1' ||
@@ -809,6 +823,15 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
                   : (flow.testTitle ?? flow.name);
               const name =
                 typeof body.name === 'string' && body.name.trim() ? body.name.trim() : flow.name;
+              if (typeof body.name === 'string' && body.name.trim()) {
+                const duplicate = findDuplicateFlow(projectDir, name, testDir, slug);
+                if (duplicate) {
+                  sendJson(res, 409, {
+                    error: `A flow named "${duplicate.name}" (${duplicate.specFile}) already exists. Choose a different flow name.`,
+                  });
+                  return;
+                }
+              }
               const specCode = compilePlaywrightSpec({
                 testTitle,
                 prompt: flow.prompt || name,

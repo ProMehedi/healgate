@@ -75,6 +75,8 @@ export function App() {
 
   const [isRunning, setIsRunning] = useState(false);
   const [isInitializing, setIsInitializing] = useState(false);
+  const [runningFlowSlug, setRunningFlowSlug] = useState<string | null>(null);
+  const [lastLiveRun, setLastLiveRun] = useState<RunRecord | null>(null);
   const [liveStatus, setLiveStatus] = useState('');
   const [liveLogs, setLiveLogs] = useState('');
 
@@ -137,36 +139,59 @@ export function App() {
   const handleProjectSwitched = useCallback(async () => {
     setSelectedRunId(null);
     setSelectedFlowSlug(null);
+    setRunningFlowSlug(null);
+    setLastLiveRun(null);
     setLiveLogs('');
     setLiveStatus('');
     setTab((current) => (current === 'builder' ? 'overview' : current));
     await refreshAll();
   }, [refreshAll]);
 
+  const clearLiveRun = useCallback(() => {
+    setLiveLogs('');
+    setLiveStatus('');
+    setLastLiveRun(null);
+    setRunningFlowSlug(null);
+  }, []);
+
   const handleRun = useCallback(
-    async (flowSlug?: string) => {
+    async (flowSlug?: string, options?: { headed?: boolean }) => {
       if (isRunning) return;
       setIsRunning(true);
+      setRunningFlowSlug(flowSlug ?? null);
+      setLastLiveRun(null);
       setLiveLogs('');
+      const modeLabel = options?.headed ? ' (live browser)' : '';
       setLiveStatus(
         flowSlug
-          ? `Running "${flowSlug}" via plain Playwright ($0 tokens)...`
-          : 'Running suite via plain Playwright ($0 tokens)...',
+          ? `Running "${flowSlug}" via plain Playwright${modeLabel} ($0 tokens)...`
+          : `Running suite via plain Playwright${modeLabel} ($0 tokens)...`,
       );
 
       await streamTestRun(
-        { ...(flowSlug ? { flow: flowSlug } : {}) },
+        {
+          ...(flowSlug ? { flow: flowSlug } : {}),
+          ...(options?.headed ? { headed: true } : {}),
+        },
         {
           onStatus: (status) => setLiveStatus(status),
           onChunk: (chunk) => setLiveLogs((prev) => `${prev}${chunk}`),
           onComplete: (run) => {
             setIsRunning(false);
-            setLiveStatus(
+            setLastLiveRun(run);
+            const targetLabel = run.flowSlug ?? flowSlug ?? 'Test suite';
+            const secs = (run.durationMs / 1000).toFixed(1);
+            const summary =
               run.status === 'passed'
-                ? `Passed in ${(run.durationMs / 1000).toFixed(1)}s · 0 tokens`
-                : `Failed in ${(run.durationMs / 1000).toFixed(1)}s · triaged by healgate`,
-            );
+                ? `Passed in ${secs}s · 0 tokens`
+                : `Failed in ${secs}s · triaged by healgate`;
+            setLiveStatus(summary);
             setSelectedRunId(run.runId);
+            notify(
+              run.status === 'passed'
+                ? `${targetLabel} passed in ${secs}s · $0 tokens.`
+                : `${targetLabel} failed in ${secs}s — open Runs & Triage to inspect.`,
+            );
             refreshAll();
           },
           onError: (message) => {
@@ -431,10 +456,7 @@ export function App() {
                   isInitializing={isInitializing}
                   liveStatus={liveStatus}
                   liveLogs={liveLogs}
-                  onClearLogs={() => {
-                    setLiveLogs('');
-                    setLiveStatus('');
-                  }}
+                  onClearLogs={clearLiveRun}
                   onRefresh={refreshAll}
                   onRunAll={() => handleRun()}
                   onAutoSetup={handleAutoSetup}
@@ -450,6 +472,7 @@ export function App() {
               {tab === 'builder' ? (
                 <FlowBuilderView
                   project={project}
+                  flows={flows}
                   settings={settings}
                   theme={resolvedTheme}
                   onBack={() => setTab('flows')}
@@ -462,7 +485,11 @@ export function App() {
                     setSelectedRunId(runId);
                     setTab('runs');
                   }}
-                  onRunFlow={(slug) => handleRun(slug)}
+                  onRunFlow={(slug, opts) => {
+                    setSelectedFlowSlug(slug);
+                    setTab('flows');
+                    void handleRun(slug, opts);
+                  }}
                   onRefresh={refreshAll}
                 />
               ) : null}
@@ -474,7 +501,12 @@ export function App() {
                   settings={settings}
                   theme={resolvedTheme}
                   isRunning={isRunning}
-                  onRunFlow={(slug) => handleRun(slug)}
+                  runningFlowSlug={runningFlowSlug}
+                  liveStatus={liveStatus}
+                  liveLogs={liveLogs}
+                  lastLiveRun={lastLiveRun}
+                  onClearLogs={clearLiveRun}
+                  onRunFlow={(slug, opts) => void handleRun(slug, opts)}
                   onRefresh={refreshAll}
                   onNotify={notify}
                   onOpenNewFlow={() => setTab('builder')}
@@ -493,7 +525,9 @@ export function App() {
                   activeProjectKind={activeProject?.kind ?? null}
                   onSelectRun={setSelectedRunId}
                   isRunning={isRunning}
-                  onRerun={(slug) => handleRun(slug)}
+                  liveStatus={liveStatus}
+                  liveLogs={liveLogs}
+                  onRerun={(slug, opts) => void handleRun(slug, opts)}
                   onRefresh={refreshAll}
                   onNotify={notify}
                 />

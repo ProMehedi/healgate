@@ -3,7 +3,14 @@ import path from 'node:path';
 import type { LanguageModel } from 'ai';
 import { type AiProviderId, loadConfig } from '../core/config.js';
 import { detectProject } from '../core/detect.js';
-import { type FlowRecord, listFlows, saveFlow, slugifyFlowName } from '../core/flows.js';
+import {
+  type FlowRecord,
+  findDuplicateFlow,
+  listFlows,
+  normalizeFlowNameKey,
+  saveFlow,
+  slugifyFlowName,
+} from '../core/flows.js';
 import { type RunTestsOptions, runTests } from '../core/runner.js';
 import type { RunRecord } from '../core/runs.js';
 import { ensureAppServer } from './app-server.js';
@@ -53,15 +60,43 @@ export interface CreateFlowResult {
   summary: string;
 }
 
-function chooseUniqueSlug(projectDir: string, testDir: string, preferred: string): string {
-  const base = slugifyFlowName(preferred);
-  const existing = new Set(listFlows(projectDir, testDir).map((f) => f.slug));
-  if (!existing.has(base)) return base;
+export class DuplicateFlowNameError extends Error {
+  readonly statusCode = 409;
+  readonly existingSlug: string;
+  readonly existingSpecFile: string;
+
+  constructor(existingName: string, existingSlug: string, existingSpecFile: string) {
+    super(
+      `A flow named "${existingName}" (${existingSpecFile}) already exists. Choose a different flow name.`,
+    );
+    this.name = 'DuplicateFlowNameError';
+    this.existingSlug = existingSlug;
+    this.existingSpecFile = existingSpecFile;
+  }
+}
+
+function chooseUniqueIdentity(
+  projectDir: string,
+  testDir: string,
+  preferredName: string,
+): { slug: string; name: string } {
+  const trimmedName = preferredName.trim() || 'Flow';
+  const baseSlug = slugifyFlowName(trimmedName);
+  const existing = listFlows(projectDir, testDir);
+  const existingSlugs = new Set(existing.map((f) => f.slug));
+  const existingNames = new Set(existing.map((f) => normalizeFlowNameKey(f.name)));
+
+  if (!existingSlugs.has(baseSlug) && !existingNames.has(normalizeFlowNameKey(trimmedName))) {
+    return { slug: baseSlug, name: trimmedName };
+  }
   let n = 2;
-  while (existing.has(`${base}-${n}`)) {
+  while (
+    existingSlugs.has(`${baseSlug}-${n}`) ||
+    existingNames.has(normalizeFlowNameKey(`${trimmedName} ${n}`))
+  ) {
     n += 1;
   }
-  return `${base}-${n}`;
+  return { slug: `${baseSlug}-${n}`, name: `${trimmedName} ${n}` };
 }
 
 export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<CreateFlowResult> {
@@ -77,6 +112,15 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
   const baseURL = config?.baseURL ?? detected?.baseURL ?? 'http://localhost:3000';
   const devCommand = config?.devCommand ?? detected?.devCommand ?? null;
   const testDir = config?.testDir ?? detected?.testDir ?? 'tests';
+
+  // Fail fast before spending any AI tokens if the user explicitly chose an existing name.
+  const explicitName = options.name?.trim();
+  if (explicitName) {
+    const duplicate = findDuplicateFlow(projectDir, explicitName, testDir);
+    if (duplicate) {
+      throw new DuplicateFlowNameError(duplicate.name, duplicate.slug, duplicate.specFile);
+    }
+  }
 
   const resolvedModel =
     options.languageModelOverride ??
@@ -141,7 +185,11 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
       },
     });
 
-    const slug = chooseUniqueSlug(projectDir, testDir, options.name ?? explored.flowName);
+    const { slug, name: resolvedName } = chooseUniqueIdentity(
+      projectDir,
+      testDir,
+      explicitName || explored.flowName,
+    );
     const specFile = `${testDir.replace(/^\.\/+/, '').replace(/\/+$/, '')}/${slug}.spec.ts`;
     const absSpecPath = path.resolve(projectDir, specFile);
 
@@ -158,7 +206,7 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
     const flow: FlowRecord = {
       schemaVersion: 1,
       slug,
-      name: options.name?.trim() || explored.flowName,
+      name: resolvedName,
       testTitle: explored.testTitle,
       prompt,
       specFile,

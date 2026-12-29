@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from 'react';
 import { type CreateFlowStreamEvent, streamCreateFlow, updateFlowStepsApi } from '../api';
 import { cn } from '../lib/utils';
 import type { ResolvedTheme } from '../theme';
-import type { ProjectOverview, PublicSettings, RecordedStep, RunRecord } from '../types';
+import type { FlowItem, ProjectOverview, PublicSettings, RecordedStep, RunRecord } from '../types';
 import { CodeBlock } from './CodeBlock';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -26,13 +26,14 @@ import { VisualFlowEditor } from './VisualFlowEditor';
 
 interface FlowBuilderViewProps {
   project: ProjectOverview;
+  flows: FlowItem[];
   settings: PublicSettings | null;
   theme: ResolvedTheme;
   onBack: () => void;
   onOpenSettings: () => void;
   onCreated: (flowSlug: string) => void;
   onInspectRun: (runId: string) => void;
-  onRunFlow: (slug: string) => void;
+  onRunFlow: (slug: string, options?: { headed?: boolean }) => void;
   onRefresh: () => void;
 }
 
@@ -50,8 +51,24 @@ function deriveDefaultStartPath(baseURL: string): string {
   }
 }
 
+function normalizeFlowNameKey(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function slugifyFlowName(input: string): string {
+  const cleaned = input
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64)
+    .replace(/-+$/, '');
+  return cleaned || 'flow';
+}
+
 export function FlowBuilderView({
   project,
+  flows,
   settings,
   theme,
   onBack,
@@ -65,6 +82,7 @@ export function FlowBuilderView({
   const defaultStartPath = deriveDefaultStartPath(baseURL);
 
   const [name, setName] = useState('');
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const [startPath, setStartPath] = useState(defaultStartPath);
   const [prompt, setPrompt] = useState('');
   const [headed, setHeaded] = useState(false);
@@ -97,6 +115,17 @@ export function FlowBuilderView({
     verificationRun: RunRecord | null;
     summary: string;
   } | null>(null);
+
+  const trimmedName = name.trim();
+  const duplicateFlow = trimmedName
+    ? (flows.find(
+        (f) =>
+          normalizeFlowNameKey(f.name) === normalizeFlowNameKey(trimmedName) ||
+          f.slug === slugifyFlowName(trimmedName),
+      ) ?? null)
+    : null;
+  const isJustCreatedName = result !== null && duplicateFlow?.slug === result.slug;
+  const showDuplicateError = Boolean(duplicateFlow && !isJustCreatedName);
 
   const activeProvider = settings?.defaultProvider ?? 'openai';
   const activeModel = settings?.defaultModel ?? 'gpt-4o';
@@ -144,6 +173,10 @@ export function FlowBuilderView({
 
   const handleStart = async () => {
     if (!prompt.trim() || isBusy) return;
+    if (duplicateFlow) {
+      nameInputRef.current?.focus();
+      return;
+    }
     resetBuilder();
     setPhase('exploring');
 
@@ -316,14 +349,34 @@ export function FlowBuilderView({
                   Flow name <span className="text-muted-foreground">(optional)</span>
                 </label>
                 <Input
+                  ref={nameInputRef}
                   id="builder-flow-name"
                   type="text"
                   disabled={isBusy}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Primary CTA check"
+                  aria-invalid={showDuplicateError}
+                  aria-describedby={showDuplicateError ? 'builder-flow-name-error' : undefined}
                   className="mt-1 h-8 text-[0.8125rem]"
                 />
+                {showDuplicateError && duplicateFlow ? (
+                  <p
+                    id="builder-flow-name-error"
+                    className="mt-1.5 flex items-start gap-1.5 text-[0.72rem] leading-snug text-destructive"
+                  >
+                    <AlertCircle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      A flow named <strong>{duplicateFlow.name}</strong> already exists. Choose a
+                      different name.
+                    </span>
+                  </p>
+                ) : isJustCreatedName && duplicateFlow ? (
+                  <p className="mt-1.5 text-[0.72rem] leading-snug text-muted-foreground">
+                    Saved as <strong>{duplicateFlow.name}</strong> — change the name to create
+                    another flow.
+                  </p>
+                ) : null}
               </div>
 
               <div>
@@ -396,7 +449,9 @@ export function FlowBuilderView({
                 ) : null}
                 <Button
                   type="button"
-                  disabled={!prompt.trim() || isBusy || !providerConfigured}
+                  disabled={
+                    !prompt.trim() || isBusy || !providerConfigured || Boolean(duplicateFlow)
+                  }
                   onClick={handleStart}
                 >
                   {isBusy ? (
@@ -620,7 +675,7 @@ export function FlowBuilderView({
                     type="button"
                     size="sm"
                     disabled={savingSteps}
-                    onClick={() => onRunFlow(result.slug)}
+                    onClick={() => onRunFlow(result.slug, { headed })}
                   >
                     <Play aria-hidden="true" className="fill-current" />
                     Run at $0

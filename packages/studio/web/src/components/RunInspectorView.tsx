@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Loader2,
   Play,
   ShieldAlert,
   ShieldCheck,
@@ -10,12 +11,13 @@ import {
   Wrench,
   XCircle,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { applyDriftFixApi, type DriftPreviewResponse, previewDriftFixApi } from '../api';
 import type { ResolvedTheme } from '../theme';
 import type { HealgateCluster, ProjectKind, RunRecord, TriageVerdict } from '../types';
 import { DiffBlock } from './DiffBlock';
 import { ModalDialog } from './ModalDialog';
+import { Switch } from './ui/switch';
 
 interface RunInspectorViewProps {
   runs: RunRecord[];
@@ -24,7 +26,9 @@ interface RunInspectorViewProps {
   activeProjectKind?: ProjectKind | null;
   onSelectRun: (runId: string) => void;
   isRunning: boolean;
-  onRerun: (flowSlug?: string) => void;
+  liveStatus: string;
+  liveLogs: string;
+  onRerun: (flowSlug?: string, options?: { headed?: boolean }) => void;
   onRefresh: () => void;
   onNotify: (msg: string) => void;
 }
@@ -230,12 +234,22 @@ export function RunInspectorView({
   activeProjectKind,
   onSelectRun,
   isRunning,
+  liveStatus,
+  liveLogs,
   onRerun,
   onRefresh,
   onNotify,
 }: RunInspectorViewProps) {
   const selected = runs.find((r) => r.runId === selectedRunId) ?? runs[0] ?? null;
   const [copiedLog, setCopiedLog] = useState(false);
+  const [watchBrowser, setWatchBrowser] = useState(false);
+  const liveLogRef = useRef<HTMLPreElement>(null);
+
+  useEffect(() => {
+    if (liveLogRef.current && isRunning && liveLogs.length > 0) {
+      liveLogRef.current.scrollTop = liveLogRef.current.scrollHeight;
+    }
+  }, [liveLogs, isRunning]);
   const [driftModalOpen, setDriftModalOpen] = useState(false);
   const [driftRootCauseKey, setDriftRootCauseKey] = useState<string | undefined>(undefined);
   const [driftPreview, setDriftPreview] = useState<DriftPreviewResponse['preview'] | null>(null);
@@ -429,16 +443,74 @@ export function RunInspectorView({
                     <span style={{ color: 'var(--hg-pass)' }}>0 tokens ($0.00)</span>
                   </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={isRunning}
-                  onClick={() => onRerun(selected.flowSlug ?? undefined)}
-                  className="hg-btn-primary"
-                >
-                  <Play aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
-                  Re-run ($0)
-                </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label
+                    htmlFor="runs-watch-browser"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[0.75rem] font-medium"
+                    style={{
+                      borderColor: 'var(--hg-border)',
+                      background: 'var(--hg-surface-2)',
+                      color: 'var(--hg-text-2)',
+                    }}
+                  >
+                    <Switch
+                      id="runs-watch-browser"
+                      checked={watchBrowser}
+                      disabled={isRunning}
+                      onCheckedChange={(checked) => setWatchBrowser(checked)}
+                      aria-label="Watch browser while re-running"
+                    />
+                    <span>Watch browser</span>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={isRunning}
+                    onClick={() =>
+                      onRerun(selected.flowSlug ?? undefined, { headed: watchBrowser })
+                    }
+                    className="hg-btn-primary"
+                  >
+                    {isRunning ? (
+                      <>
+                        <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                        Re-running...
+                      </>
+                    ) : (
+                      <>
+                        <Play aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
+                        Re-run ($0)
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
+
+              {isRunning ? (
+                <div
+                  className="overflow-hidden rounded-xl border"
+                  style={{
+                    borderColor: 'var(--hg-border-strong)',
+                    background: 'var(--hg-code-bg)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2 font-mono text-[0.75rem] text-slate-200">
+                      <Loader2
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-400"
+                      />
+                      <span className="truncate">{liveStatus || 'Running Playwright...'}</span>
+                    </div>
+                    <span className="font-mono text-[0.6875rem] text-emerald-400">0 tokens</span>
+                  </div>
+                  <pre
+                    ref={liveLogRef}
+                    className="max-h-56 overflow-auto px-4 py-3 font-mono text-[0.73rem] leading-relaxed text-slate-300 [overscroll-behavior:contain]"
+                  >
+                    {liveLogs || 'Launching Playwright browser...'}
+                  </pre>
+                </div>
+              ) : null}
 
               {selected.triage ? (
                 <div className="space-y-3">

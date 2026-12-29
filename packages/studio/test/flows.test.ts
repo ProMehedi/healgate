@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   assertValidSlug,
   deleteFlow,
+  findDuplicateFlow,
   listFlows,
   loadFlow,
+  normalizeFlowNameKey,
   readFlowSpecCode,
   resolveFlowOrSpec,
   saveFlow,
@@ -115,5 +117,27 @@ describe('flows store & spec discovery', () => {
     expect(deleteFlow(dir, 'login', { deleteSpec: true })).toBe(true);
     expect(loadFlow(dir, 'login')).toBeNull();
     expect(fs.existsSync(specPath)).toBe(false);
+  });
+
+  it('detects duplicate flow names case-insensitively and across slug collisions', () => {
+    const dir = makeTempProject();
+    saveFlow(dir, {
+      schemaVersion: 1,
+      slug: 'checkout-flow',
+      name: 'Checkout flow',
+      prompt: 'Complete checkout',
+      specFile: 'tests/checkout-flow.spec.ts',
+      createdAt: '2026-12-28T00:00:00.000Z',
+      updatedAt: '2026-12-28T00:00:00.000Z',
+      createdBy: 'ai',
+      aiUsage: null,
+    });
+
+    expect(normalizeFlowNameKey('  Checkout   Flow ')).toBe('checkout flow');
+    expect(findDuplicateFlow(dir, 'checkout flow')?.slug).toBe('checkout-flow');
+    expect(findDuplicateFlow(dir, 'CHECKOUT   FLOW')?.slug).toBe('checkout-flow');
+    expect(findDuplicateFlow(dir, 'checkout-flow')?.slug).toBe('checkout-flow');
+    expect(findDuplicateFlow(dir, 'Checkout flow', 'tests', 'checkout-flow')).toBeNull();
+    expect(findDuplicateFlow(dir, 'Search flow')).toBeNull();
   });
 });
