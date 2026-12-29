@@ -14,11 +14,11 @@
 
 [35ms offline demo](#quickstart) · [Visual Flow Editor](#create-once-with-ai--edit-visually-at-0) · [Pre-Heal Gate](#0-runs-protected-by-the-pre-heal-gate) · [Headless / CI-Only Setup](#headless--ci-only-setup-without-studio) · [Benchmarks](#measured-evidence--benchmarks)
 
+</div>
+
 <br />
 
-<img src="./docs/assets/studio-dashboard.png" alt="healgate Studio Dashboard — multi-project switcher, KPI cards, test activity chart, Pre-Heal Gate verdict breakdown, and $0 Playwright run history" width="920" />
-
-</div>
+https://github.com/user-attachments/assets/7429b7b1-653a-4a21-86d5-d69b1f819dcb
 
 ---
 

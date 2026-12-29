@@ -4,3 +4,4 @@ dist/
 .gatekeeper/
 test-results/
 /docs/plan/
+.DS_Store
