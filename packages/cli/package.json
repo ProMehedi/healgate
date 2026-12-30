@@ -1,6 +1,6 @@
 {
   "name": "healgate",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Playwright failure triage and pre-heal evidence gate CLI",
   "author": {
     "name": "ProMehedi",

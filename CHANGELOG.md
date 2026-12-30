@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
 ### Added
 
 - **"Sign In Once" authenticated testing (`storageState`) across Studio & CLI:**
@@ -14,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - `healgate auth <login|status|clear>` CLI subcommand plus `--no-auth` on `healgate run` and `healgate create`.
   - Studio **Settings → Auth Session** card (with 2-click Clear confirmation and copyable custom `playwright.config.ts` snippet when needed), clickable **Session** indicator in the sidebar, and **Use saved session** toggle in Flow Builder.
   - Logged-out flows compiled with `useAuth: false` emit standard Playwright `test.use({ storageState: { cookies: [], origins: [] } })` so authenticated and logged-out specs coexist cleanly in Studio and CI.
+- **Multi-flow & Run-all execution on the Flows page & CLI (`@healgate/studio`):**
+  - Added **Run all (N) · $0** and multi-select checkboxes (**Select all**, **Clear**, and **Run selected (K) · $0**) on the **Flows** page to run multiple selected flows or the entire suite in a single `$0`-token Playwright invocation.
+  - Extended `POST /api/run` (`{ flows: string[] }`), `RunRecord` (`flowSlugs`, `specFilters`), **Runs & Triage** Re-run, and `healgate run [flow-or-spec...]` to accept and track multiple flow targets cleanly.
 - **Ambiguous DOM & strict-mode colliding labels (`@healgate/gatekeeper`):**
   - Surfaces exact matched DOM labels when failing closed to `UNKNOWN` on near-duplicate controls or Playwright strict-mode collisions.
 - **Cancellable SSE Flow Builder & Playwright runs:**
@@ -33,7 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Synced persisted `steps[]` in `.healgate/flows/<slug>.json` on 1-click `UI_DRIFT` apply and hardened backtick template-literal escaping.
 - Fixed mobile (`390px`) Studio top-bar clipping, aligned responsive shell breakpoint (`48rem`) with Tailwind `md:`, added mobile theme toggle, `prefers-reduced-motion` support, single-`<h1>` modal semantics, WCAG 2.5.8 target height on the sidebar Session button, and route-level code splitting for faster initial Studio loads.
 - Fixed GitHub Action PR comment truncation so truncated reports always close open Markdown fences and `<details>` blocks.
-- Added friendly Node.js `>= 22` guard in `healgate` CLI Studio dispatcher, excluded `.js.map` files from published npm tarballs, updated `@healgate/studio`'s `healgate` dependency to `^0.3.1`, and removed unused 23.4 MB media binaries from `docs/assets/`.
+- Added friendly Node.js `>= 22` guard in `healgate` CLI Studio dispatcher, excluded `.js.map` files from published npm tarballs, updated `@healgate/studio`'s `healgate` dependency to `>=0.3.1 <1.0.0`, and removed unused 23.4 MB media binaries from `docs/assets/`.
 
 ## [0.3.1] - 2026-12-29
 

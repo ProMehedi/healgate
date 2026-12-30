@@ -276,7 +276,7 @@ importers:
         specifier: ^7.1.21
         version: 7.1.21(zod@4.6.7)
       healgate:
-        specifier: ^0.3.1
+        specifier: '>=0.3.1 <1.0.0'
         version: 0.3.1
       zod:
         specifier: ^4.6.7

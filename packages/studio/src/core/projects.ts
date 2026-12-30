@@ -337,7 +337,7 @@ async function ensureSharedWorkspacesRuntime(
 
   const missing: string[] = [];
   if (!fs.existsSync(playwrightPkg)) missing.push('@playwright/test');
-  if (!fs.existsSync(reporterPkg)) missing.push('@healgate/reporter@^0.3.1');
+  if (!fs.existsSync(reporterPkg)) missing.push('@healgate/reporter@^0.4.0');
 
   if (missing.length > 0) {
     if (!fs.existsSync(pkgJsonPath)) {
