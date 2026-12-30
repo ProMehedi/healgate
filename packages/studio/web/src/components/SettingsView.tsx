@@ -7,6 +7,7 @@ import {
   Monitor,
   Moon,
   Palette,
+  ShieldCheck,
   Sun,
   Trash2,
 } from 'lucide-react';
@@ -14,7 +15,14 @@ import { useState } from 'react';
 import { deleteProjectApi, saveSettingsApi, updateProjectApi } from '../api';
 import { cn } from '../lib/utils';
 import type { ResolvedTheme, ThemePreference } from '../theme';
-import type { AiProviderId, PublicSettings, RegisteredProject, SettingsScope } from '../types';
+import type {
+  AiProviderId,
+  AuthSessionStatus,
+  PublicSettings,
+  RegisteredProject,
+  SettingsScope,
+} from '../types';
+import { AuthSessionCard } from './AuthSessionCard';
 import { ModalDialog } from './ModalDialog';
 import { Badge, type BadgeVariant } from './ui/badge';
 import { Button } from './ui/button';
@@ -23,9 +31,15 @@ import { Input } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 
+export type SettingsSectionId = 'ai' | 'auth' | 'project' | 'appearance';
+
 interface SettingsViewProps {
   settings: PublicSettings;
   activeProject: RegisteredProject | null;
+  authSession: AuthSessionStatus | null;
+  isRunning: boolean;
+  section: SettingsSectionId;
+  onSectionChange: (next: SettingsSectionId) => void;
   canRemoveProject: boolean;
   initialDevCommand: string | null;
   themePreference: ThemePreference;
@@ -34,9 +48,8 @@ interface SettingsViewProps {
   onUpdated: (next: PublicSettings) => void;
   onNotify: (msg: string) => void;
   onProjectChanged: () => Promise<void> | void;
+  onAuthChanged: () => Promise<void> | void;
 }
-
-type SettingsSectionId = 'ai' | 'project' | 'appearance';
 
 const PROVIDER_META: Record<
   AiProviderId,
@@ -114,6 +127,10 @@ function SettingRow({
 export function SettingsView({
   settings,
   activeProject,
+  authSession,
+  isRunning,
+  section: requestedSection,
+  onSectionChange,
   canRemoveProject,
   initialDevCommand,
   themePreference,
@@ -122,8 +139,12 @@ export function SettingsView({
   onUpdated,
   onNotify,
   onProjectChanged,
+  onAuthChanged,
 }: SettingsViewProps) {
-  const [section, setSection] = useState<SettingsSectionId>('ai');
+  const section: SettingsSectionId =
+    !activeProject && (requestedSection === 'auth' || requestedSection === 'project')
+      ? 'ai'
+      : requestedSection;
   const [activeKeyTab, setActiveKeyTab] = useState<AiProviderId>(settings.defaultProvider);
 
   const [provider, setProvider] = useState<AiProviderId>(settings.defaultProvider);
@@ -255,7 +276,12 @@ export function SettingsView({
 
   const navGroups: Array<{
     heading: string;
-    items: Array<{ id: SettingsSectionId; label: string; icon: typeof KeyRound }>;
+    items: Array<{
+      id: SettingsSectionId;
+      label: string;
+      icon: typeof KeyRound;
+      dot?: 'success' | 'warning';
+    }>;
   }> = [
     {
       heading: 'AI & Keys',
@@ -266,6 +292,14 @@ export function SettingsView({
       items: [
         ...(activeProject
           ? [
+              {
+                id: 'auth' as const,
+                label: 'Auth Session',
+                icon: ShieldCheck,
+                ...(authSession?.configured
+                  ? { dot: (authSession.expired ? 'warning' : 'success') as 'warning' | 'success' }
+                  : {}),
+              },
               {
                 id: 'project' as const,
                 label: activeProject.kind === 'url' ? 'Website Target' : 'Project Target',
@@ -295,16 +329,22 @@ export function SettingsView({
           description:
             'Configure your default model and BYOK API keys — used once during creation, $0 on test runs.',
         }
-      : section === 'project'
+      : section === 'auth'
         ? {
-            title: activeProject?.kind === 'url' ? 'Website Target' : 'Project Target',
+            title: 'Auth Session',
             description:
-              'Rename, retarget, or remove the active project from the workspace switcher.',
+              'Sign in once in a real browser window to reuse cookies and localStorage across Flow Builder and $0 Playwright runs.',
           }
-        : {
-            title: 'Appearance',
-            description: 'Choose how healgate Studio renders on this machine.',
-          };
+        : section === 'project'
+          ? {
+              title: activeProject?.kind === 'url' ? 'Website Target' : 'Project Target',
+              description:
+                'Rename, retarget, or remove the active project from the workspace switcher.',
+            }
+          : {
+              title: 'Appearance',
+              description: 'Choose how healgate Studio renders on this machine.',
+            };
 
   const configuredCount = settings.providers.filter((p) => p.configured).length;
 
@@ -340,7 +380,7 @@ export function SettingsView({
                       key={item.id}
                       type="button"
                       aria-current={active ? 'page' : undefined}
-                      onClick={() => setSection(item.id)}
+                      onClick={() => onSectionChange(item.id)}
                       className={cn(
                         'inline-flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-[0.8125rem] font-medium transition outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 md:flex md:w-full',
                         active
@@ -350,6 +390,15 @@ export function SettingsView({
                     >
                       <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                       <span className="truncate">{item.label}</span>
+                      {item.dot ? (
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            'ml-auto h-1.5 w-1.5 shrink-0 rounded-full',
+                            item.dot === 'warning' ? 'bg-warning' : 'bg-success',
+                          )}
+                        />
+                      ) : null}
                     </button>
                   );
                 })}
@@ -601,6 +650,16 @@ export function SettingsView({
                 </Button>
               </div>
             </div>
+          ) : null}
+
+          {section === 'auth' && activeProject ? (
+            <AuthSessionCard
+              baseURL={activeProject.baseURL}
+              initialSession={authSession}
+              isRunning={isRunning}
+              onAuthChanged={onAuthChanged}
+              onNotify={onNotify}
+            />
           ) : null}
 
           {section === 'project' && activeProject ? (

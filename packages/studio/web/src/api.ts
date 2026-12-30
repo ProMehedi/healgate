@@ -1,5 +1,6 @@
 import type {
   AiProviderId,
+  AuthStatusResponse,
   FlowItem,
   ProjectOverview,
   ProjectsListResponse,
@@ -163,6 +164,44 @@ export function fetchSettings(): Promise<PublicSettings> {
   return requestJson<PublicSettings>('/api/settings');
 }
 
+export function fetchAuthStatus(profile?: string): Promise<AuthStatusResponse> {
+  const qs = profile ? `?profile=${encodeURIComponent(profile)}` : '';
+  return requestJson<AuthStatusResponse>(`/api/auth${qs}`);
+}
+
+export function startAuthCaptureApi(body?: {
+  startPath?: string;
+  profile?: string;
+}): Promise<AuthStatusResponse> {
+  return requestJson<AuthStatusResponse>('/api/auth/capture/start', {
+    method: 'POST',
+    body: JSON.stringify(body ?? {}),
+  });
+}
+
+export function saveAuthCaptureApi(): Promise<AuthStatusResponse> {
+  return requestJson<AuthStatusResponse>('/api/auth/capture/save', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function cancelAuthCaptureApi(): Promise<{ cancelled: boolean } & AuthStatusResponse> {
+  return requestJson<{ cancelled: boolean } & AuthStatusResponse>('/api/auth/capture/cancel', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function clearAuthSessionApi(
+  profile?: string,
+): Promise<{ cleared: boolean } & AuthStatusResponse> {
+  const qs = profile ? `?profile=${encodeURIComponent(profile)}` : '';
+  return requestJson<{ cleared: boolean } & AuthStatusResponse>(`/api/auth${qs}`, {
+    method: 'DELETE',
+  });
+}
+
 export interface DriftPreviewResponse {
   preview: {
     runId: string;
@@ -309,6 +348,7 @@ export async function streamCreateFlow(
     startPath?: string;
     headed?: boolean;
     verify?: boolean;
+    useAuth?: boolean;
   },
   callbacks: StreamCreateCallbacks,
 ): Promise<void> {
@@ -390,7 +430,7 @@ export interface StreamRunCallbacks {
 }
 
 export async function streamTestRun(
-  options: { flow?: string; headed?: boolean },
+  options: { flow?: string; headed?: boolean; useAuth?: boolean },
   callbacks: StreamRunCallbacks,
 ): Promise<void> {
   const res = await fetch('/api/run?stream=1', {

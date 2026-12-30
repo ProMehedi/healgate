@@ -15,7 +15,7 @@ import { FlowsView } from './components/FlowsView';
 import { OverviewView } from './components/OverviewView';
 import { ProjectSwitcher } from './components/ProjectSwitcher';
 import { RunInspectorView } from './components/RunInspectorView';
-import { SettingsView } from './components/SettingsView';
+import { type SettingsSectionId, SettingsView } from './components/SettingsView';
 import { Button } from './components/ui/button';
 import { useTheme } from './theme';
 import type {
@@ -61,6 +61,7 @@ function HealgateMark() {
 export function App() {
   const { preference, systemTheme, resolvedTheme, setPreference, toggleTheme } = useTheme();
   const [tab, setTab] = useState<TabId>('overview');
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('ai');
   const [project, setProject] = useState<ProjectOverview | null>(null);
   const [projects, setProjects] = useState<ProjectsListResponse | null>(null);
   const [flows, setFlows] = useState<FlowItem[]>([]);
@@ -155,7 +156,7 @@ export function App() {
   }, []);
 
   const handleRun = useCallback(
-    async (flowSlug?: string, options?: { headed?: boolean }) => {
+    async (flowSlug?: string, options?: { headed?: boolean; useAuth?: boolean }) => {
       if (isRunning) return;
       setIsRunning(true);
       setRunningFlowSlug(flowSlug ?? null);
@@ -172,6 +173,7 @@ export function App() {
         {
           ...(flowSlug ? { flow: flowSlug } : {}),
           ...(options?.headed ? { headed: true } : {}),
+          ...(options?.useAuth !== undefined ? { useAuth: options.useAuth } : {}),
         },
         {
           onStatus: (status) => setLiveStatus(status),
@@ -219,8 +221,28 @@ export function App() {
     }
   }, [notify, refreshAll]);
 
+  const openSettingsSection = useCallback((section: SettingsSectionId) => {
+    setSettingsSection(section);
+    setTab('settings');
+  }, []);
+
   const failedRunsCount = runs.filter((r) => r.status !== 'passed').length;
   const hasConfiguredByok = Boolean(settings?.providers.some((p) => p.configured));
+  const authStatus = project?.auth ?? null;
+  const authLabel = project?.captureActive
+    ? 'Capturing...'
+    : authStatus?.configured
+      ? authStatus.expired
+        ? 'Expired'
+        : 'Saved'
+      : 'Not set';
+  const authDotColor = project?.captureActive
+    ? 'var(--hg-accent)'
+    : authStatus?.configured
+      ? authStatus.expired
+        ? 'var(--hg-warn)'
+        : 'var(--hg-pass)'
+      : 'var(--hg-rail-muted)';
 
   const navItems: Array<{
     id: TabId;
@@ -365,6 +387,26 @@ export function App() {
                   $0.00 / run
                 </span>
               </div>
+              {!isWelcomeMode ? (
+                <button
+                  type="button"
+                  onClick={() => openSettingsSection('auth')}
+                  className="mt-1.5 flex w-full cursor-pointer items-center justify-between gap-2 rounded text-left transition hover:opacity-85"
+                >
+                  <span style={{ color: 'var(--hg-rail-muted)' }}>Session</span>
+                  <span
+                    className="inline-flex items-center gap-1.5 font-medium"
+                    style={{ color: 'var(--hg-rail-heading)' }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 rounded-full${project.captureActive ? ' animate-pulse' : ''}`}
+                      style={{ background: authDotColor }}
+                    />
+                    {authLabel}
+                  </span>
+                </button>
+              ) : null}
             </div>
           ) : null}
 
@@ -480,7 +522,8 @@ export function App() {
                   settings={settings}
                   theme={resolvedTheme}
                   onBack={() => setTab('flows')}
-                  onOpenSettings={() => setTab('settings')}
+                  onOpenSettings={() => openSettingsSection('ai')}
+                  onOpenAuthSettings={() => openSettingsSection('auth')}
                   onCreated={(slug) => {
                     setSelectedFlowSlug(slug);
                     setTab('flows');
@@ -542,6 +585,10 @@ export function App() {
                   key={activeProject?.id ?? 'none'}
                   settings={settings}
                   activeProject={activeProject}
+                  authSession={project.auth ?? null}
+                  isRunning={isRunning}
+                  section={settingsSection}
+                  onSectionChange={setSettingsSection}
                   canRemoveProject={(projects?.projects.length ?? 0) > 1}
                   initialDevCommand={
                     project.config?.devCommand ?? project.detected?.devCommand ?? null
@@ -552,6 +599,7 @@ export function App() {
                   onUpdated={(next) => setSettings(next)}
                   onNotify={notify}
                   onProjectChanged={handleProjectSwitched}
+                  onAuthChanged={refreshAll}
                 />
               ) : null}
             </>

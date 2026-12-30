@@ -8,6 +8,7 @@ import {
   Loader2,
   Play,
   RotateCcw,
+  ShieldCheck,
   XCircle,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -31,9 +32,10 @@ interface FlowBuilderViewProps {
   theme: ResolvedTheme;
   onBack: () => void;
   onOpenSettings: () => void;
+  onOpenAuthSettings: () => void;
   onCreated: (flowSlug: string) => void;
   onInspectRun: (runId: string) => void;
-  onRunFlow: (slug: string, options?: { headed?: boolean }) => void;
+  onRunFlow: (slug: string, options?: { headed?: boolean; useAuth?: boolean }) => void;
   onRefresh: () => void;
 }
 
@@ -73,6 +75,7 @@ export function FlowBuilderView({
   theme,
   onBack,
   onOpenSettings,
+  onOpenAuthSettings,
   onCreated,
   onInspectRun,
   onRunFlow,
@@ -80,12 +83,15 @@ export function FlowBuilderView({
 }: FlowBuilderViewProps) {
   const baseURL = project.config?.baseURL ?? project.detected?.baseURL ?? '';
   const defaultStartPath = deriveDefaultStartPath(baseURL);
+  const authConfigured = Boolean(project.auth?.configured);
+  const authExpired = Boolean(project.auth?.configured && project.auth.expired);
 
   const [name, setName] = useState('');
   const nameInputRef = useRef<HTMLInputElement>(null);
   const [startPath, setStartPath] = useState(defaultStartPath);
   const [prompt, setPrompt] = useState('');
   const [headed, setHeaded] = useState(false);
+  const [useAuth, setUseAuth] = useState(true);
 
   useEffect(() => {
     setStartPath(defaultStartPath);
@@ -186,6 +192,7 @@ export function FlowBuilderView({
         ...(name.trim() ? { name: name.trim() } : {}),
         startPath: startPath.trim() || defaultStartPath,
         headed,
+        useAuth: authConfigured ? useAuth : false,
         verify: true,
       },
       {
@@ -426,19 +433,58 @@ export function FlowBuilderView({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5">
-              <label
-                htmlFor="builder-headed"
-                className="inline-flex cursor-pointer items-center gap-2 text-[0.75rem] font-medium text-foreground-2"
-              >
-                <Switch
-                  id="builder-headed"
-                  checked={headed}
-                  disabled={isBusy}
-                  onCheckedChange={(checked) => setHeaded(checked)}
-                  aria-label="Watch live browser"
-                />
-                <span>Watch live browser</span>
-              </label>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <label
+                  htmlFor="builder-headed"
+                  className="inline-flex cursor-pointer items-center gap-2 text-[0.75rem] font-medium text-foreground-2"
+                >
+                  <Switch
+                    id="builder-headed"
+                    checked={headed}
+                    disabled={isBusy}
+                    onCheckedChange={(checked) => setHeaded(checked)}
+                    aria-label="Watch live browser"
+                  />
+                  <span>Watch live browser</span>
+                </label>
+
+                {authConfigured ? (
+                  <div className="inline-flex items-center gap-2">
+                    <label
+                      htmlFor="builder-use-auth"
+                      className="inline-flex cursor-pointer items-center gap-2 text-[0.75rem] font-medium text-foreground-2"
+                    >
+                      <Switch
+                        id="builder-use-auth"
+                        checked={useAuth}
+                        disabled={isBusy}
+                        onCheckedChange={(checked) => setUseAuth(checked)}
+                        aria-label="Use saved login session"
+                      />
+                      <span>Use saved session</span>
+                    </label>
+                    {authExpired ? (
+                      <button
+                        type="button"
+                        onClick={onOpenAuthSettings}
+                        className="cursor-pointer rounded px-1 py-0.5 text-[0.6875rem] font-medium text-warning underline-offset-2 hover:underline"
+                      >
+                        Expired
+                      </button>
+                    ) : null}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={onOpenAuthSettings}
+                    className="inline-flex cursor-pointer items-center gap-1.5 text-[0.75rem] font-medium text-foreground-2 transition hover:text-foreground disabled:opacity-55"
+                  >
+                    <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span>Need login? Save session</span>
+                  </button>
+                )}
+              </div>
 
               <div className="flex items-center gap-2">
                 {phase !== 'idle' && !isBusy ? (
@@ -675,7 +721,12 @@ export function FlowBuilderView({
                     type="button"
                     size="sm"
                     disabled={savingSteps}
-                    onClick={() => onRunFlow(result.slug, { headed })}
+                    onClick={() =>
+                      onRunFlow(result.slug, {
+                        headed,
+                        useAuth: authConfigured ? useAuth : false,
+                      })
+                    }
                   >
                     <Play aria-hidden="true" className="fill-current" />
                     Run at $0

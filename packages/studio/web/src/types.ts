@@ -21,10 +21,38 @@ export interface ProjectsListResponse {
   projects: RegisteredProjectSummary[];
 }
 
+export interface AuthSessionStatus {
+  configured: boolean;
+  profile: string;
+  relPath: string;
+  savedAt: string | null;
+  cookieCount: number;
+  originCount: number;
+  origins: string[];
+  expired: boolean;
+  expiresAt: string | null;
+  playwrightConfigWired: boolean;
+}
+
+export interface AuthCaptureState {
+  active: boolean;
+  profile?: string;
+  targetUrl?: string;
+  currentUrl?: string;
+  startedAt?: string;
+}
+
+export interface AuthStatusResponse {
+  session: AuthSessionStatus | null;
+  capture: AuthCaptureState;
+}
+
 export interface ProjectOverview {
   initialized: boolean;
   welcome?: boolean;
   runInProgress: boolean;
+  captureActive?: boolean;
+  auth?: AuthSessionStatus | null;
   activeProject?: RegisteredProject | null;
   detected: {
     projectDir: string;
