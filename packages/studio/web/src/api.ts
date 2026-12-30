@@ -457,7 +457,7 @@ export interface StreamRunCallbacks {
 }
 
 export async function streamTestRun(
-  options: { flow?: string; headed?: boolean; useAuth?: boolean },
+  options: { flow?: string; flows?: string[]; headed?: boolean; useAuth?: boolean },
   callbacks: StreamRunCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {

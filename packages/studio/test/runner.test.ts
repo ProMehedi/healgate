@@ -426,4 +426,34 @@ describe('zero-token runner & run history', () => {
     });
     expect(isPlaywrightConfigWiredForAuth(wsDir)).toBe(true);
   });
+
+  it('runs multiple selected flows in a single zero-token Playwright invocation and persists flowSlugs/specFilters', async () => {
+    const dir = makeTempProject();
+    fs.writeFileSync(
+      path.join(dir, 'tests', 'checkout.spec.ts'),
+      "import { test } from '@playwright/test';\ntest('checkout', async () => {});\n",
+      'utf8',
+    );
+
+    let capturedArgs: string[] = [];
+    const record = await runTests({
+      projectDir: dir,
+      targets: ['home', 'checkout', 'home'],
+      spawnExecutor: async ({ args, onStdout }) => {
+        capturedArgs = args;
+        onStdout('  2 passed (1.2s)\n');
+        return { exitCode: 0 };
+      },
+    });
+
+    expect(capturedArgs).toContain('tests/home.spec.ts');
+    expect(capturedArgs).toContain('tests/checkout.spec.ts');
+    expect(capturedArgs.filter((a) => a === 'tests/home.spec.ts')).toHaveLength(1);
+    expect(record.status).toBe('passed');
+    expect(record.tokensUsed).toBe(0);
+    expect(record.flowSlug).toBeNull();
+    expect(record.flowSlugs).toEqual(['home', 'checkout']);
+    expect(record.specFilters).toEqual(['tests/home.spec.ts', 'tests/checkout.spec.ts']);
+    expect(record.specFilter).toBe('tests/home.spec.ts, tests/checkout.spec.ts');
+  });
 });

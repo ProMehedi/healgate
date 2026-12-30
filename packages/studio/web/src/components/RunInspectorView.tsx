@@ -28,9 +28,22 @@ interface RunInspectorViewProps {
   isRunning: boolean;
   liveStatus: string;
   liveLogs: string;
-  onRerun: (flowSlug?: string, options?: { headed?: boolean }) => void;
+  onRerun: (flowTarget?: string | string[], options?: { headed?: boolean }) => void;
   onRefresh: () => void;
   onNotify: (msg: string) => void;
+}
+
+function formatRunTarget(run: RunRecord, fallback: string): string {
+  if (run.flowSlug) return run.flowSlug;
+  if (run.flowSlugs && run.flowSlugs.length > 1) {
+    const preview = run.flowSlugs.slice(0, 2).join(', ');
+    const suffix = run.flowSlugs.length > 2 ? ', …' : '';
+    return `${run.flowSlugs.length} flows (${preview}${suffix})`;
+  }
+  if (run.specFilters && run.specFilters.length > 1) {
+    return `${run.specFilters.length} specs`;
+  }
+  return run.specFilter ?? fallback;
 }
 
 function verdictTokens(verdict: TriageVerdict): {
@@ -380,9 +393,7 @@ export function RunInspectorView({
                             style={{ color: 'var(--hg-fail)' }}
                           />
                         )}
-                        <span className="truncate">
-                          {run.flowSlug ?? run.specFilter ?? 'Full Suite'}
-                        </span>
+                        <span className="truncate">{formatRunTarget(run, 'Full Suite')}</span>
                       </span>
                       <span
                         className="shrink-0 font-mono text-[0.6875rem]"
@@ -434,7 +445,7 @@ export function RunInspectorView({
                       {selected.status}
                     </span>
                     <h2 className="text-base font-bold" style={{ color: 'var(--hg-text)' }}>
-                      {selected.flowSlug ?? selected.specFilter ?? 'Full test suite'}
+                      {formatRunTarget(selected, 'Full test suite')}
                     </h2>
                   </div>
                   <p className="mt-1 font-mono text-xs" style={{ color: 'var(--hg-text-2)' }}>
@@ -466,7 +477,12 @@ export function RunInspectorView({
                     type="button"
                     disabled={isRunning}
                     onClick={() =>
-                      onRerun(selected.flowSlug ?? undefined, { headed: watchBrowser })
+                      onRerun(
+                        selected.flowSlugs && selected.flowSlugs.length > 0
+                          ? selected.flowSlugs
+                          : (selected.flowSlug ?? selected.specFilters ?? undefined),
+                        { headed: watchBrowser },
+                      )
                     }
                     className="hg-btn-primary"
                   >

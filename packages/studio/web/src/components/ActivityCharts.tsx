@@ -73,7 +73,7 @@ function buildActivitySeries(runs: RunRecord[]): { modeLabel: string; points: Ac
       return {
         key: run.runId,
         label: `#${idx + 1}`,
-        fullLabel: `${run.flowSlug ?? 'Suite'} · ${timeLabel}`,
+        fullLabel: `${run.flowSlug ?? (run.flowSlugs && run.flowSlugs.length > 1 ? `${run.flowSlugs.length} flows` : 'Suite')} · ${timeLabel}`,
         passed: passedCount || (run.status === 'passed' ? 1 : 0),
         failed: failedCount || (run.status === 'passed' ? 0 : 1),
         total: Math.max(1, passedCount + failedCount),

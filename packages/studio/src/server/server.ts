@@ -855,7 +855,11 @@ export function createStudioServer(options: StudioServerOptions): StudioServerIn
           const lastRun =
             runs.find(
               (r) =>
-                r.flowSlug === flow.slug || r.specFilter === flow.specFile || r.specFilter === null,
+                r.flowSlug === flow.slug ||
+                r.flowSlugs?.includes(flow.slug) ||
+                r.specFilter === flow.specFile ||
+                r.specFilters?.includes(flow.specFile) ||
+                r.specFilter === null,
             ) ?? null;
           return {
             ...flow,
@@ -1338,10 +1342,31 @@ export function createStudioServer(options: StudioServerOptions): StudioServerIn
           url.searchParams.get('stream') === '1' ||
           (req.headers.accept ?? '').includes('text/event-stream');
 
+        const rawList =
+          body.flows !== undefined
+            ? body.flows
+            : body.targets !== undefined
+              ? body.targets
+              : undefined;
+        let targets: string[] | undefined;
+        if (rawList !== undefined) {
+          if (
+            !Array.isArray(rawList) ||
+            rawList.length > 200 ||
+            !rawList.every((item) => typeof item === 'string' && item.trim().length > 0)
+          ) {
+            sendJson(res, 400, {
+              error: 'Field "flows" must be an array of non-empty flow slugs or spec paths.',
+            });
+            return;
+          }
+          targets = rawList.map((item) => item.trim());
+        }
+
         const target =
-          typeof body.flow === 'string'
+          !targets && typeof body.flow === 'string'
             ? body.flow
-            : typeof body.target === 'string'
+            : !targets && typeof body.target === 'string'
               ? body.target
               : undefined;
         const headed = body.headed === true;
@@ -1375,6 +1400,7 @@ export function createStudioServer(options: StudioServerOptions): StudioServerIn
             const run = await execRunTests({
               projectDir,
               target,
+              targets,
               headed,
               grep,
               baseRef,
@@ -1405,6 +1431,7 @@ export function createStudioServer(options: StudioServerOptions): StudioServerIn
           const run = await execRunTests({
             projectDir,
             target,
+            targets,
             headed,
             grep,
             baseRef,

@@ -58,6 +58,7 @@ export type TriageExecutor = (input: {
 export interface RunTestsOptions {
   projectDir: string;
   target?: string;
+  targets?: string[];
   headed?: boolean;
   grep?: string;
   baseRef?: string;
@@ -126,10 +127,16 @@ export function findPlaywrightCliUpward(projectDir: string): string | null {
 export function buildPlaywrightRunCommand(
   projectDir: string,
   pm: PackageManager,
-  options: { specFile?: string | null; headed?: boolean; grep?: string },
+  options: { specFile?: string | null; specFiles?: string[]; headed?: boolean; grep?: string },
 ): { file: string; args: string[]; display: string } {
   const pwArgs = ['test'];
-  if (options.specFile) pwArgs.push(options.specFile);
+  const specs =
+    options.specFiles && options.specFiles.length > 0
+      ? options.specFiles
+      : options.specFile
+        ? [options.specFile]
+        : [];
+  if (specs.length > 0) pwArgs.push(...specs);
   if (options.headed) pwArgs.push('--headed');
   if (options.grep) pwArgs.push('--grep', options.grep);
 
@@ -348,20 +355,55 @@ export async function runTests(options: RunTestsOptions): Promise<RunRecord> {
 
   let flowSlug: string | null = null;
   let specFilter: string | null = null;
+  let flowSlugs: string[] | undefined;
+  let specFilters: string[] | undefined;
 
-  if (options.target) {
-    const resolved = resolveFlowOrSpec(projectDir, options.target, testDir);
+  const rawTargets =
+    options.targets && options.targets.length > 0
+      ? options.targets
+      : options.target
+        ? [options.target]
+        : [];
+  const uniqueTargets = Array.from(new Set(rawTargets.map((t) => t.trim()).filter(Boolean)));
+
+  if (uniqueTargets.length === 1 && uniqueTargets[0]) {
+    const resolved = resolveFlowOrSpec(projectDir, uniqueTargets[0], testDir);
     if (!resolved) {
       throw new Error(
-        `Could not find flow or spec "${options.target}" in ${projectDir} (testDir: ${testDir}).`,
+        `Could not find flow or spec "${uniqueTargets[0]}" in ${projectDir} (testDir: ${testDir}).`,
       );
     }
     flowSlug = resolved.flowSlug;
     specFilter = resolved.specFile;
+  } else if (uniqueTargets.length > 1) {
+    const resolvedSpecs: string[] = [];
+    const resolvedSlugs: string[] = [];
+    const seenSpecs = new Set<string>();
+    for (const item of uniqueTargets) {
+      const resolved = resolveFlowOrSpec(projectDir, item, testDir);
+      if (!resolved) {
+        throw new Error(
+          `Could not find flow or spec "${item}" in ${projectDir} (testDir: ${testDir}).`,
+        );
+      }
+      if (!seenSpecs.has(resolved.specFile)) {
+        seenSpecs.add(resolved.specFile);
+        resolvedSpecs.push(resolved.specFile);
+      }
+      if (resolved.flowSlug && !resolvedSlugs.includes(resolved.flowSlug)) {
+        resolvedSlugs.push(resolved.flowSlug);
+      }
+    }
+    specFilters = resolvedSpecs;
+    specFilter = resolvedSpecs.join(', ');
+    if (resolvedSlugs.length > 0) {
+      flowSlugs = resolvedSlugs;
+    }
   }
 
   const cmd = buildPlaywrightRunCommand(projectDir, pm, {
-    specFile: specFilter,
+    specFile: specFilters ? null : specFilter,
+    specFiles: specFilters,
     headed: options.headed,
     grep: options.grep,
   });
@@ -459,7 +501,9 @@ export async function runTests(options: RunTestsOptions): Promise<RunRecord> {
     exitCode,
     tokensUsed: 0,
     flowSlug,
+    ...(flowSlugs ? { flowSlugs } : {}),
     specFilter,
+    ...(specFilters ? { specFilters } : {}),
     command: cmd.display,
     testCounts,
     outputTail: capTail(combinedOutput),

@@ -18,7 +18,7 @@ import { runTests } from './core/runner.js';
 import type { RunRecord, TriageVerdict } from './core/runs.js';
 import { startStudioServer } from './server/server.js';
 
-export const STUDIO_VERSION = '0.3.1' as const;
+export const STUDIO_VERSION = '0.4.0' as const;
 
 export interface CliIo {
   stdout: (chunk: string) => void;
@@ -73,7 +73,7 @@ export function getInitHelpText(): string {
 
 export function getRunHelpText(): string {
   return [
-    'Usage: healgate run [flow-or-spec] [options]',
+    'Usage: healgate run [flow-or-spec...] [options]',
     '',
     'Execute compiled Playwright tests at $0 token cost (zero LLM calls).',
     'On failure, automatically runs healgate triage to classify APP_ERROR vs UI_DRIFT.',
@@ -388,16 +388,11 @@ async function handleRunCommand(args: string[], io: CliIo): Promise<number> {
     return 0;
   }
 
-  if (parsed.positionals.length > 1) {
-    io.stderr('healgate run: expected at most one [flow-or-spec] argument.\n');
-    return 2;
-  }
-
-  const target =
+  const targets =
     typeof values.flow === 'string'
-      ? values.flow
-      : parsed.positionals[0] !== undefined
-        ? parsed.positionals[0]
+      ? [values.flow]
+      : parsed.positionals.length > 0
+        ? parsed.positionals
         : undefined;
 
   const asJson = Boolean(values.json);
@@ -405,7 +400,8 @@ async function handleRunCommand(args: string[], io: CliIo): Promise<number> {
   try {
     const run = await runTests({
       projectDir: typeof values.dir === 'string' ? values.dir : process.cwd(),
-      target,
+      ...(targets && targets.length === 1 ? { target: targets[0] } : {}),
+      ...(targets && targets.length > 1 ? { targets } : {}),
       headed: Boolean(values.headed),
       grep: typeof values.grep === 'string' ? values.grep : undefined,
       baseRef: typeof values['base-ref'] === 'string' ? values['base-ref'] : undefined,

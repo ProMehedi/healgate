@@ -7,7 +7,7 @@ import type { ActiveAuthCapture } from '../src/ai/auth-capture.js';
 import { saveAuthStorageState } from '../src/core/auth-store.js';
 import { DEFAULT_MODELS, saveConfig } from '../src/core/config.js';
 import { saveFlow } from '../src/core/flows.js';
-import type { RunRecord } from '../src/core/runs.js';
+import { type RunRecord, saveRun } from '../src/core/runs.js';
 import {
   type RegisteredProjectSummary,
   type RunningStudioServer,
@@ -1050,5 +1050,78 @@ describe('S1 studio server hardening', () => {
       if (previousDevOrigin === undefined) delete process.env.HEALGATE_STUDIO_DEV_ORIGIN;
       else process.env.HEALGATE_STUDIO_DEV_ORIGIN = previousDevOrigin;
     }
+  });
+
+  it('POST /api/run forwards multi-flow targets, rejects invalid flows payloads, and GET /api/flows matches batch lastRun', async () => {
+    const dir = makeTempProject();
+    fs.writeFileSync(
+      path.join(dir, 'tests', 'checkout.spec.ts'),
+      "import { test } from '@playwright/test';\ntest('checkout', async () => {});\n",
+      'utf8',
+    );
+    let receivedTargets: string[] | undefined;
+
+    const srv = await startStudioServer({
+      projectDir: dir,
+      port: 0,
+      runTestsFn: async (opts) => {
+        receivedTargets = opts.targets;
+        const record: RunRecord = {
+          schemaVersion: 1,
+          runId: 'run-2026-12-31-batch',
+          startedAt: '2026-12-31T00:00:00.000Z',
+          finishedAt: '2026-12-31T00:00:01.000Z',
+          durationMs: 1000,
+          status: 'passed',
+          exitCode: 0,
+          tokensUsed: 0,
+          flowSlug: null,
+          flowSlugs: ['login', 'checkout'],
+          specFilter: 'tests/login.spec.ts, tests/checkout.spec.ts',
+          specFilters: ['tests/login.spec.ts', 'tests/checkout.spec.ts'],
+          command: 'playwright test tests/login.spec.ts tests/checkout.spec.ts',
+          testCounts: { total: 2, passed: 2, failed: 0, flaky: 0, skipped: 0 },
+          outputTail: '  2 passed (1.0s)\n',
+          triage: null,
+        };
+        saveRun(dir, record);
+        return record;
+      },
+    });
+    activeServers.push(srv);
+
+    const badPayload = await api(srv, `${srv.url}/api/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ flows: 'login' }),
+    });
+    expect(badPayload.status).toBe(400);
+
+    const badItem = await api(srv, `${srv.url}/api/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ flows: ['login', '   '] }),
+    });
+    expect(badItem.status).toBe(400);
+
+    const batchRes = await api(srv, `${srv.url}/api/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ flows: ['login', 'checkout'] }),
+    });
+    expect(batchRes.status).toBe(200);
+    expect(receivedTargets).toEqual(['login', 'checkout']);
+
+    const flowsRes = await api(srv, `${srv.url}/api/flows`);
+    expect(flowsRes.status).toBe(200);
+    const flowsData = (await flowsRes.json()) as {
+      flows: Array<{ slug: string; lastRunStatus: string | null; lastRunId: string | null }>;
+    };
+    const loginFlow = flowsData.flows.find((f) => f.slug === 'login');
+    const checkoutFlow = flowsData.flows.find((f) => f.slug === 'checkout');
+    expect(loginFlow?.lastRunStatus).toBe('passed');
+    expect(loginFlow?.lastRunId).toBe('run-2026-12-31-batch');
+    expect(checkoutFlow?.lastRunStatus).toBe('passed');
+    expect(checkoutFlow?.lastRunId).toBe('run-2026-12-31-batch');
   });
 });

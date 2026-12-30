@@ -176,22 +176,33 @@ export function App() {
   }, []);
 
   const handleRun = useCallback(
-    async (flowSlug?: string, options?: { headed?: boolean; useAuth?: boolean }) => {
+    async (flowTarget?: string | string[], options?: { headed?: boolean; useAuth?: boolean }) => {
       if (isRunning) return;
+      const list = Array.isArray(flowTarget)
+        ? flowTarget.filter(Boolean)
+        : flowTarget
+          ? [flowTarget]
+          : [];
+      const singleSlug = list.length === 1 ? (list[0] ?? null) : null;
+      const multiSlugs = list.length > 1 ? list : null;
+
       setIsRunning(true);
-      setRunningFlowSlug(flowSlug ?? null);
+      setRunningFlowSlug(singleSlug);
       setLastLiveRun(null);
       setLiveLogs('');
       const modeLabel = options?.headed ? ' (live browser)' : '';
       setLiveStatus(
-        flowSlug
-          ? `Running "${flowSlug}" via plain Playwright${modeLabel} ($0 tokens)...`
-          : `Running suite via plain Playwright${modeLabel} ($0 tokens)...`,
+        singleSlug
+          ? `Running "${singleSlug}" via plain Playwright${modeLabel} ($0 tokens)...`
+          : multiSlugs
+            ? `Running ${multiSlugs.length} selected flows via plain Playwright${modeLabel} ($0 tokens)...`
+            : `Running all flows via plain Playwright${modeLabel} ($0 tokens)...`,
       );
 
       await streamTestRun(
         {
-          ...(flowSlug ? { flow: flowSlug } : {}),
+          ...(singleSlug ? { flow: singleSlug } : {}),
+          ...(multiSlugs ? { flows: multiSlugs } : {}),
           ...(options?.headed ? { headed: true } : {}),
           ...(options?.useAuth !== undefined ? { useAuth: options.useAuth } : {}),
         },
@@ -201,7 +212,14 @@ export function App() {
           onComplete: (run) => {
             setIsRunning(false);
             setLastLiveRun(run);
-            const targetLabel = run.flowSlug ?? flowSlug ?? 'Test suite';
+            const targetLabel =
+              run.flowSlug ??
+              singleSlug ??
+              (run.flowSlugs && run.flowSlugs.length > 1
+                ? `${run.flowSlugs.length} flows`
+                : multiSlugs
+                  ? `${multiSlugs.length} flows`
+                  : 'Test suite');
             const secs = (run.durationMs / 1000).toFixed(1);
             const summary =
               run.status === 'passed'
@@ -604,6 +622,7 @@ export function App() {
                     lastLiveRun={lastLiveRun}
                     onClearLogs={clearLiveRun}
                     onRunFlow={(slug, opts) => void handleRun(slug, opts)}
+                    onRunFlows={(slugs, opts) => void handleRun(slugs, opts)}
                     onRefresh={refreshAll}
                     onNotify={notify}
                     onOpenNewFlow={() => setTab('builder')}

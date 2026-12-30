@@ -601,7 +601,12 @@ export function OverviewView({
                     <tr key={run.runId}>
                       <th scope="row" className="px-5 py-3 text-[0.8125rem] font-semibold">
                         <span style={{ color: 'var(--hg-text)' }}>
-                          {run.flowSlug ?? run.specFilter ?? 'Full test suite'}
+                          {run.flowSlug ??
+                            (run.flowSlugs && run.flowSlugs.length > 1
+                              ? `${run.flowSlugs.length} flows (${run.flowSlugs.slice(0, 2).join(', ')}${run.flowSlugs.length > 2 ? ', …' : ''})`
+                              : run.specFilters && run.specFilters.length > 1
+                                ? `${run.specFilters.length} specs`
+                                : (run.specFilter ?? 'Full test suite'))}
                         </span>
                       </th>
                       <td className="px-4 py-3">

@@ -31,6 +31,7 @@ import { DiffBlock } from './DiffBlock';
 import { ModalDialog } from './ModalDialog';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
+import { Checkbox } from './ui/checkbox';
 import { Input } from './ui/input';
 import { Switch } from './ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
@@ -49,6 +50,7 @@ interface FlowsViewProps {
   lastLiveRun: RunRecord | null;
   onClearLogs: () => void;
   onRunFlow: (slug: string, options?: { headed?: boolean }) => void;
+  onRunFlows: (slugs?: string[], options?: { headed?: boolean }) => void;
   onRefresh: () => void;
   onNotify: (msg: string) => void;
   onOpenNewFlow: () => void;
@@ -69,6 +71,7 @@ export function FlowsView({
   lastLiveRun,
   onClearLogs,
   onRunFlow,
+  onRunFlows,
   onRefresh,
   onNotify,
   onOpenNewFlow,
@@ -77,6 +80,7 @@ export function FlowsView({
   const [selectedSlug, setSelectedSlug] = useState<string | null>(
     initialSelectedSlug ?? flows[0]?.slug ?? null,
   );
+  const [checkedSlugs, setCheckedSlugs] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [watchBrowser, setWatchBrowser] = useState(false);
   const logRef = useRef<HTMLPreElement>(null);
@@ -86,6 +90,15 @@ export function FlowsView({
       setSelectedSlug(initialSelectedSlug);
     }
   }, [initialSelectedSlug]);
+
+  // Keep batch selection in sync when flows are added, removed, or projects switch.
+  useEffect(() => {
+    const valid = new Set(flows.map((f) => f.slug));
+    setCheckedSlugs((prev) => {
+      const next = prev.filter((slug) => valid.has(slug));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [flows]);
 
   const [specCode, setSpecCode] = useState<string | null>(null);
   const [loadingCode, setLoadingCode] = useState(false);
@@ -133,15 +146,47 @@ export function FlowsView({
 
   const isRunningThisFlow =
     isRunning && (runningFlowSlug === null || runningFlowSlug === activeSlug);
+  const isRunningBatch = isRunning && runningFlowSlug === null;
   const liveOutputMatchesSelected =
     activeSlug !== null &&
     (runningFlowSlug === activeSlug ||
-      runningFlowSlug === null ||
+      ((isRunning || lastLiveRun === null) && runningFlowSlug === null) ||
       lastLiveRun?.flowSlug === activeSlug ||
-      (selectedFlow !== null && lastLiveRun?.specFilter === selectedFlow.specFile));
+      lastLiveRun?.specFilter === null ||
+      Boolean(lastLiveRun?.flowSlugs?.includes(activeSlug)) ||
+      (selectedFlow !== null &&
+        (lastLiveRun?.specFilter === selectedFlow.specFile ||
+          Boolean(lastLiveRun?.specFilters?.includes(selectedFlow.specFile)))));
   const showLiveConsole =
     liveOutputMatchesSelected &&
     (isRunning || Boolean(liveLogs) || Boolean(liveStatus) || lastLiveRun !== null);
+
+  const checkedSet = new Set(checkedSlugs);
+  const filteredSelectedCount = filteredFlows.filter((f) => checkedSet.has(f.slug)).length;
+  const allFilteredSelected =
+    filteredFlows.length > 0 && filteredSelectedCount === filteredFlows.length;
+  const someFilteredSelected =
+    filteredSelectedCount > 0 && filteredSelectedCount < filteredFlows.length;
+
+  const toggleCheckedSlug = (slug: string, nextChecked: boolean) => {
+    setCheckedSlugs((prev) => {
+      if (nextChecked) {
+        return prev.includes(slug) ? prev : [...prev, slug];
+      }
+      return prev.filter((s) => s !== slug);
+    });
+  };
+
+  const toggleSelectAllFiltered = (nextChecked: boolean) => {
+    const filteredSlugs = filteredFlows.map((f) => f.slug);
+    setCheckedSlugs((prev) => {
+      if (nextChecked) {
+        return Array.from(new Set([...prev, ...filteredSlugs]));
+      }
+      const remove = new Set(filteredSlugs);
+      return prev.filter((s) => !remove.has(s));
+    });
+  };
 
   useEffect(() => {
     if (logRef.current && isRunning && liveLogs.length > 0) {
@@ -331,10 +376,46 @@ export function FlowsView({
           </p>
         </div>
 
-        <Button type="button" onClick={onOpenNewFlow}>
-          <Plus aria-hidden="true" />
-          New flow (AI)
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {flows.length > 0 ? (
+            <Button
+              type="button"
+              variant={checkedSlugs.length > 0 ? 'default' : 'outline'}
+              disabled={isRunning}
+              onClick={() =>
+                onRunFlows(checkedSlugs.length > 0 ? checkedSlugs : undefined, {
+                  headed: watchBrowser,
+                })
+              }
+            >
+              {isRunningBatch ? (
+                <>
+                  <Loader2 aria-hidden="true" className="animate-spin" />
+                  Running...
+                </>
+              ) : checkedSlugs.length > 0 ? (
+                <>
+                  <Play aria-hidden="true" className="fill-current" />
+                  Run selected ({checkedSlugs.length}) · $0
+                </>
+              ) : (
+                <>
+                  <Play aria-hidden="true" className="fill-current" />
+                  Run all ({flows.length}) · $0
+                </>
+              )}
+            </Button>
+          ) : null}
+
+          <Button
+            type="button"
+            variant={checkedSlugs.length > 0 ? 'outline' : 'default'}
+            onClick={onOpenNewFlow}
+          >
+            <Plus aria-hidden="true" />
+            New flow (AI)
+          </Button>
+        </div>
       </header>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -355,6 +436,39 @@ export function FlowsView({
             />
           </div>
 
+          {filteredFlows.length > 1 || checkedSlugs.length > 0 ? (
+            <div className="flex items-center justify-between gap-2 px-1 text-[0.72rem] text-muted-foreground">
+              <label
+                htmlFor="flows-select-all"
+                className="inline-flex cursor-pointer items-center gap-2 font-medium text-foreground-2"
+              >
+                <Checkbox
+                  id="flows-select-all"
+                  disabled={isRunning}
+                  checked={
+                    allFilteredSelected ? true : someFilteredSelected ? 'indeterminate' : false
+                  }
+                  onCheckedChange={(checked) => toggleSelectAllFiltered(checked === true)}
+                />
+                <span>
+                  {checkedSlugs.length > 0
+                    ? `${checkedSlugs.length} selected`
+                    : `Select all (${filteredFlows.length})`}
+                </span>
+              </label>
+              {checkedSlugs.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={isRunning}
+                  onClick={() => setCheckedSlugs([])}
+                  className="cursor-pointer rounded px-1.5 py-0.5 text-[0.72rem] font-medium text-foreground-2 transition hover:bg-muted hover:text-foreground disabled:opacity-50"
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
           {filteredFlows.length === 0 ? (
             <div className="rounded-xl border border-dashed p-6 text-center text-[0.75rem] text-foreground-2">
               {flows.length === 0
@@ -365,46 +479,71 @@ export function FlowsView({
             <div className="space-y-2">
               {filteredFlows.map((flow) => {
                 const active = selectedFlow?.slug === flow.slug;
+                const isChecked = checkedSet.has(flow.slug);
                 return (
-                  <button
+                  <div
                     key={flow.slug}
-                    type="button"
-                    onClick={() => setSelectedSlug(flow.slug)}
                     className={cn(
-                      'w-full cursor-pointer rounded-xl border bg-card p-3.5 text-left shadow-xs transition-all hover:border-border-strong',
-                      active ? 'border-ring bg-accent' : 'border-border',
+                      'flex items-start gap-2.5 rounded-xl border bg-card p-3.5 shadow-xs transition-all hover:border-border-strong',
+                      active
+                        ? 'border-ring bg-accent'
+                        : isChecked
+                          ? 'border-ring/50 bg-secondary'
+                          : 'border-border',
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={cn(
-                          'truncate text-[0.875rem] font-semibold',
-                          active ? 'text-accent-foreground' : 'text-foreground',
-                        )}
-                      >
-                        {flow.name}
-                      </span>
-                      {flow.lastRunStatus === 'passed' ? (
-                        <CheckCircle2
-                          aria-hidden="true"
-                          className="h-4 w-4 shrink-0 text-success"
-                        />
-                      ) : flow.lastRunStatus ? (
-                        <XCircle aria-hidden="true" className="h-4 w-4 shrink-0 text-destructive" />
-                      ) : (
+                    {flows.length > 1 ? (
+                      <Checkbox
+                        checked={isChecked}
+                        disabled={isRunning}
+                        onCheckedChange={(checked) =>
+                          toggleCheckedSlug(flow.slug, checked === true)
+                        }
+                        aria-label={`Select ${flow.name} for batch run`}
+                        className="mt-0.5 shrink-0"
+                      />
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSlug(flow.slug)}
+                      className="min-w-0 flex-1 cursor-pointer text-left"
+                    >
+                      <div className="flex items-center justify-between gap-2">
                         <span
-                          aria-hidden="true"
-                          className="h-2 w-2 shrink-0 rounded-full bg-border-strong"
-                        />
-                      )}
-                    </div>
-                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[0.6875rem]">
-                      <span className="truncate font-mono text-foreground-2">{flow.specFile}</span>
-                      <Badge variant="secondary" className="shrink-0 px-1.5 py-0.5">
-                        {flow.createdBy === 'ai' ? 'AI compiled' : 'Manual'}
-                      </Badge>
-                    </div>
-                  </button>
+                          className={cn(
+                            'truncate text-[0.875rem] font-semibold',
+                            active ? 'text-accent-foreground' : 'text-foreground',
+                          )}
+                        >
+                          {flow.name}
+                        </span>
+                        {flow.lastRunStatus === 'passed' ? (
+                          <CheckCircle2
+                            aria-hidden="true"
+                            className="h-4 w-4 shrink-0 text-success"
+                          />
+                        ) : flow.lastRunStatus ? (
+                          <XCircle
+                            aria-hidden="true"
+                            className="h-4 w-4 shrink-0 text-destructive"
+                          />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="h-2 w-2 shrink-0 rounded-full bg-border-strong"
+                          />
+                        )}
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[0.6875rem]">
+                        <span className="truncate font-mono text-foreground-2">
+                          {flow.specFile}
+                        </span>
+                        <Badge variant="secondary" className="shrink-0 px-1.5 py-0.5">
+                          {flow.createdBy === 'ai' ? 'AI compiled' : 'Manual'}
+                        </Badge>
+                      </div>
+                    </button>
+                  </div>
                 );
               })}
             </div>

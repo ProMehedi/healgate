@@ -167,7 +167,9 @@ export interface RunRecord {
   exitCode: number;
   tokensUsed: 0;
   flowSlug: string | null;
+  flowSlugs?: string[];
   specFilter: string | null;
+  specFilters?: string[];
   command: string;
   testCounts: {
     total: number;
