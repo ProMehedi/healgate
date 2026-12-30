@@ -18,9 +18,12 @@ export interface StudioModuleLike {
 export interface StudioDispatchOptions {
   version: string;
   io: StudioCliIo;
+  nodeVersion?: string;
   loadLocalStudio?: () => Promise<StudioModuleLike | null>;
   spawnNpxStudio?: (version: string, argv: string[]) => Promise<number>;
 }
+
+const STUDIO_MIN_NODE_MAJOR = 22;
 
 export function isStudioCommand(cmd: string | undefined): boolean {
   return cmd !== undefined && STUDIO_COMMANDS.has(cmd);
@@ -85,6 +88,17 @@ export async function dispatchStudioCommand(
   argv: string[],
   options: StudioDispatchOptions,
 ): Promise<number> {
+  const rawNodeVer = options.nodeVersion ?? process.versions.node;
+  const nodeMajor = Number.parseInt(rawNodeVer.replace(/^v/, '').split('.')[0] ?? '0', 10);
+  if (Number.isFinite(nodeMajor) && nodeMajor > 0 && nodeMajor < STUDIO_MIN_NODE_MAJOR) {
+    const cmdName = argv[0] ?? 'studio';
+    options.io.stderr(
+      `healgate ${cmdName}: requires Node.js >= ${STUDIO_MIN_NODE_MAJOR} (detected v${rawNodeVer.replace(/^v/, '')}).\n` +
+        'Upgrade Node.js to >= 22 for Studio commands (healgate triage and healgate demo work on Node >= 20).\n',
+    );
+    return 2;
+  }
+
   const loader = options.loadLocalStudio ?? defaultLoadLocalStudio;
   const local = await loader();
   if (local) {

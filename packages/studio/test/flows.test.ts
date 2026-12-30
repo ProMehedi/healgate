@@ -119,6 +119,26 @@ describe('flows store & spec discovery', () => {
     expect(fs.existsSync(specPath)).toBe(false);
   });
 
+  it('deletes untracked spec files by slug when deleteSpec is set (B3)', () => {
+    const dir = makeTempProject();
+    fs.mkdirSync(path.join(dir, 'tests'), { recursive: true });
+    const specPath = path.join(dir, 'tests', 'existing.spec.ts');
+    fs.writeFileSync(
+      specPath,
+      "import { test } from '@playwright/test';\ntest('x', () => {});\n",
+      'utf8',
+    );
+
+    expect(loadFlow(dir, 'existing')).toBeNull();
+
+    expect(deleteFlow(dir, 'existing', { deleteSpec: false, testDir: 'tests' })).toBe(false);
+    expect(fs.existsSync(specPath)).toBe(true);
+
+    expect(deleteFlow(dir, 'existing', { deleteSpec: true, testDir: 'tests' })).toBe(true);
+    expect(fs.existsSync(specPath)).toBe(false);
+    expect(deleteFlow(dir, 'existing', { deleteSpec: true, testDir: 'tests' })).toBe(false);
+  });
+
   it('detects duplicate flow names case-insensitively and across slug collisions', () => {
     const dir = makeTempProject();
     saveFlow(dir, {

@@ -1,5 +1,14 @@
-import { Activity, FileCode2, LayoutGrid, Moon, Plus, Settings, Sun } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Activity,
+  ChevronRight,
+  FileCode2,
+  LayoutGrid,
+  Moon,
+  Plus,
+  Settings,
+  Sun,
+} from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   fetchFlows,
   fetchProject,
@@ -10,13 +19,24 @@ import {
   streamTestRun,
 } from './api';
 import { AddProjectModal } from './components/AddProjectModal';
-import { FlowBuilderView } from './components/FlowBuilderView';
-import { FlowsView } from './components/FlowsView';
 import { OverviewView } from './components/OverviewView';
 import { ProjectSwitcher } from './components/ProjectSwitcher';
-import { RunInspectorView } from './components/RunInspectorView';
-import { type SettingsSectionId, SettingsView } from './components/SettingsView';
+import type { SettingsSectionId } from './components/SettingsView';
 import { Button } from './components/ui/button';
+
+const FlowBuilderView = lazy(() =>
+  import('./components/FlowBuilderView').then((m) => ({ default: m.FlowBuilderView })),
+);
+const FlowsView = lazy(() =>
+  import('./components/FlowsView').then((m) => ({ default: m.FlowsView })),
+);
+const RunInspectorView = lazy(() =>
+  import('./components/RunInspectorView').then((m) => ({ default: m.RunInspectorView })),
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView })),
+);
+
 import { useTheme } from './theme';
 import type {
   FlowItem,
@@ -288,12 +308,30 @@ export function App() {
                 healgate
               </div>
             </div>
-            {isRunning ? (
-              <span
-                title="Test run active"
-                className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500"
-              />
-            ) : null}
+            <div className="flex items-center gap-2">
+              {isRunning ? (
+                <span
+                  title="Test run active"
+                  className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500"
+                />
+              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={toggleTheme}
+                aria-label={
+                  resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
+                }
+                className="md:hidden"
+              >
+                {resolvedTheme === 'dark' ? (
+                  <Sun aria-hidden="true" className="h-4 w-4 text-amber-400" />
+                ) : (
+                  <Moon aria-hidden="true" className="h-4 w-4 text-indigo-500" />
+                )}
+              </Button>
+            </div>
           </div>
           <ProjectSwitcher
             activeProject={activeProject}
@@ -312,7 +350,7 @@ export function App() {
 
         <nav
           aria-label="Primary"
-          className="flex flex-1 flex-row gap-1 p-3 md:flex-col md:space-y-0.5"
+          className="flex flex-1 flex-row gap-1 overflow-x-auto p-3 md:flex-col md:overflow-visible md:space-y-0.5"
         >
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -323,7 +361,7 @@ export function App() {
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => setTab(item.id)}
-                className="hg-nav-item flex-1 cursor-pointer md:flex-none"
+                className="hg-nav-item shrink-0 cursor-pointer md:w-full"
               >
                 <span className="flex min-w-0 items-center gap-2.5">
                   <Icon
@@ -391,11 +429,11 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => openSettingsSection('auth')}
-                  className="mt-1.5 flex w-full cursor-pointer items-center justify-between gap-2 rounded text-left transition hover:opacity-85"
+                  className="-mx-1.5 mt-1 flex min-h-6 w-[calc(100%+0.75rem)] cursor-pointer items-center justify-between gap-2 rounded-md px-1.5 py-1 text-left transition hover:bg-muted"
                 >
                   <span style={{ color: 'var(--hg-rail-muted)' }}>Session</span>
                   <span
-                    className="inline-flex items-center gap-1.5 font-medium"
+                    className="inline-flex items-center gap-1 font-medium"
                     style={{ color: 'var(--hg-rail-heading)' }}
                   >
                     <span
@@ -403,7 +441,12 @@ export function App() {
                       className={`h-1.5 w-1.5 rounded-full${project.captureActive ? ' animate-pulse' : ''}`}
                       style={{ background: authDotColor }}
                     />
-                    {authLabel}
+                    <span>{authLabel}</span>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="h-3 w-3 opacity-55"
+                      style={{ color: 'var(--hg-rail-muted)' }}
+                    />
                   </span>
                 </button>
               ) : null}
@@ -515,93 +558,101 @@ export function App() {
                 />
               ) : null}
 
-              {tab === 'builder' ? (
-                <FlowBuilderView
-                  project={project}
-                  flows={flows}
-                  settings={settings}
-                  theme={resolvedTheme}
-                  onBack={() => setTab('flows')}
-                  onOpenSettings={() => openSettingsSection('ai')}
-                  onOpenAuthSettings={() => openSettingsSection('auth')}
-                  onCreated={(slug) => {
-                    setSelectedFlowSlug(slug);
-                    setTab('flows');
-                  }}
-                  onInspectRun={(runId) => {
-                    setSelectedRunId(runId);
-                    setTab('runs');
-                  }}
-                  onRunFlow={(slug, opts) => {
-                    setSelectedFlowSlug(slug);
-                    setTab('flows');
-                    void handleRun(slug, opts);
-                  }}
-                  onRefresh={refreshAll}
-                />
-              ) : null}
+              <Suspense
+                fallback={
+                  <div className="py-16 text-center text-sm" style={{ color: 'var(--hg-text-2)' }}>
+                    Loading view...
+                  </div>
+                }
+              >
+                {tab === 'builder' ? (
+                  <FlowBuilderView
+                    project={project}
+                    flows={flows}
+                    settings={settings}
+                    theme={resolvedTheme}
+                    onBack={() => setTab('flows')}
+                    onOpenSettings={() => openSettingsSection('ai')}
+                    onOpenAuthSettings={() => openSettingsSection('auth')}
+                    onCreated={(slug) => {
+                      setSelectedFlowSlug(slug);
+                      setTab('flows');
+                    }}
+                    onInspectRun={(runId) => {
+                      setSelectedRunId(runId);
+                      setTab('runs');
+                    }}
+                    onRunFlow={(slug, opts) => {
+                      setSelectedFlowSlug(slug);
+                      setTab('flows');
+                      void handleRun(slug, opts);
+                    }}
+                    onRefresh={refreshAll}
+                  />
+                ) : null}
 
-              {tab === 'flows' ? (
-                <FlowsView
-                  flows={flows}
-                  initialSelectedSlug={selectedFlowSlug}
-                  settings={settings}
-                  theme={resolvedTheme}
-                  isRunning={isRunning}
-                  runningFlowSlug={runningFlowSlug}
-                  liveStatus={liveStatus}
-                  liveLogs={liveLogs}
-                  lastLiveRun={lastLiveRun}
-                  onClearLogs={clearLiveRun}
-                  onRunFlow={(slug, opts) => void handleRun(slug, opts)}
-                  onRefresh={refreshAll}
-                  onNotify={notify}
-                  onOpenNewFlow={() => setTab('builder')}
-                  onInspectRun={(runId) => {
-                    setSelectedRunId(runId);
-                    setTab('runs');
-                  }}
-                />
-              ) : null}
+                {tab === 'flows' ? (
+                  <FlowsView
+                    flows={flows}
+                    initialSelectedSlug={selectedFlowSlug}
+                    settings={settings}
+                    theme={resolvedTheme}
+                    isRunning={isRunning}
+                    runningFlowSlug={runningFlowSlug}
+                    liveStatus={liveStatus}
+                    liveLogs={liveLogs}
+                    lastLiveRun={lastLiveRun}
+                    onClearLogs={clearLiveRun}
+                    onRunFlow={(slug, opts) => void handleRun(slug, opts)}
+                    onRefresh={refreshAll}
+                    onNotify={notify}
+                    onOpenNewFlow={() => setTab('builder')}
+                    onInspectRun={(runId) => {
+                      setSelectedRunId(runId);
+                      setTab('runs');
+                    }}
+                  />
+                ) : null}
 
-              {tab === 'runs' ? (
-                <RunInspectorView
-                  runs={runs}
-                  selectedRunId={selectedRunId}
-                  theme={resolvedTheme}
-                  activeProjectKind={activeProject?.kind ?? null}
-                  onSelectRun={setSelectedRunId}
-                  isRunning={isRunning}
-                  liveStatus={liveStatus}
-                  liveLogs={liveLogs}
-                  onRerun={(slug, opts) => void handleRun(slug, opts)}
-                  onRefresh={refreshAll}
-                  onNotify={notify}
-                />
-              ) : null}
+                {tab === 'runs' ? (
+                  <RunInspectorView
+                    runs={runs}
+                    selectedRunId={selectedRunId}
+                    theme={resolvedTheme}
+                    activeProjectKind={activeProject?.kind ?? null}
+                    onSelectRun={setSelectedRunId}
+                    isRunning={isRunning}
+                    liveStatus={liveStatus}
+                    liveLogs={liveLogs}
+                    onRerun={(slug, opts) => void handleRun(slug, opts)}
+                    onRefresh={refreshAll}
+                    onNotify={notify}
+                  />
+                ) : null}
 
-              {tab === 'settings' && settings ? (
-                <SettingsView
-                  key={activeProject?.id ?? 'none'}
-                  settings={settings}
-                  activeProject={activeProject}
-                  authSession={project.auth ?? null}
-                  isRunning={isRunning}
-                  section={settingsSection}
-                  onSectionChange={setSettingsSection}
-                  canRemoveProject={(projects?.projects.length ?? 0) > 1}
-                  initialDevCommand={
-                    project.config?.devCommand ?? project.detected?.devCommand ?? null
-                  }
-                  themePreference={preference}
-                  systemTheme={systemTheme}
-                  onChangeTheme={setPreference}
-                  onUpdated={(next) => setSettings(next)}
-                  onNotify={notify}
-                  onProjectChanged={handleProjectSwitched}
-                  onAuthChanged={refreshAll}
-                />
-              ) : null}
+                {tab === 'settings' && settings ? (
+                  <SettingsView
+                    key={activeProject?.id ?? 'none'}
+                    settings={settings}
+                    activeProject={activeProject}
+                    authSession={project.auth ?? null}
+                    isRunning={isRunning}
+                    section={settingsSection}
+                    onSectionChange={setSettingsSection}
+                    canRemoveProject={(projects?.projects.length ?? 0) > 1}
+                    initialDevCommand={
+                      project.config?.devCommand ?? project.detected?.devCommand ?? null
+                    }
+                    themePreference={preference}
+                    systemTheme={systemTheme}
+                    onChangeTheme={setPreference}
+                    onUpdated={(next) => setSettings(next)}
+                    onNotify={notify}
+                    onProjectChanged={handleProjectSwitched}
+                    onAuthChanged={refreshAll}
+                  />
+                ) : null}
+              </Suspense>
             </>
           )}
         </div>

@@ -6,8 +6,10 @@ import {
   assertValidProfile,
   clearAuthSession,
   ensureUrlWorkspaceStorageStateConfig,
+  filterStorageStateToAllowedHosts,
   getAuthSessionStatus,
   getAuthStatePath,
+  getRegistrableHost,
   isPlaywrightConfigWiredForAuth,
   type PlaywrightStorageState,
   resolveActiveAuthStatePath,
@@ -159,6 +161,140 @@ describe('auth-store', () => {
       expect(() => getAuthStatePath(dir, bad)).toThrow(/Invalid auth profile/);
     }
     expect(assertValidProfile('admin-user_1')).toBe('admin-user_1');
+  });
+
+  it('reports the httpOnly session expiry over short-lived analytics cookies (B7)', () => {
+    const dir = makeTempDir();
+    const nowMs = Date.parse('2026-06-01T12:00:00.000Z');
+    const nowSec = Math.floor(nowMs / 1000);
+
+    const status = saveAuthStorageState(
+      dir,
+      {
+        cookies: [
+          {
+            name: 'session',
+            value: 'auth-session-value',
+            domain: 'app.example.com',
+            path: '/',
+            expires: nowSec + 30 * 86_400,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'Lax',
+          },
+          {
+            name: '_ga_tmp',
+            value: 'analytics-value',
+            domain: '.app.example.com',
+            path: '/',
+            expires: nowSec + 1800,
+            httpOnly: false,
+            secure: false,
+            sameSite: 'Lax',
+          },
+        ],
+        origins: [],
+      },
+      'default',
+      nowMs,
+    );
+
+    expect(status.expired).toBe(false);
+    expect(status.expiresAt).toBe(new Date((nowSec + 30 * 86_400) * 1000).toISOString());
+  });
+
+  it('falls back to the longest future expiry when no cookie is httpOnly', () => {
+    const dir = makeTempDir();
+    const nowMs = Date.parse('2026-06-01T12:00:00.000Z');
+    const nowSec = Math.floor(nowMs / 1000);
+
+    const status = saveAuthStorageState(
+      dir,
+      {
+        cookies: [
+          {
+            name: 'short_pref',
+            value: 'a',
+            domain: 'app.example.com',
+            path: '/',
+            expires: nowSec + 1800,
+            httpOnly: false,
+            secure: true,
+            sameSite: 'Lax',
+          },
+          {
+            name: 'long_pref',
+            value: 'b',
+            domain: 'app.example.com',
+            path: '/',
+            expires: nowSec + 10 * 86_400,
+            httpOnly: false,
+            secure: true,
+            sameSite: 'Lax',
+          },
+        ],
+        origins: [],
+      },
+      'default',
+      nowMs,
+    );
+
+    expect(status.expired).toBe(false);
+    expect(status.expiresAt).toBe(new Date((nowSec + 10 * 86_400) * 1000).toISOString());
+  });
+
+  it('computes registrable hosts and filters storage state to allowed app hosts (S3)', () => {
+    expect(getRegistrableHost('app.example.com')).toBe('example.com');
+    expect(getRegistrableHost('.google.com')).toBe('google.com');
+    expect(getRegistrableHost('localhost')).toBe('localhost');
+    expect(getRegistrableHost('127.0.0.1')).toBe('127.0.0.1');
+
+    const filtered = filterStorageStateToAllowedHosts(
+      {
+        cookies: [
+          {
+            name: 'session',
+            value: 'keep-me',
+            domain: 'app.example.com',
+            path: '/',
+            expires: -1,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'Lax',
+          },
+          {
+            name: 'SID',
+            value: 'drop-me',
+            domain: '.google.com',
+            path: '/',
+            expires: -1,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'None',
+          },
+        ],
+        origins: [
+          {
+            origin: 'https://app.example.com',
+            localStorage: [{ name: 'token', value: 'keep' }],
+          },
+          {
+            origin: 'https://accounts.google.com',
+            localStorage: [{ name: 'g_state', value: 'drop' }],
+          },
+        ],
+      },
+      ['example.com'],
+    );
+
+    expect(filtered.cookies.map((c) => c.name)).toEqual(['session']);
+    expect(filtered.origins.map((o) => o.origin)).toEqual(['https://app.example.com']);
+
+    // Multi-part public suffixes must not collapse unrelated tenants or .co.uk domains together
+    expect(getRegistrableHost('app.myshop.co.uk')).toBe('myshop.co.uk');
+    expect(getRegistrableHost('accounts.google.co.uk')).toBe('google.co.uk');
+    expect(getRegistrableHost('preview.myapp.vercel.app')).toBe('myapp.vercel.app');
+    expect(getRegistrableHost('evil.vercel.app')).toBe('evil.vercel.app');
   });
 
   it('rejects malformed storageState payloads and handles corrupt files gracefully', () => {

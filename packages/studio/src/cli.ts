@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
@@ -874,92 +875,123 @@ async function handleAuthCommand(args: string[], io: CliIo): Promise<number> {
   // subcmd === 'login'
   try {
     const { startAuthCapture } = await import('./ai/auth-capture.js');
-    let closedByUser = false;
-    let rl: readline.Interface | null = null;
-    const capture = await startAuthCapture({
-      projectDir,
-      startPath: typeof values.path === 'string' ? values.path : undefined,
-      profile,
-      onStatus: (msg) => {
-        if (!asJson) io.stdout(`${msg}\n`);
-      },
-      onClosed: () => {
-        closedByUser = true;
-        rl?.close();
-      },
-    });
-
-    if (!asJson) {
-      io.stdout(
-        [
-          '',
-          `Chromium opened at ${capture.targetUrl}`,
-          'Complete sign-in in the browser window (OAuth, 2FA, passkeys all work).',
-          'Press Enter here when signed in to save your session (Ctrl+C to cancel).',
-          '',
-        ].join('\n'),
-      );
-    }
-
-    const exitCode = await new Promise<number>((resolve) => {
-      let settled = false;
-      const finish = (code: number) => {
-        if (settled) return;
-        settled = true;
-        process.off('SIGINT', onSignal);
-        process.off('SIGTERM', onSignal);
-        rl?.close();
-        resolve(code);
-      };
-
-      const onSignal = () => {
-        if (!asJson) io.stdout('\nCancelling login capture...\n');
-        void capture.cancel().finally(() => finish(130));
-      };
-
-      process.once('SIGINT', onSignal);
-      process.once('SIGTERM', onSignal);
-
-      rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-      rl.on('line', () => {
-        void (async () => {
-          try {
-            const saved = await capture.save();
-            if (asJson) {
-              io.stdout(`${JSON.stringify(saved, null, 2)}\n`);
-            } else {
-              io.stdout(`\n${formatAuthStatusSummary(saved)}`);
-            }
-            finish(0);
-          } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : String(err);
-            io.stderr(`healgate auth login: ${msg}\n`);
-            if (!capture.isOpen()) {
-              finish(1);
-            } else if (!asJson) {
-              io.stdout('Press Enter again once sign-in is complete (or Ctrl+C to cancel).\n');
-            }
-          }
-        })();
-      });
-
-      rl.on('close', () => {
-        if (settled) return;
-        if (closedByUser || !capture.isOpen()) {
-          io.stderr('healgate auth login: browser window closed before saving session.\n');
-          finish(1);
-        } else {
-          void capture.cancel().finally(() => finish(1));
-        }
-      });
-    });
-
-    return exitCode;
+    return await runAuthLoginCapture(
+      async (onClosed) =>
+        startAuthCapture({
+          projectDir,
+          startPath: typeof values.path === 'string' ? values.path : undefined,
+          profile,
+          onStatus: (msg) => {
+            if (!asJson) io.stdout(`${msg}\n`);
+          },
+          onClosed,
+        }),
+      { asJson, io },
+    );
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     io.stderr(`healgate auth login: ${msg}\n`);
     return 1;
   }
+}
+
+export interface AuthLoginCaptureSession {
+  targetUrl: string;
+  isOpen(): boolean;
+  save(): Promise<AuthSessionStatus>;
+  cancel(): Promise<void>;
+}
+
+export async function runAuthLoginCapture(
+  startCapture: (onClosed: () => void) => Promise<AuthLoginCaptureSession>,
+  opts: { asJson: boolean; io: CliIo; input?: Readable; output?: Writable },
+): Promise<number> {
+  let closedByUser = false;
+  let saving = false;
+  let rl: readline.Interface | null = null;
+  const capture = await startCapture(() => {
+    if (saving) return;
+    closedByUser = true;
+    rl?.close();
+  });
+
+  if (!opts.asJson) {
+    opts.io.stdout(
+      [
+        '',
+        `Chromium opened at ${capture.targetUrl}`,
+        'Complete sign-in in the browser window (OAuth, 2FA, passkeys all work).',
+        'Press Enter here when signed in to save your session (Ctrl+C to cancel).',
+        '',
+      ].join('\n'),
+    );
+  }
+
+  const exitCode = await new Promise<number>((resolve) => {
+    let settled = false;
+    const finish = (code: number) => {
+      if (settled) return;
+      settled = true;
+      process.off('SIGINT', onSignal);
+      process.off('SIGTERM', onSignal);
+      rl?.close();
+      resolve(code);
+    };
+
+    const onSignal = () => {
+      if (!opts.asJson) opts.io.stdout('\nCancelling login capture...\n');
+      void capture.cancel().finally(() => finish(130));
+    };
+
+    process.once('SIGINT', onSignal);
+    process.once('SIGTERM', onSignal);
+
+    rl = readline.createInterface({
+      input: opts.input ?? process.stdin,
+      output: opts.output ?? process.stdout,
+    });
+    rl.on('line', () => {
+      if (saving || settled) return;
+      void (async () => {
+        try {
+          saving = true;
+          const saved = await capture.save();
+          saving = false;
+          if (opts.asJson) {
+            opts.io.stdout(`${JSON.stringify(saved, null, 2)}\n`);
+          } else {
+            opts.io.stdout(`\n${formatAuthStatusSummary(saved)}`);
+          }
+          finish(0);
+        } catch (err: unknown) {
+          saving = false;
+          const msg = err instanceof Error ? err.message : String(err);
+          opts.io.stderr(`healgate auth login: ${msg}\n`);
+          if (!capture.isOpen()) {
+            finish(1);
+          } else if (!opts.asJson) {
+            opts.io.stdout('Press Enter again once sign-in is complete (or Ctrl+C to cancel).\n');
+          }
+        }
+      })();
+    });
+
+    rl.on('close', () => {
+      if (settled) return;
+      if (closedByUser || !capture.isOpen()) {
+        opts.io.stderr('healgate auth login: browser window closed before saving session.\n');
+        finish(1);
+      } else {
+        void capture.cancel().finally(() => finish(1));
+      }
+    });
+
+    if (closedByUser) {
+      rl.close();
+    }
+  });
+
+  return exitCode;
 }
 
 export async function runCli(argv: string[], io?: CliIo): Promise<number> {

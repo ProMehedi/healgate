@@ -165,12 +165,82 @@ export function isPlaywrightConfigWiredForAuth(projectDir: string): boolean {
   }
 }
 
+const MULTI_PART_PUBLIC_SUFFIXES = new Set([
+  'co.uk',
+  'org.uk',
+  'ac.uk',
+  'gov.uk',
+  'com.au',
+  'net.au',
+  'org.au',
+  'co.jp',
+  'ne.jp',
+  'or.jp',
+  'co.nz',
+  'co.in',
+  'com.br',
+  'com.sg',
+  'com.hk',
+  'co.kr',
+  'com.mx',
+  'com.tr',
+  'com.tw',
+  'co.za',
+  'com.bd',
+  'vercel.app',
+  'netlify.app',
+  'pages.dev',
+  'onrender.com',
+  'fly.dev',
+  'herokuapp.com',
+  'web.app',
+  'firebaseapp.com',
+  'github.io',
+  'azurewebsites.net',
+  'amplifyapp.com',
+  'railway.app',
+  'replit.app',
+  'supabase.co',
+]);
+
+export function getRegistrableHost(host: string): string {
+  const clean = host.toLowerCase().replace(/^\.+/, '').replace(/\.$/, '');
+  if (clean.includes(':')) return clean;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(clean)) return clean;
+  const parts = clean.split('.').filter(Boolean);
+  if (parts.length <= 2) return parts.join('.');
+  const lastTwo = parts.slice(-2).join('.');
+  if (MULTI_PART_PUBLIC_SUFFIXES.has(lastTwo) && parts.length >= 3) {
+    return parts.slice(-3).join('.');
+  }
+  return lastTwo;
+}
+
+export function filterStorageStateToAllowedHosts(
+  state: PlaywrightStorageState,
+  allowedRoots: readonly string[],
+): PlaywrightStorageState {
+  if (allowedRoots.length === 0) return state;
+  return {
+    cookies: state.cookies.filter((cookie) =>
+      allowedRoots.includes(getRegistrableHost(cookie.domain)),
+    ),
+    origins: state.origins.filter((entry) => {
+      try {
+        return allowedRoots.includes(getRegistrableHost(new URL(entry.origin).hostname));
+      } catch {
+        return false;
+      }
+    }),
+  };
+}
+
 function computeExpiry(
   cookies: readonly StorageStateCookie[],
   nowMs: number,
 ): { expired: boolean; expiresAt: string | null } {
   const nowSec = nowMs / 1000;
-  const persistentExpiries: number[] = [];
+  const persistentCookies: StorageStateCookie[] = [];
   let hasSessionCookie = false;
 
   for (const cookie of cookies) {
@@ -179,26 +249,28 @@ function computeExpiry(
       Number.isFinite(cookie.expires) &&
       cookie.expires > 0
     ) {
-      persistentExpiries.push(cookie.expires);
+      persistentCookies.push(cookie);
     } else {
       hasSessionCookie = true;
     }
   }
 
-  if (persistentExpiries.length === 0) {
+  if (persistentCookies.length === 0) {
     return { expired: false, expiresAt: null };
   }
 
-  const futureExpiries = persistentExpiries.filter((exp) => exp > nowSec);
-  if (futureExpiries.length > 0) {
-    const soonestSec = Math.min(...futureExpiries);
+  const futureCookies = persistentCookies.filter((cookie) => cookie.expires > nowSec);
+  if (futureCookies.length > 0) {
+    const authLike = futureCookies.filter((cookie) => cookie.httpOnly);
+    const pool = authLike.length > 0 ? authLike : futureCookies;
+    const chosenSec = Math.max(...pool.map((cookie) => cookie.expires));
     return {
       expired: false,
-      expiresAt: new Date(soonestSec * 1000).toISOString(),
+      expiresAt: new Date(chosenSec * 1000).toISOString(),
     };
   }
 
-  const latestPastSec = Math.max(...persistentExpiries);
+  const latestPastSec = Math.max(...persistentCookies.map((cookie) => cookie.expires));
   return {
     expired: !hasSessionCookie,
     expiresAt: new Date(latestPastSec * 1000).toISOString(),

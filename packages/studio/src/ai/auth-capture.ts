@@ -4,6 +4,8 @@ import {
   type AuthSessionStatus,
   assertValidProfile,
   ensureUrlWorkspaceStorageStateConfig,
+  filterStorageStateToAllowedHosts,
+  getRegistrableHost,
   resolveActiveAuthStatePath,
   saveAuthStorageState,
 } from '../core/auth-store.js';
@@ -185,8 +187,42 @@ export async function startAuthCapture(
           'No cookies or localStorage were captured yet. Complete sign-in in the Chromium window, then click "Save session" again.',
         );
       }
+      const KNOWN_THIRD_PARTY_IDP_ROOTS = new Set([
+        'google.com',
+        'microsoftonline.com',
+        'live.com',
+        'apple.com',
+        'github.com',
+        'auth0.com',
+        'okta.com',
+      ]);
+      const allowedRoots = new Set<string>();
+      for (const candidate of [baseURL, targetUrl]) {
+        try {
+          const root = getRegistrableHost(new URL(candidate).hostname);
+          allowedRoots.add(root);
+          if (root === 'localhost') allowedRoots.add('127.0.0.1');
+          if (root === '127.0.0.1') allowedRoots.add('localhost');
+        } catch {
+          // Skip malformed URLs; the remaining hosts still constrain filtering.
+        }
+      }
+      try {
+        const currentRoot = getRegistrableHost(new URL(getCurrentUrl()).hostname);
+        if (!KNOWN_THIRD_PARTY_IDP_ROOTS.has(currentRoot)) {
+          allowedRoots.add(currentRoot);
+        }
+      } catch {
+        // Ignore non-URL states such as about:blank
+      }
+      const filteredState = filterStorageStateToAllowedHosts(rawState, [...allowedRoots]);
+      if (filteredState.cookies.length === 0 && filteredState.origins.length === 0) {
+        throw new Error(
+          `Only third-party cookies were captured (nothing for ${[...allowedRoots].join(', ')}). Complete sign-in for the target app in the Chromium window, then click "Save session" again.`,
+        );
+      }
       ensureUrlWorkspaceStorageStateConfig(projectDir);
-      const status = saveAuthStorageState(projectDir, rawState, profile);
+      const status = saveAuthStorageState(projectDir, filteredState, profile);
       await cleanup();
       return status;
     } finally {

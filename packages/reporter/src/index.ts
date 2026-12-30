@@ -391,17 +391,30 @@ export class HealGateReporter implements Reporter {
     }
   }
 
-  onEnd(_result: FullResult): void {
+  onEnd(result: FullResult): void {
     if (process.env.HEALGATE_REPRO === '1') {
       return;
     }
     try {
+      const timestamp = new Date().toISOString();
+      const storeDir = this.options.outputDir ?? path.join(this.rootDir, DEFAULT_STORE_DIR_NAME);
+      const retentionRuns = this.options.retentionRuns ?? DEFAULT_RETENTION_RUNS;
       const candidates = [...this.buffered.values()].filter((entry) => entry.hasFailure);
       if (candidates.length === 0) {
+        if (result.status === 'passed' || result.status === 'failed') {
+          writeRunBundles({
+            storeDir,
+            runId: this.runId,
+            timestamp,
+            bundles: [],
+            ...(this.shard !== undefined ? { shard: this.shard } : {}),
+            retentionRuns,
+            redactOptions: this.redactOptions,
+          });
+        }
         return;
       }
 
-      const timestamp = new Date().toISOString();
       const normalizedRootDir = this.rootDir.replaceAll('\\', '/');
       const bundles: FailureBundle[] = [];
       let anyMissingTrace = false;
@@ -491,14 +504,13 @@ export class HealGateReporter implements Reporter {
         bundles.push(redactFailureBundle(rawBundle, this.redactOptions));
       }
 
-      const storeDir = this.options.outputDir ?? path.join(this.rootDir, DEFAULT_STORE_DIR_NAME);
       const written = writeRunBundles({
         storeDir,
         runId: this.runId,
         timestamp,
         bundles,
         ...(this.shard !== undefined ? { shard: this.shard } : {}),
-        retentionRuns: this.options.retentionRuns ?? DEFAULT_RETENTION_RUNS,
+        retentionRuns,
         redactOptions: this.redactOptions,
       });
 

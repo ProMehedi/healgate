@@ -163,6 +163,120 @@ afterEach(() => {
 });
 
 describe('startAuthCapture', () => {
+  it('filters third-party OAuth/SSO cookies out of the saved session (S3)', async () => {
+    const dir = makeTempProject('https://app.example.com');
+    const mock = createMockPlaywright({
+      initialState: {
+        cookies: [
+          {
+            name: 'app_session',
+            value: 'APP_SESSION_SECRET_1',
+            domain: 'app.example.com',
+            path: '/',
+            expires: Math.floor(Date.now() / 1000) + 86_400,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'Lax',
+          },
+          {
+            name: 'idp_hint',
+            value: 'IDP_HINT_2',
+            domain: 'auth.example.com',
+            path: '/',
+            expires: -1,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'Lax',
+          },
+          {
+            name: 'SID',
+            value: 'GOOGLE_MASTER_SESSION_SECRET_3',
+            domain: '.google.com',
+            path: '/',
+            expires: Math.floor(Date.now() / 1000) + 86_400 * 30,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'None',
+          },
+          {
+            name: 'user_session',
+            value: 'GITHUB_MASTER_SESSION_SECRET_4',
+            domain: '.github.com',
+            path: '/',
+            expires: Math.floor(Date.now() / 1000) + 86_400 * 30,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'Lax',
+          },
+        ],
+        origins: [
+          {
+            origin: 'https://app.example.com',
+            localStorage: [{ name: 'jwt', value: 'APP_JWT_SECRET_5' }],
+          },
+          {
+            origin: 'https://accounts.google.com',
+            localStorage: [{ name: 'g_state', value: 'GOOGLE_STATE_SECRET_6' }],
+          },
+        ],
+      },
+    });
+
+    const capture = await startAuthCapture({
+      projectDir: dir,
+      playwrightOverride: mock.pw,
+      skipServerBoot: true,
+    });
+    const status = await capture.save();
+
+    expect(status.cookieCount).toBe(2);
+    expect(status.originCount).toBe(1);
+    expect(status.origins).toEqual(['https://app.example.com']);
+
+    const saved = JSON.parse(fs.readFileSync(getAuthStatePath(dir), 'utf8')) as {
+      cookies: Array<{ name: string; value: string; domain: string }>;
+      origins: Array<{ origin: string }>;
+    };
+    expect(saved.cookies.map((c) => c.name).sort()).toEqual(['app_session', 'idp_hint']);
+    expect(saved.origins.map((o) => o.origin)).toEqual(['https://app.example.com']);
+    const serialized = JSON.stringify(saved);
+    expect(serialized).not.toContain('GOOGLE_MASTER_SESSION_SECRET_3');
+    expect(serialized).not.toContain('GITHUB_MASTER_SESSION_SECRET_4');
+    expect(serialized).not.toContain('GOOGLE_STATE_SECRET_6');
+    expect(capture.isOpen()).toBe(false);
+  });
+
+  it('throws an actionable error when only third-party cookies were captured', async () => {
+    const dir = makeTempProject('https://app.example.com');
+    const mock = createMockPlaywright({
+      initialState: {
+        cookies: [
+          {
+            name: 'SID',
+            value: 'GOOGLE_MASTER_SESSION_SECRET_3',
+            domain: '.google.com',
+            path: '/',
+            expires: Math.floor(Date.now() / 1000) + 86_400,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'None',
+          },
+        ],
+        origins: [],
+      },
+    });
+
+    const capture = await startAuthCapture({
+      projectDir: dir,
+      playwrightOverride: mock.pw,
+      skipServerBoot: true,
+    });
+
+    await expect(capture.save()).rejects.toThrow(/third-party/i);
+    expect(capture.isOpen()).toBe(true);
+    expect(getAuthSessionStatus(dir).configured).toBe(false);
+  });
+
   it('launches headed Chromium, saves storageState securely, and cleans up browser + server', async () => {
     const dir = makeTempProject('http://localhost:3000');
     const mock = createMockPlaywright();

@@ -65,6 +65,7 @@ export interface ExploreOptions {
   modelId: string;
   headed?: boolean;
   maxSteps?: number;
+  abortSignal?: AbortSignal;
   session?: BrowserSession;
   onStep?: (message: string, step?: RecordedStep, meta?: { ok: boolean }) => void;
 }
@@ -511,6 +512,10 @@ export async function exploreAndRecord(options: ExploreOptions): Promise<Explora
     onStep,
   } = options;
 
+  if (options.abortSignal?.aborted) {
+    throw new Error('Flow exploration was cancelled.');
+  }
+
   const session =
     options.session ??
     (await createPlaywrightBrowserSession(projectDir, baseURL, headed, options.storageStatePath));
@@ -843,6 +848,7 @@ export async function exploreAndRecord(options: ExploreOptions): Promise<Explora
       model,
       temperature: 0,
       toolCallConcurrency: 1,
+      ...(options.abortSignal ? { abortSignal: options.abortSignal } : {}),
       stopWhen: [stepCountIs(maxSteps), hasToolCall('finish'), hasToolCall('cannotComplete')],
       system: [
         'You are healgate, a precise browser QA explorer that verifies a user test flow on a live web app.',
@@ -876,6 +882,9 @@ export async function exploreAndRecord(options: ExploreOptions): Promise<Explora
     const outputTokens = usage?.outputTokens ?? 0;
     const totalTokens = usage?.totalTokens ?? inputTokens + outputTokens;
 
+    if (options.abortSignal?.aborted) {
+      throw new Error('Flow exploration was cancelled.');
+    }
     if (cannotCompleteReason) {
       throw new Error(`Could not complete flow on live app: ${cannotCompleteReason}`);
     }

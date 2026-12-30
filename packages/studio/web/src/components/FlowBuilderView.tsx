@@ -9,6 +9,7 @@ import {
   Play,
   RotateCcw,
   ShieldCheck,
+  Square,
   XCircle,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -97,6 +98,12 @@ export function FlowBuilderView({
     setStartPath(defaultStartPath);
   }, [defaultStartPath]);
 
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
   const [phase, setPhase] = useState<BuilderPhase>('idle');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [liveSteps, setLiveSteps] = useState<RecordedStep[]>([]);
@@ -110,6 +117,7 @@ export function FlowBuilderView({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [builderTab, setBuilderTab] = useState<BuilderTab>('visual');
   const stepsRef = useRef<RecordedStep[]>([]);
+  const abortRef = useRef<AbortController | null>(null);
   const [result, setResult] = useState<{
     slug: string;
     specFile: string;
@@ -177,6 +185,14 @@ export function FlowBuilderView({
     }
   };
 
+  const handleStop = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setPhase('idle');
+    setStatusMessage('Stopped flow build — no further AI tokens will be spent.');
+    onRefresh();
+  };
+
   const handleStart = async () => {
     if (!prompt.trim() || isBusy) return;
     if (duplicateFlow) {
@@ -185,6 +201,8 @@ export function FlowBuilderView({
     }
     resetBuilder();
     setPhase('exploring');
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     await streamCreateFlow(
       {
@@ -258,7 +276,11 @@ export function FlowBuilderView({
           setPhase('error');
         },
       },
+      controller.signal,
     );
+    if (abortRef.current === controller) {
+      abortRef.current = null;
+    }
   };
 
   const specFilenamePreview =
@@ -487,7 +509,12 @@ export function FlowBuilderView({
               </div>
 
               <div className="flex items-center gap-2">
-                {phase !== 'idle' && !isBusy ? (
+                {isBusy ? (
+                  <Button type="button" variant="outline" onClick={handleStop}>
+                    <Square aria-hidden="true" className="fill-current" />
+                    Stop
+                  </Button>
+                ) : phase !== 'idle' ? (
                   <Button type="button" variant="outline" onClick={resetBuilder}>
                     <RotateCcw aria-hidden="true" />
                     Reset

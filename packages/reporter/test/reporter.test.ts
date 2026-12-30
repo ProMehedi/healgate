@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
-import { readRunBundles } from '@healgate/core';
+import { readLatestRunPointer, readRunBundles, writeRunBundles } from '@healgate/core';
 import type {
   FullConfig,
   FullResult,
@@ -113,7 +113,7 @@ const dummySuite = {} as Suite;
 const dummyFullResult = { status: 'failed' } as FullResult;
 
 describe('HealGateReporter (Step 1.3)', () => {
-  it('incurs <15ms overhead on a 100-test passing suite and writes nothing to .gatekeeper/', () => {
+  it('incurs <15ms overhead on a 100-test passing suite and refreshes latest.json with an empty pointer', () => {
     const rootDir = makeTempDir();
     const warnings: string[] = [];
     const reporter = new HealGateReporter({ warn: (m) => warnings.push(m) });
@@ -130,8 +130,57 @@ describe('HealGateReporter (Step 1.3)', () => {
     const elapsedMs = performance.now() - start;
 
     expect(elapsedMs).toBeLessThan(15);
-    expect(fs.existsSync(path.join(rootDir, '.gatekeeper'))).toBe(false);
     expect(warnings).toHaveLength(0);
+    const pointer = readLatestRunPointer(path.join(rootDir, '.gatekeeper'));
+    expect(pointer.bundleCount).toBe(0);
+    expect(fs.readdirSync(path.join(rootDir, '.gatekeeper', 'runs'))).toHaveLength(1);
+  });
+
+  it('replaces a stale failing-run pointer with a fresh empty pointer after a green run', () => {
+    const rootDir = makeTempDir();
+    fs.writeFileSync(path.join(rootDir, '.gitignore'), '.gatekeeper/\n');
+    const staleRunId = 'run-2026-12-28-00-00-00-000-stale';
+    writeRunBundles({
+      storeDir: path.join(rootDir, '.gatekeeper'),
+      runId: staleRunId,
+      timestamp: '2026-12-28T00:00:00.000Z',
+      bundles: [],
+    });
+
+    const reporter = new HealGateReporter({ warn: () => {} });
+    reporter.onBegin(makeConfig(rootDir), dummySuite);
+    reporter.onTestEnd(
+      makeTestCase(rootDir, { id: 'pass-1', title: 'passing test' }),
+      makeResult({ retry: 0, status: 'passed', duration: 50 }),
+    );
+    reporter.onEnd({ status: 'passed' } as FullResult);
+
+    const pointer = readLatestRunPointer(path.join(rootDir, '.gatekeeper'));
+    expect(pointer.runId).not.toBe(staleRunId);
+    expect(pointer.bundleCount).toBe(0);
+  });
+
+  it('leaves the previous failure pointer untouched when an interrupted run has no failures', () => {
+    const rootDir = makeTempDir();
+    fs.writeFileSync(path.join(rootDir, '.gitignore'), '.gatekeeper/\n');
+    const staleRunId = 'run-2026-12-28-00-00-00-000-stale';
+    writeRunBundles({
+      storeDir: path.join(rootDir, '.gatekeeper'),
+      runId: staleRunId,
+      timestamp: '2026-12-28T00:00:00.000Z',
+      bundles: [],
+    });
+
+    const reporter = new HealGateReporter({ warn: () => {} });
+    reporter.onBegin(makeConfig(rootDir), dummySuite);
+    reporter.onTestEnd(
+      makeTestCase(rootDir, { id: 'pass-1', title: 'passing test' }),
+      makeResult({ retry: 0, status: 'passed', duration: 50 }),
+    );
+    reporter.onEnd({ status: 'interrupted' } as FullResult);
+
+    const pointer = readLatestRunPointer(path.join(rootDir, '.gatekeeper'));
+    expect(pointer.runId).toBe(staleRunId);
   });
 
   it('extracts trace.zip, finds deepest failing leaf step (ignoring After Hooks), redacts secrets, and writes JSONL + latest.json', () => {

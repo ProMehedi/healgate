@@ -276,8 +276,8 @@ importers:
         specifier: ^7.1.21
         version: 7.1.21(zod@4.6.7)
       healgate:
-        specifier: ^0.2.0
-        version: 0.2.0
+        specifier: ^0.3.1
+        version: 0.3.1
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1877,8 +1877,8 @@ packages:
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
 
-  healgate@0.2.0:
-    resolution: {integrity: sha512-CI+mP05klAL281YrcM1g8MKhwAPgwCf9Bn9DguYsMli+IZOO787NweDmlKfx/5rskx5caV2SBmNGfowxzjRHBg==}
+  healgate@0.3.1:
+    resolution: {integrity: sha512-S1WpsVmEO/mKPo3guC28zlKQsholv6WDZd7dIlEqvSqKoFLRg6774AjfVnyxwnuRNH+q8URWIyeS71DEIFMOiw==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -3821,7 +3821,7 @@ snapshots:
 
   graceful-fs@4.2.12: {}
 
-  healgate@0.2.0:
+  healgate@0.3.1:
     dependencies:
       fflate: 0.8.4
       typescript: 5.9.3

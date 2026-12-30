@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createUnifiedDiff } from './diff.js';
+import { type FlowRecord, listFlows, loadFlow, saveFlow } from './flows.js';
 import { type RunTestsOptions, runTests } from './runner.js';
 import { type HealgateVerdictSummary, loadRun, type RunRecord } from './runs.js';
 
@@ -35,6 +36,20 @@ export interface DriftFixOptions {
   runTestsFn?: (options: RunTestsOptions) => Promise<RunRecord>;
 }
 
+function escapeNewlines(text: string): string {
+  return text.replace(/\r\n/g, '\\r\\n').replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+}
+
+function escapeForQuote(text: string, quote: string): string {
+  let escaped = text.replace(/\\/g, '\\\\');
+  if (quote === '`') {
+    escaped = escaped.replace(/\$\{/g, '\\${').replace(/`/g, '\\`');
+    return escapeNewlines(escaped);
+  }
+  escaped = escaped.replace(new RegExp(quote, 'g'), `\\${quote}`);
+  return escapeNewlines(escaped.replace(/\t/g, '\\t'));
+}
+
 function replaceQuotedLiteralOnce(
   line: string,
   oldLiteral: string,
@@ -57,14 +72,82 @@ function replaceQuotedLiteralOnce(
   }
 
   if (matchCount !== 1 || !matched) return null;
-  const escaped = newLiteral
-    .replace(/\\/g, '\\\\')
-    .replace(new RegExp(matched.quote, 'g'), `\\${matched.quote}`);
+  const escaped = escapeForQuote(newLiteral, matched.quote);
   return (
     line.slice(0, matched.index) +
     `${matched.quote}${escaped}${matched.quote}` +
     line.slice(matched.index + matched.length)
   );
+}
+
+const DRIFT_STEP_TEXT_FIELDS = ['name', 'text', 'label', 'value', 'placeholder'] as const;
+
+function syncFlowStepsWithDriftFix(
+  projectDir: string,
+  specFile: string,
+  oldLiteral: string,
+  newLiteral: string,
+): void {
+  const testDir = specFile.includes('/') ? specFile.slice(0, specFile.lastIndexOf('/')) : 'tests';
+  const summary = listFlows(projectDir, testDir).find(
+    (f) => f.specFile === specFile && (f.steps?.length ?? 0) > 0,
+  );
+  if (!summary) return;
+
+  const existingSteps = summary.steps ?? [];
+  let exactMatches = 0;
+  for (const step of existingSteps) {
+    for (const field of DRIFT_STEP_TEXT_FIELDS) {
+      if ((step as Record<string, unknown>)[field] === oldLiteral) {
+        exactMatches += 1;
+      }
+    }
+  }
+
+  let changed = false;
+  let steps = existingSteps;
+  if (exactMatches > 0) {
+    steps = existingSteps.map((step) => {
+      const patch: Partial<Record<(typeof DRIFT_STEP_TEXT_FIELDS)[number], string>> = {};
+      for (const field of DRIFT_STEP_TEXT_FIELDS) {
+        if ((step as Record<string, unknown>)[field] === oldLiteral) {
+          patch[field] = newLiteral;
+          changed = true;
+        }
+      }
+      return Object.keys(patch).length > 0 ? { ...step, ...patch } : step;
+    });
+  } else {
+    // Fallback: only replace substring when unambiguous (exactly 1 matching field in the flow)
+    const hits: Array<{ idx: number; field: (typeof DRIFT_STEP_TEXT_FIELDS)[number] }> = [];
+    existingSteps.forEach((step, idx) => {
+      for (const field of DRIFT_STEP_TEXT_FIELDS) {
+        const current = (step as Record<string, unknown>)[field];
+        if (typeof current === 'string' && current.includes(oldLiteral)) {
+          hits.push({ idx, field });
+        }
+      }
+    });
+    if (hits.length === 1 && hits[0]) {
+      const { idx: targetIdx, field: targetField } = hits[0];
+      steps = existingSteps.map((step, idx) => {
+        if (idx !== targetIdx) return step;
+        const current = (step as Record<string, unknown>)[targetField];
+        if (typeof current !== 'string') return step;
+        changed = true;
+        return { ...step, [targetField]: current.split(oldLiteral).join(newLiteral) };
+      });
+    }
+  }
+  if (!changed) return;
+
+  const existingMeta: FlowRecord | null = loadFlow(projectDir, summary.slug);
+  if (!existingMeta) return;
+  saveFlow(projectDir, {
+    ...existingMeta,
+    steps,
+    updatedAt: new Date().toISOString(),
+  });
 }
 
 function pickDriftVerdict(run: RunRecord, rootCauseKey?: string): HealgateVerdictSummary {
@@ -182,6 +265,12 @@ export async function applyDriftFix(options: DriftFixOptions): Promise<DriftFixA
   fs.writeFileSync(absSpec, preview.afterContent, 'utf8');
 
   if (options.verify === false) {
+    syncFlowStepsWithDriftFix(
+      resolvedRoot,
+      preview.specFile,
+      preview.oldLiteral,
+      preview.newLiteral,
+    );
     return {
       applied: true,
       rolledBack: false,
@@ -218,6 +307,7 @@ export async function applyDriftFix(options: DriftFixOptions): Promise<DriftFixA
     };
   }
 
+  syncFlowStepsWithDriftFix(resolvedRoot, preview.specFile, preview.oldLiteral, preview.newLiteral);
   return {
     applied: true,
     rolledBack: false,

@@ -227,6 +227,148 @@ describe('Stage 2c git diff correlator (git-diff.ts)', () => {
     expect(lowConfRes.confidence).toBe('low');
   });
 
+  it('refuses flag-shaped or unsafe --base-ref values without invoking git with them', async () => {
+    const calls: Array<readonly string[]> = [];
+    const spyGit: GitRunner = async (args) => {
+      calls.push(args);
+      if (args[0] === 'rev-parse' && args[1] === '--is-shallow-repository') {
+        return { exitCode: 0, stdout: 'false\n', stderr: '' };
+      }
+      return { exitCode: 1, stdout: '', stderr: '' };
+    };
+
+    const maliciousBaseRefs = [
+      '--output=/tmp/healgate-pwn.diff',
+      '-O/tmp/healgate-pwn.diff',
+      '--output-directory=/tmp/healgate-pwn',
+      '-',
+      'main;rm -rf /',
+      'main extra',
+      'main\n--output=/tmp/healgate-pwn.diff',
+    ];
+
+    for (const baseRef of maliciousBaseRefs) {
+      calls.length = 0;
+      const res = await correlateGitDiff({
+        oldLiteral: 'Pay now',
+        cwd: '/workspace/app',
+        gitRunner: spyGit,
+        env: {},
+        baseRef,
+      });
+      expect(res.diffSource, baseRef).toBe('none');
+      expect(res.reason, baseRef).toMatch(/refus/i);
+      expect(
+        calls.some((args) => args.some((arg) => arg.includes(baseRef))),
+        `git was invoked with unsafe ref: ${baseRef}`,
+      ).toBe(false);
+    }
+  });
+
+  it('refuses unsafe GITHUB_BASE_REF / CI base refs without invoking git with them', async () => {
+    const calls: Array<readonly string[]> = [];
+    const spyGit: GitRunner = async (args) => {
+      calls.push(args);
+      if (args[0] === 'rev-parse' && args[1] === '--is-shallow-repository') {
+        return { exitCode: 0, stdout: 'false\n', stderr: '' };
+      }
+      if (args[0] === 'diff' && args.includes('HEAD')) {
+        return { exitCode: 0, stdout: '', stderr: '' };
+      }
+      return { exitCode: 1, stdout: '', stderr: '' };
+    };
+
+    for (const ciBase of ['--upload-pack=/tmp/evil', '-q', 'main..secret']) {
+      calls.length = 0;
+      await correlateGitDiff({
+        oldLiteral: 'Pay now',
+        cwd: '/workspace/app',
+        gitRunner: spyGit,
+        env: { GITHUB_BASE_REF: ciBase },
+      });
+      expect(
+        calls.some((args) => args.some((arg) => arg.includes(ciBase))),
+        `git was invoked with unsafe CI ref: ${ciBase}`,
+      ).toBe(false);
+    }
+  });
+
+  it('still resolves diffs and correlates renames for legitimate --base-ref values', async () => {
+    const renameDiff = [
+      'diff --git a/src/App.tsx b/src/App.tsx',
+      '--- a/src/App.tsx',
+      '+++ b/src/App.tsx',
+      '@@ -1,3 +1,3 @@',
+      '-<button>Pay now</button>',
+      '+<button>Complete purchase</button>',
+    ].join('\n');
+
+    const diffCalls: Array<readonly string[]> = [];
+    const legitGit: GitRunner = async (args) => {
+      if (args[0] === 'rev-parse' && args[1] === '--is-shallow-repository') {
+        return { exitCode: 0, stdout: 'false\n', stderr: '' };
+      }
+      if (args[0] === 'diff' && args.includes('origin/main...HEAD')) {
+        diffCalls.push(args);
+        return { exitCode: 0, stdout: renameDiff, stderr: '' };
+      }
+      return { exitCode: 1, stdout: '', stderr: '' };
+    };
+
+    const res = await correlateGitDiff({
+      oldLiteral: 'Pay now',
+      cwd: '/workspace/app',
+      gitRunner: legitGit,
+      env: {},
+      baseRef: 'origin/main',
+    });
+    expect(res.diffSource).toBe('base-ref');
+    expect(res.confidence).toBe('high');
+    expect(res.outcome).toBe('EXACT_RENAME');
+
+    expect(diffCalls).toHaveLength(1);
+    const args = diffCalls[0] ?? [];
+    expect(args.indexOf('--end-of-options')).toBeGreaterThan(-1);
+    expect(args.indexOf('--end-of-options')).toBeLessThan(args.indexOf('origin/main...HEAD'));
+  });
+
+  it('still computes CI merge-base diffs for legitimate GITHUB_BASE_REF values', async () => {
+    const renameDiff = [
+      'diff --git a/src/App.tsx b/src/App.tsx',
+      '--- a/src/App.tsx',
+      '+++ b/src/App.tsx',
+      '@@ -1,3 +1,3 @@',
+      '-<button>Pay now</button>',
+      '+<button>Complete purchase</button>',
+    ].join('\n');
+
+    const mbCalls: Array<readonly string[]> = [];
+    const ciGit: GitRunner = async (args) => {
+      if (args[0] === 'rev-parse' && args[1] === '--is-shallow-repository') {
+        return { exitCode: 0, stdout: 'false\n', stderr: '' };
+      }
+      if (args[0] === 'merge-base') {
+        mbCalls.push(args);
+        return { exitCode: 0, stdout: 'abc123def456\n', stderr: '' };
+      }
+      if (args[0] === 'diff' && args.includes('abc123def456...HEAD')) {
+        return { exitCode: 0, stdout: renameDiff, stderr: '' };
+      }
+      return { exitCode: 1, stdout: '', stderr: '' };
+    };
+
+    const res = await correlateGitDiff({
+      oldLiteral: 'Pay now',
+      cwd: '/workspace/app',
+      gitRunner: ciGit,
+      env: { GITHUB_BASE_REF: 'main' },
+    });
+    expect(res.diffSource).toBe('ci-merge-base');
+    expect(res.confidence).toBe('high');
+    expect(res.outcome).toBe('EXACT_RENAME');
+    expect(mbCalls.some((args) => args.includes('origin/main'))).toBe(true);
+  });
+
   it('smoke-tests accurately on the tuning split of evals/corpus/ without reading any held-out cases', async () => {
     const splits = JSON.parse(fs.readFileSync(path.join(CORPUS_DIR, 'splits.json'), 'utf8')) as {
       assignments: Record<string, string>;

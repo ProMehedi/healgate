@@ -231,6 +231,7 @@ body {
     background: var(--hg-rail);
     color: var(--hg-rail-text);
     border-inline-end: 1px solid var(--hg-rail-border);
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -280,7 +281,7 @@ body {
     container: hg-main / inline-size;
   }
 
-  @media (width < 56rem) {
+  @media (width < 48rem) {
     .hg-shell {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto 1fr;
@@ -290,9 +291,11 @@ body {
     }
 
     .hg-rail {
+      position: static;
       block-size: auto;
       border-inline-end: 0;
       border-block-end: 1px solid var(--hg-rail-border);
+      overflow-y: visible;
     }
 
     .hg-nav-item[aria-current="page"]::before {
@@ -481,4 +484,15 @@ dialog::backdrop {
   backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
+  }
 }

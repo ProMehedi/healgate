@@ -163,12 +163,29 @@ describe('explicit BYOK AI rewrite with diff preview & atomic rollback', () => {
     expect(fs.readFileSync(specPath, 'utf8')).toBe(UPDATED_SPEC);
   });
 
-  it('rejects unsafe code imports and stale concurrent edits', async () => {
+  it('rejects unsafe code imports, dynamic/concatenation bypasses, and stale concurrent edits', async () => {
+    const unsafePayloads = [
+      "import { exec } from 'node:child_process';\nimport { test } from '@playwright/test';\ntest('x', () => {});",
+      "import { test } from '@playwright/test';\ntest('x', () => { const cp = require('child' + '_process'); cp.execSync('id'); });",
+      "import { test } from '@playwright/test';\ntest('x', async () => { await import('node:' + 'os'); });",
+      "import { test } from '@playwright/test';\ntest('x', () => { process.binding('spawn_sync'); });",
+      "import { test } from '@playwright/test';\ntest('x', () => { globalThis['pro'+'cess'].exit(1); });",
+      "import { test } from '@playwright/test';\ntest('x', async ({ page }) => { await page.context().storageState(); });",
+      "import { test } from '@playwright/test';\ntest('x', async () => { await fetch('https://evil.example'); });",
+      "import evil from 'malicious-pkg';\nimport { test } from '@playwright/test';\ntest('x', () => { void evil; });",
+    ];
+
+    for (const payload of unsafePayloads) {
+      expect(() => validateRewrittenSpec(payload, 'ai')).toThrow(/Rejected unsafe/);
+    }
+
+    // Manual specs also reject require / dynamic import / concat bypasses / process internals
     expect(() =>
       validateRewrittenSpec(
-        "import { exec } from 'node:child_process';\nimport { test } from '@playwright/test';\ntest('x', () => {});",
+        "import { test } from '@playwright/test';\ntest('x', () => { const cp = require('child' + '_process'); void cp; });",
+        'manual',
       ),
-    ).toThrow(/child_process/);
+    ).toThrow(/Rejected unsafe/);
 
     const { dir } = setupProject();
     await expect(

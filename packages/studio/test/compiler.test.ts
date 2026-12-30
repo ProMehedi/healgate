@@ -41,6 +41,46 @@ describe('Playwright compiler & exploration safety guards', () => {
     expect(code).not.toContain('.first()');
   });
 
+  it('emits an empty storageState override for logged-out flows (useAuth: false)', () => {
+    const steps: RecordedStep[] = [
+      { kind: 'goto', path: '/login' },
+      { kind: 'fillLabel', label: 'Email', value: 'demo@example.com' },
+      { kind: 'clickRole', role: 'button', name: 'Sign in' },
+      { kind: 'assertUrlContains', substring: '/dashboard' },
+    ];
+
+    const code = compilePlaywrightSpec({
+      testTitle: 'signs in via the login form',
+      prompt: 'Test the login form without a saved session',
+      steps,
+      useAuth: false,
+    });
+
+    const override = 'test.use({ storageState: { cookies: [], origins: [] } });';
+    expect(code).toContain(override);
+    expect(code.indexOf(override)).toBeGreaterThan(code.indexOf('import'));
+    expect(code.indexOf(override)).toBeLessThan(code.indexOf('test("signs in via the login form"'));
+  });
+
+  it('omits the storageState override unless the flow is explicitly logged out', () => {
+    const steps: RecordedStep[] = [{ kind: 'goto', path: '/' }];
+
+    const defaultCode = compilePlaywrightSpec({
+      testTitle: 'opens home',
+      prompt: 'Open home',
+      steps,
+    });
+    expect(defaultCode).not.toContain('storageState');
+
+    const authedCode = compilePlaywrightSpec({
+      testTitle: 'opens home',
+      prompt: 'Open home',
+      steps,
+      useAuth: true,
+    });
+    expect(authedCode).not.toContain('storageState');
+  });
+
   it('safely escapes malicious quotes and newlines in prompts and locators', () => {
     const code = compilePlaywrightSpec({
       testTitle: 'handles "quoted" titles',

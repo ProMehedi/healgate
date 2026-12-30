@@ -41,6 +41,7 @@ export interface CompileSpecInput {
   testTitle: string;
   prompt: string;
   steps: RecordedStep[];
+  useAuth?: boolean;
 }
 
 const ariaRoleSchema = z.enum(ARIA_ROLES);
@@ -183,6 +184,10 @@ export function compilePlaywrightSpec(input: CompileSpecInput): string {
     '',
     '// Generated once by healgate from plain English — runs forever at $0 token cost.',
     `// Prompt: ${sanitizeComment(input.prompt)}`,
+    ...(input.useAuth === false
+      ? ['', 'test.use({ storageState: { cookies: [], origins: [] } });']
+      : []),
+    '',
     `test(${JSON.stringify(input.testTitle)}, async ({ page }) => {`,
     ...(input.steps.length >= 12 ? ['  test.setTimeout(60_000);'] : []),
     ...input.steps.map(renderRecordedStep),

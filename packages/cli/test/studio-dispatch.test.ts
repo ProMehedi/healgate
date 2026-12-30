@@ -57,4 +57,25 @@ describe('unified healgate -> @healgate/studio dispatcher', () => {
     expect(spawnedVersion).toBe('0.2.0');
     expect(spawnedArgs).toEqual(['studio', '--port', '4100']);
   });
+
+  it('fails cleanly with an upgrade hint when Node.js < 22 runs a Studio command', async () => {
+    let stderr = '';
+    const code = await dispatchStudioCommand(['studio'], {
+      version: '0.3.1',
+      nodeVersion: '20.18.0',
+      io: {
+        stdout: () => {},
+        stderr: (c) => {
+          stderr += c;
+        },
+      },
+      loadLocalStudio: async () => {
+        throw new Error('should not load studio on Node 20');
+      },
+    });
+
+    expect(code).toBe(2);
+    expect(stderr).toContain('requires Node.js >= 22');
+    expect(stderr).toContain('v20.18.0');
+  });
 });

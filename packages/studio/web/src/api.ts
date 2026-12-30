@@ -12,11 +12,23 @@ import type {
   SettingsScope,
 } from './types';
 
+declare global {
+  interface Window {
+    __HEALGATE_SESSION_TOKEN__?: string;
+  }
+}
+
+function sessionHeaders(): Record<string, string> {
+  const token = typeof window !== 'undefined' ? window.__HEALGATE_SESSION_TOKEN__ : undefined;
+  return token ? { 'X-Healgate-Session': token } : {};
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      ...sessionHeaders(),
       ...(init?.headers ?? {}),
     },
   });
@@ -351,15 +363,25 @@ export async function streamCreateFlow(
     useAuth?: boolean;
   },
   callbacks: StreamCreateCallbacks,
+  signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch('/api/flows/create?stream=1', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'text/event-stream',
-    },
-    body: JSON.stringify(options),
-  });
+  let res: Response;
+  try {
+    res = await fetch('/api/flows/create?stream=1', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        ...sessionHeaders(),
+      },
+      body: JSON.stringify(options),
+      signal,
+    });
+  } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === 'AbortError') return;
+    callbacks.onError(err instanceof Error ? err.message : 'Create flow request failed.');
+    return;
+  }
 
   if (!res.ok) {
     const text = await res.text();
@@ -408,17 +430,22 @@ export async function streamCreateFlow(
     });
   };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let splitIdx = buffer.indexOf('\n\n');
-    while (splitIdx !== -1) {
-      const frame = buffer.slice(0, splitIdx);
-      buffer = buffer.slice(splitIdx + 2);
-      if (frame.trim()) dispatchFrame(frame);
-      splitIdx = buffer.indexOf('\n\n');
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let splitIdx = buffer.indexOf('\n\n');
+      while (splitIdx !== -1) {
+        const frame = buffer.slice(0, splitIdx);
+        buffer = buffer.slice(splitIdx + 2);
+        if (frame.trim()) dispatchFrame(frame);
+        splitIdx = buffer.indexOf('\n\n');
+      }
     }
+  } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === 'AbortError') return;
+    callbacks.onError(err instanceof Error ? err.message : 'Stream disconnected.');
   }
 }
 
@@ -432,15 +459,25 @@ export interface StreamRunCallbacks {
 export async function streamTestRun(
   options: { flow?: string; headed?: boolean; useAuth?: boolean },
   callbacks: StreamRunCallbacks,
+  signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch('/api/run?stream=1', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'text/event-stream',
-    },
-    body: JSON.stringify(options),
-  });
+  let res: Response;
+  try {
+    res = await fetch('/api/run?stream=1', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        ...sessionHeaders(),
+      },
+      body: JSON.stringify(options),
+      signal,
+    });
+  } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === 'AbortError') return;
+    callbacks.onError(err instanceof Error ? err.message : 'Test run request failed.');
+    return;
+  }
 
   if (!res.ok) {
     const text = await res.text();
@@ -500,16 +537,21 @@ export async function streamTestRun(
     }
   };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let splitIdx = buffer.indexOf('\n\n');
-    while (splitIdx !== -1) {
-      const frame = buffer.slice(0, splitIdx);
-      buffer = buffer.slice(splitIdx + 2);
-      if (frame.trim()) dispatchFrame(frame);
-      splitIdx = buffer.indexOf('\n\n');
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let splitIdx = buffer.indexOf('\n\n');
+      while (splitIdx !== -1) {
+        const frame = buffer.slice(0, splitIdx);
+        buffer = buffer.slice(splitIdx + 2);
+        if (frame.trim()) dispatchFrame(frame);
+        splitIdx = buffer.indexOf('\n\n');
+      }
     }
+  } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === 'AbortError') return;
+    callbacks.onError(err instanceof Error ? err.message : 'Stream disconnected.');
   }
 }

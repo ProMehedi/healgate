@@ -275,6 +275,20 @@ export function formatActionMarkdown(
 
   const truncationFooter =
     '\n\n---\n_Report truncated to fit GitHub comment size limits. Run `npx healgate triage --verbose` locally for full output._\n';
-  const sliceLen = Math.max(0, MAX_COMMENT_CHARS - truncationFooter.length);
-  return `${redacted.slice(0, sliceLen)}${truncationFooter}`;
+  const closingReserve = 32; // room to close any open code fence or <details> block
+  const sliceLen = Math.max(0, MAX_COMMENT_CHARS - truncationFooter.length - closingReserve);
+  let head = redacted.slice(0, sliceLen).trimEnd();
+
+  // Close any unclosed fenced code blocks so truncated PR comments render valid Markdown
+  const fenceCount = (head.match(/^```/gm) ?? []).length;
+  if (fenceCount % 2 === 1) {
+    head += '\n```';
+  }
+  const openDetails = (head.match(/<details>/g) ?? []).length;
+  const closeDetails = (head.match(/<\/details>/g) ?? []).length;
+  if (openDetails > closeDetails) {
+    head += '\n</details>'.repeat(openDetails - closeDetails);
+  }
+
+  return `${head}${truncationFooter}`;
 }

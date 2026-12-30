@@ -67,6 +67,7 @@ export function AuthSessionCard({
   const [capture, setCapture] = useState<AuthCaptureState>({ active: false });
   const [loginPath, setLoginPath] = useState('/login');
   const [busy, setBusy] = useState<'starting' | 'saving' | 'cancelling' | 'clearing' | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [copyAnnouncement, setCopyAnnouncement] = useState('');
@@ -107,6 +108,12 @@ export function AuthSessionCard({
     }, 2000);
     return () => window.clearInterval(timer);
   }, [capture.active, onAuthChanged]);
+
+  useEffect(() => {
+    if (!confirmClear) return;
+    const timer = window.setTimeout(() => setConfirmClear(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [confirmClear]);
 
   useEffect(() => {
     return () => {
@@ -172,6 +179,7 @@ export function AuthSessionCard({
 
   const handleClear = async () => {
     if (busy || capture.active) return;
+    setConfirmClear(false);
     setBusy('clearing');
     setError(null);
     try {
@@ -288,17 +296,40 @@ export function AuthSessionCard({
         </div>
 
         {isConfigured && !capture.active ? (
-          <Button
-            type="button"
-            variant="destructiveGhost"
-            size="sm"
-            disabled={busy !== null}
-            onClick={() => void handleClear()}
-            aria-label="Clear saved login session"
-          >
-            <Trash2 aria-hidden="true" />
-            Clear
-          </Button>
+          confirmClear ? (
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => void handleClear()}
+              >
+                Confirm clear
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => setConfirmClear(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="destructiveGhost"
+              size="sm"
+              disabled={busy !== null}
+              onClick={() => setConfirmClear(true)}
+              aria-label="Clear saved login session"
+            >
+              <Trash2 aria-hidden="true" />
+              Clear
+            </Button>
+          )
         ) : null}
       </div>
 
@@ -366,10 +397,10 @@ export function AuthSessionCard({
               </label>
               <p
                 id="auth-login-path-hint"
-                className="mt-0.5 break-all text-[0.72rem] leading-snug text-foreground-2"
+                className="mt-0.5 text-[0.72rem] leading-snug text-foreground-2"
               >
-                Opens <code className="font-mono">{previewUrl}</code> in headed Chromium so you can
-                sign in manually (OAuth, 2FA, passkeys supported).
+                Opens <code className="break-all font-mono">{previewUrl}</code> in headed Chromium
+                so you can sign in manually (OAuth, 2FA, passkeys supported).
               </p>
             </div>
 

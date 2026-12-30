@@ -71,9 +71,9 @@ export function ModalDialog({
         style={{ borderColor: 'var(--hg-border)' }}
       >
         <div>
-          <h1 id={titleId} className="text-base font-semibold" style={{ color: 'var(--hg-text)' }}>
+          <h2 id={titleId} className="text-base font-semibold" style={{ color: 'var(--hg-text)' }}>
             {title}
-          </h1>
+          </h2>
           {description ? (
             <p className="mt-1 text-xs" style={{ color: 'var(--hg-text-2)' }}>
               {description}

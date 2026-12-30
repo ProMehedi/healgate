@@ -964,4 +964,92 @@ describe('createFlowFromPrompt (BYOK AI explorer + deterministic Playwright comp
     expect(loggedOutMessages.some((m) => m.includes('.healgate/auth/'))).toBe(false);
     expect(verifyLoggedOut).toBe(false);
   });
+
+  it('persists useAuth: false in the flow record and emits an empty storageState override in the spec (B5)', async () => {
+    const dir = makeTempProject();
+
+    const mockSession: BrowserSession = {
+      goto: async () => {},
+      getUrl: () => 'http://localhost:3000/login',
+      getAriaSnapshot: async () => '- heading "Sign in" [level=1]\n- textbox "Email"',
+      clickRole: async () => {},
+      clickText: async () => {},
+      fillLabel: async () => {},
+      fillPlaceholder: async () => {},
+      selectOption: async () => {},
+      pressKey: async () => {},
+      assertVisibleRole: async () => {},
+      assertVisibleText: async () => {},
+      close: async () => {},
+    };
+
+    const mockModel = new MockLanguageModelV4({
+      provider: 'openai',
+      modelId: 'gpt-4o',
+      doGenerate: [
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'c1',
+              toolName: 'assertVisibleRole',
+              input: JSON.stringify({ role: 'heading', name: 'Sign in' }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(100, 15),
+          warnings: [],
+        },
+        {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'c2',
+              toolName: 'finish',
+              input: JSON.stringify({
+                flowName: 'Public Login',
+                testTitle: 'shows the public login form while logged out',
+                summary: 'Verified the public login form.',
+              }),
+            },
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage: makeMockUsage(100, 20),
+          warnings: [],
+        },
+      ],
+    });
+
+    const result = await createFlowFromPrompt({
+      projectDir: dir,
+      prompt: 'Check the public login form while logged out',
+      useAuth: false,
+      skipServerBoot: true,
+      sessionOverride: mockSession,
+      languageModelOverride: { provider: 'openai', modelId: 'gpt-4o', model: mockModel },
+      runTestsFn: async () => ({
+        schemaVersion: 1,
+        runId: 'run-b5-1',
+        startedAt: '2026-12-28T00:00:00.000Z',
+        finishedAt: '2026-12-28T00:00:01.000Z',
+        durationMs: 500,
+        status: 'passed',
+        exitCode: 0,
+        tokensUsed: 0,
+        flowSlug: 'public-login',
+        specFilter: null,
+        command: 'playwright test',
+        testCounts: { total: 1, passed: 1, failed: 0, flaky: 0, skipped: 0 },
+        outputTail: '1 passed',
+        triage: null,
+      }),
+    });
+
+    expect(result.flow.useAuth).toBe(false);
+    const saved = loadFlow(dir, result.flow.slug);
+    expect(saved?.useAuth).toBe(false);
+
+    const specCode = fs.readFileSync(path.join(dir, result.flow.specFile), 'utf8');
+    expect(specCode).toContain('test.use({ storageState: { cookies: [], origins: [] } });');
+  });
 });

@@ -1,15 +1,18 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  type AuthLoginCaptureSession,
   getHelpText,
   getVersionLine,
   resolveStudioProjectTarget,
+  runAuthLoginCapture,
   runCli,
   STUDIO_VERSION,
 } from '../src/cli.js';
-import { saveAuthStorageState } from '../src/core/auth-store.js';
+import { getAuthSessionStatus, saveAuthStorageState } from '../src/core/auth-store.js';
 
 const tempDirs: string[] = [];
 
@@ -243,5 +246,96 @@ describe('healgate CLI', () => {
     };
     expect(parsedClear.cleared).toBe(true);
     expect(parsedClear.session.configured).toBe(false);
+  });
+
+  it('saves the auth login session with exit code 0 even though cleanup fires onClosed mid-save', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-cli-auth-login-'));
+    tempDirs.push(dir);
+
+    const input = new PassThrough();
+    const output = new PassThrough();
+    let onClosed!: () => void;
+    let open = true;
+
+    const capture: AuthLoginCaptureSession = {
+      targetUrl: 'http://localhost:3000/login',
+      isOpen: () => open,
+      save: async () => {
+        const status = saveAuthStorageState(dir, {
+          cookies: [
+            {
+              name: 'sid',
+              value: 'LOGIN_SAVE_COOKIE_1',
+              domain: 'localhost',
+              path: '/',
+              expires: -1,
+              httpOnly: true,
+              secure: false,
+              sameSite: 'Lax',
+            },
+          ],
+          origins: [],
+        });
+        onClosed();
+        open = false;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return status;
+      },
+      cancel: async () => {
+        open = false;
+      },
+    };
+
+    const out = createIo();
+    const pending = runAuthLoginCapture(
+      async (cb) => {
+        onClosed = cb;
+        return capture;
+      },
+      { asJson: false, io: out.io, input, output },
+    );
+    input.write('\n');
+    const code = await pending;
+
+    expect(code).toBe(0);
+    expect(out.getStderr()).not.toContain('closed before saving');
+    expect(out.getStdout()).toContain('Auth session (default): ACTIVE');
+    expect(getAuthSessionStatus(dir).configured).toBe(true);
+  });
+
+  it('auth login exits 1 when the browser window closes before saving', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-cli-auth-login-'));
+    tempDirs.push(dir);
+
+    const input = new PassThrough();
+    const output = new PassThrough();
+    let onClosed!: () => void;
+    let open = true;
+
+    const capture: AuthLoginCaptureSession = {
+      targetUrl: 'http://localhost:3000/login',
+      isOpen: () => open,
+      save: async () => {
+        throw new Error('save should not be called');
+      },
+      cancel: async () => {
+        open = false;
+      },
+    };
+
+    const out = createIo();
+    const pending = runAuthLoginCapture(
+      async (cb) => {
+        onClosed = cb;
+        return capture;
+      },
+      { asJson: false, io: out.io, input, output },
+    );
+    onClosed();
+    const code = await pending;
+
+    expect(code).toBe(1);
+    expect(out.getStderr()).toContain('closed before saving session');
+    expect(getAuthSessionStatus(dir).configured).toBe(false);
   });
 });

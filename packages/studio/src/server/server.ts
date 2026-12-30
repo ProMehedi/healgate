@@ -1,3 +1,4 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -65,7 +66,36 @@ import { type RunnerEvent, type RunTestsOptions, runTests } from '../core/runner
 import { listRuns, loadRun, type RunRecord } from '../core/runs.js';
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB
-const LOCALHOST_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
+const SESSION_TOKEN_HEADER = 'x-healgate-session';
+
+interface DevOriginConfig {
+  origin: string;
+  host: string;
+}
+
+function tokensEqual(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+function parseDevOrigin(raw: string | undefined): DevOriginConfig | null {
+  if (!raw) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:') return null;
+  const hostname = parsed.hostname.toLowerCase();
+  if (hostname !== 'localhost' && hostname !== '127.0.0.1') return null;
+  return {
+    origin: `${parsed.protocol}//${parsed.host.toLowerCase()}`,
+    host: parsed.host.toLowerCase(),
+  };
+}
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -111,6 +141,7 @@ export interface RunningStudioServer {
   host: '127.0.0.1';
   port: number;
   url: string;
+  sessionToken: string;
   close: () => Promise<void>;
 }
 
@@ -174,9 +205,16 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   });
 }
 
-function isAllowedOrigin(origin: string | undefined): boolean {
-  if (!origin) return true;
-  return LOCALHOST_ORIGIN_RE.test(origin);
+function injectSessionToken(html: string, token: string): string {
+  const script = `<script>window.__HEALGATE_SESSION_TOKEN__=${JSON.stringify(token)};</script>`;
+  if (html.includes('<head>')) {
+    return html.replace('<head>', `<head>${script}`);
+  }
+  const headMatch = /<head[^>]*>/i.exec(html);
+  if (headMatch) {
+    return `${html.slice(0, headMatch.index)}${headMatch[0]}${script}${html.slice(headMatch.index + headMatch[0].length)}`;
+  }
+  return `${script}${html}`;
 }
 
 function renderFallbackHtml(projectDir: string, version: string): string {
@@ -205,11 +243,12 @@ function serveStaticFile(
   res: ServerResponse,
   projectDir: string,
   version: string,
+  sessionToken: string,
 ): void {
   const indexHtmlPath = path.join(webDistDir, 'index.html');
   if (!fs.existsSync(indexHtmlPath)) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(renderFallbackHtml(projectDir, version));
+    res.end(injectSessionToken(renderFallbackHtml(projectDir, version), sessionToken));
     return;
   }
 
@@ -231,10 +270,16 @@ function serveStaticFile(
     fs.statSync(candidate).isFile()
   ) {
     const ext = path.extname(candidate).toLowerCase();
-    res.writeHead(200, {
+    const headers = {
       'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream',
       'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=31536000, immutable',
-    });
+    };
+    if (ext === '.html') {
+      res.writeHead(200, headers);
+      res.end(injectSessionToken(fs.readFileSync(candidate, 'utf8'), sessionToken));
+      return;
+    }
+    res.writeHead(200, headers);
     fs.createReadStream(candidate).pipe(res);
     return;
   }
@@ -244,10 +289,15 @@ function serveStaticFile(
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
   });
-  fs.createReadStream(indexHtmlPath).pipe(res);
+  res.end(injectSessionToken(fs.readFileSync(indexHtmlPath, 'utf8'), sessionToken));
 }
 
-export function createStudioServer(options: StudioServerOptions): http.Server {
+export interface StudioServerInstance {
+  server: http.Server;
+  sessionToken: string;
+}
+
+export function createStudioServer(options: StudioServerOptions): StudioServerInstance {
   const webDistDir = options.webDistDir ?? resolveDefaultWebDistDir();
   const version = options.version ?? '0.1.0';
   const execRunTests = options.runTestsFn ?? runTests;
@@ -258,6 +308,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
   const execApplyRewrite = options.applyRewriteFn ?? applySpecEditWithVerify;
   const execStartAuthCapture = options.startAuthCaptureFn ?? startAuthCapture;
   const enableProjectRegistry = options.enableProjectRegistry !== false;
+  const sessionToken = randomBytes(32).toString('base64url');
 
   // Mutable multi-project state. `null` means welcome mode (no active project).
   let currentProjectDir: string | null = null;
@@ -339,25 +390,68 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const pathname = url.pathname;
 
-    // Enforce localhost-only Origin on mutating endpoints
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader(
+      'Content-Security-Policy',
+      "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+    );
+
+    const addr = server.address();
+    const port = addr && typeof addr === 'object' ? addr.port : (options.port ?? 4100);
+    const devOrigin = parseDevOrigin(process.env.HEALGATE_STUDIO_DEV_ORIGIN);
+    const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
+    if (port === 80) {
+      allowedHosts.add('localhost');
+      allowedHosts.add('127.0.0.1');
+    }
+    const allowedOrigins = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`]);
+    if (port === 80) {
+      allowedOrigins.add('http://localhost');
+      allowedOrigins.add('http://127.0.0.1');
+    }
+    if (devOrigin) {
+      allowedHosts.add(devOrigin.host);
+      allowedOrigins.add(devOrigin.origin);
+    }
+
+    const hostHeader = (req.headers.host ?? '').toLowerCase();
+    if (!hostHeader || !allowedHosts.has(hostHeader)) {
+      sendJson(res, 403, { error: 'Request Host header is not allowed for this local server.' });
+      return;
+    }
+
     const origin = req.headers.origin;
-    if (origin && !isAllowedOrigin(origin)) {
+    if (origin && !allowedOrigins.has(origin.toLowerCase())) {
       sendJson(res, 403, {
         error: 'Cross-origin requests from non-localhost origins are blocked.',
       });
       return;
     }
-    if (origin && isAllowedOrigin(origin)) {
+    if (origin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, X-Healgate-Session');
     }
 
     if (method === 'OPTIONS') {
       res.writeHead(204);
       res.end();
       return;
+    }
+
+    const devOriginRequest = Boolean(
+      origin && devOrigin && origin.toLowerCase() === devOrigin.origin,
+    );
+    const isMutating = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
+    if (isMutating && pathname.startsWith('/api/') && !devOriginRequest) {
+      const provided = req.headers[SESSION_TOKEN_HEADER];
+      if (typeof provided !== 'string' || !tokensEqual(provided, sessionToken)) {
+        sendJson(res, 403, { error: 'Missing or invalid studio session token.' });
+        return;
+      }
     }
 
     try {
@@ -845,6 +939,11 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
             'Cache-Control': 'no-cache, no-transform',
             Connection: 'keep-alive',
           });
+          const abortController = new AbortController();
+          const onClientDisconnect = () => {
+            if (!res.writableEnded) abortController.abort();
+          };
+          res.once('close', onClientDisconnect);
           try {
             const result = await execCreateFlow({
               projectDir,
@@ -857,16 +956,20 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
               verify,
               useAuth,
               authProfile,
+              abortSignal: abortController.signal,
               onEvent: (event: CreateFlowEvent) => {
                 sendSse(res, event.type, event);
               },
             });
             sendSse(res, 'done', { result });
           } catch (err: unknown) {
-            sendSse(res, 'error', {
-              error: err instanceof Error ? err.message : String(err),
-            });
+            if (!abortController.signal.aborted) {
+              sendSse(res, 'error', {
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
           } finally {
+            res.off('close', onClientDisconnect);
             activeRun = false;
             res.end();
           }
@@ -1055,6 +1158,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
                 testTitle,
                 prompt: flow.prompt || name,
                 steps,
+                useAuth: flow.useAuth,
               });
               fs.mkdirSync(path.dirname(resolvedSpec), { recursive: true });
               fs.writeFileSync(resolvedSpec, specCode, 'utf8');
@@ -1113,7 +1217,12 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
 
         if (method === 'DELETE') {
           const deleteSpec = url.searchParams.get('deleteSpec') === 'true';
-          const removed = deleteFlow(projectDir, slug, { deleteSpec });
+          let testDir: string | undefined;
+          if (deleteSpec) {
+            const config = loadConfig(projectDir);
+            testDir = config?.testDir ?? detectProject(projectDir).testDir;
+          }
+          const removed = deleteFlow(projectDir, slug, { deleteSpec, testDir });
           if (!removed) {
             sendJson(res, 404, { error: `Flow "${slug}" not found.` });
             return;
@@ -1257,6 +1366,11 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
             'Cache-Control': 'no-cache, no-transform',
             Connection: 'keep-alive',
           });
+          const abortController = new AbortController();
+          const onClientDisconnect = () => {
+            if (!res.writableEnded) abortController.abort();
+          };
+          res.once('close', onClientDisconnect);
           try {
             const run = await execRunTests({
               projectDir,
@@ -1266,6 +1380,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
               baseRef,
               useAuth,
               authProfile,
+              abortSignal: abortController.signal,
               triageOnFailure,
               onEvent: (event: RunnerEvent) => {
                 sendSse(res, event.type, event);
@@ -1273,10 +1388,13 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
             });
             sendSse(res, 'complete', { run });
           } catch (err: unknown) {
-            sendSse(res, 'error', {
-              error: err instanceof Error ? err.message : String(err),
-            });
+            if (!abortController.signal.aborted) {
+              sendSse(res, 'error', {
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
           } finally {
+            res.off('close', onClientDisconnect);
             activeRun = false;
             res.end();
           }
@@ -1307,9 +1425,15 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
       if (method === 'GET' && pathname === '/api/settings') {
         sendJson(res, 200, getPublicSettings(projectDir));
         return;
-      } // PUT /api/settings
+      }
+
+      // PUT /api/settings
       if (method === 'PUT' && pathname === '/api/settings') {
         const body = await readJsonBody(req);
+        if (body.scope !== undefined && body.scope !== 'global' && body.scope !== 'project') {
+          sendJson(res, 400, { error: 'Field "scope" must be "global" or "project".' });
+          return;
+        }
         try {
           const updated = updateSettings(projectDir, body as UpdateSettingsInput);
           sendJson(res, 200, updated);
@@ -1327,7 +1451,7 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
 
       // Static SPA assets
       if (method === 'GET' || method === 'HEAD') {
-        serveStaticFile(webDistDir, pathname, res, projectDir ?? 'welcome', version);
+        serveStaticFile(webDistDir, pathname, res, projectDir ?? 'welcome', version, sessionToken);
         return;
       }
 
@@ -1354,13 +1478,13 @@ export function createStudioServer(options: StudioServerOptions): http.Server {
     }
   });
 
-  return server;
+  return { server, sessionToken };
 }
 
 export async function startStudioServer(
   options: StudioServerOptions,
 ): Promise<RunningStudioServer> {
-  const server = createStudioServer(options);
+  const { server, sessionToken } = createStudioServer(options);
   const requestedPort = options.port ?? 4100;
 
   await new Promise<void>((resolve, reject) => {
@@ -1380,6 +1504,7 @@ export async function startStudioServer(
     host: '127.0.0.1',
     port,
     url,
+    sessionToken,
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));

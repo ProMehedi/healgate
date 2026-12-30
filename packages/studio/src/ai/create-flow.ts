@@ -42,6 +42,7 @@ export interface CreateFlowOptions {
   useAuth?: boolean;
   authProfile?: string;
   maxSteps?: number;
+  abortSignal?: AbortSignal;
   onEvent?: (event: CreateFlowEvent) => void;
   // Injectable dependencies for deterministic tests
   languageModelOverride?: {
@@ -175,6 +176,7 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
       modelId: resolvedModel.modelId,
       headed: options.headed,
       maxSteps: options.maxSteps,
+      abortSignal: options.abortSignal,
       session: options.sessionOverride,
       onStep: (message, step, meta) => {
         let partialCode: string | undefined;
@@ -185,6 +187,7 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
               testTitle: draftTitle,
               prompt,
               steps: liveSteps,
+              useAuth,
             });
           } catch {
             // Keep streaming even if preview compilation fails
@@ -201,6 +204,10 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
       },
     });
 
+    if (options.abortSignal?.aborted) {
+      throw new Error('Flow creation was cancelled.');
+    }
+
     const { slug, name: resolvedName } = chooseUniqueIdentity(
       projectDir,
       testDir,
@@ -213,6 +220,7 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
       testTitle: explored.testTitle,
       prompt,
       steps: explored.steps,
+      useAuth,
     });
 
     fs.mkdirSync(path.dirname(absSpecPath), { recursive: true });
@@ -227,6 +235,7 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
       prompt,
       specFile,
       steps: explored.steps,
+      ...(useAuth ? {} : { useAuth: false }),
       createdAt: now,
       updatedAt: now,
       createdBy: 'ai',
@@ -256,6 +265,7 @@ export async function createFlowFromPrompt(options: CreateFlowOptions): Promise<
         headed: options.headed,
         useAuth,
         authProfile,
+        abortSignal: options.abortSignal,
         triageOnFailure: true,
       });
       verified = verificationRun.status === 'passed';

@@ -78,19 +78,62 @@ function summarizeRunFailure(run: RunRecord): string {
 
 const FORBIDDEN_PATTERNS: Array<{ re: RegExp; reason: string }> = [
   {
-    re: /\bchild_process\b/,
-    reason: 'child_process imports are forbidden in generated Playwright specs',
+    re: /\b(?:node:)?child_process\b/,
+    reason: 'child_process imports are forbidden in Playwright specs',
   },
   {
-    re: /\b(?:node:)?fs\b/,
-    reason: 'filesystem imports are forbidden in generated Playwright specs',
+    re: /\b(?:node:)?fs(?:\/promises)?\b/,
+    reason: 'filesystem imports are forbidden in Playwright specs',
   },
-  { re: /\beval\s*\(/, reason: 'eval() is forbidden in generated Playwright specs' },
   {
-    re: /\bnew\s+Function\s*\(/,
-    reason: 'new Function() is forbidden in generated Playwright specs',
+    re: /\b(?:node:)?(?:vm|worker_threads|cluster|dgram|net|tls|dns|os|module)\b/,
+    reason: 'low-level Node built-in modules are forbidden in Playwright specs',
+  },
+  {
+    re: /\bcreateRequire\s*\(/,
+    reason: 'createRequire() is forbidden in Playwright specs',
+  },
+  {
+    re: /\brequire\s*\(/,
+    reason: 'require() is forbidden in Playwright specs',
+  },
+  {
+    re: /\bimport\s*\(/,
+    reason: 'dynamic import() is forbidden in Playwright specs',
+  },
+  { re: /\beval\s*\(/, reason: 'eval() is forbidden in Playwright specs' },
+  {
+    re: /\b(?:new\s+)?Function\s*\(/,
+    reason: 'Function() constructor is forbidden in Playwright specs',
+  },
+  {
+    re: /\bprocess\s*(?:\.\s*(?:binding|dlopen|mainModule|kill|exit|env)|\[)/,
+    reason: 'direct process internals and process.env access are forbidden in Playwright specs',
+  },
+  {
+    re: /\bglobalThis\s*(?:\[|\.)/,
+    reason: 'globalThis dynamic lookups are forbidden in Playwright specs',
   },
 ];
+
+const AI_ONLY_FORBIDDEN_PATTERNS: Array<{ re: RegExp; reason: string }> = [
+  {
+    re: /\.\s*storageState\s*\(/,
+    reason: 'reading browser storageState() is forbidden in AI-generated specs',
+  },
+  {
+    re: /\bfetch\s*\(/,
+    reason:
+      'arbitrary fetch() calls are forbidden in AI-generated specs (use Playwright request fixture if needed)',
+  },
+];
+
+const STATIC_IMPORT_RE = /^\s*import\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?(['"])([^'"]+)\1\s*;?/gm;
+
+function normalizeConcatenatedLiterals(code: string): string {
+  // Collapse simple string concatenation bypasses such as 'child' + '_process'
+  return code.replace(/(["'])([^"'\r\n]*)\1\s*\+\s*(["'])([^"'\r\n]*)\3/g, '"$2$4"');
+}
 
 export function stripMarkdownCodeFence(raw: string): string {
   const trimmed = raw.trim();
@@ -115,9 +158,33 @@ export function validateRewrittenSpec(code: string, source: 'ai' | 'manual' = 'a
       `${subject} does not look like a valid Playwright spec (missing @playwright/test import or test() block).`,
     );
   }
+
+  // Normalize simple concatenated string literals before scanning
+  const normalized = normalizeConcatenatedLiterals(code);
   for (const rule of FORBIDDEN_PATTERNS) {
-    if (rule.re.test(code)) {
+    if (rule.re.test(code) || rule.re.test(normalized)) {
       throw new Error(`Rejected unsafe ${subject}: ${rule.reason}.`);
+    }
+  }
+
+  if (source === 'ai') {
+    for (const rule of AI_ONLY_FORBIDDEN_PATTERNS) {
+      if (rule.re.test(code) || rule.re.test(normalized)) {
+        throw new Error(`Rejected unsafe ${subject}: ${rule.reason}.`);
+      }
+    }
+    STATIC_IMPORT_RE.lastIndex = 0;
+    for (const match of code.matchAll(STATIC_IMPORT_RE)) {
+      const specifier = match[2] ?? '';
+      if (
+        specifier !== '@playwright/test' &&
+        !specifier.startsWith('./') &&
+        !specifier.startsWith('../')
+      ) {
+        throw new Error(
+          `Rejected unsafe ${subject}: unexpected import "${specifier}" (only @playwright/test or local relative helpers are allowed).`,
+        );
+      }
     }
   }
 }

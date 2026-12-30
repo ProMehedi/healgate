@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -84,6 +85,50 @@ afterEach(async () => {
   else process.env.HEALGATE_HOME = originalHome;
 });
 
+function api(srv: RunningStudioServer, url: string, init?: RequestInit): Promise<Response> {
+  return fetch(url, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Healgate-Session': srv.sessionToken,
+      ...(init?.headers ?? {}),
+    },
+  });
+}
+
+interface RawResponse {
+  status: number;
+  body: string;
+}
+
+function rawRequest(
+  srv: RunningStudioServer,
+  options: { path: string; method?: string; headers?: Record<string, string>; body?: string },
+): Promise<RawResponse> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port: srv.port,
+        path: options.path,
+        method: options.method ?? 'GET',
+        headers: options.headers ?? {},
+      },
+      (res) => {
+        let data = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => {
+          data += chunk;
+        });
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: data }));
+      },
+    );
+    req.on('error', reject);
+    if (options.body) req.write(options.body);
+    req.end();
+  });
+}
+
 describe('local Studio HTTP/SSE API server', () => {
   it('binds strictly to 127.0.0.1, serves project/flows/masked settings, and blocks cross-origin requests', async () => {
     const dir = makeTempProject();
@@ -92,13 +137,13 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(srv.host).toBe('127.0.0.1');
 
     // Cross-origin request must be blocked with 403
-    const evil = await fetch(`${srv.url}/api/settings`, {
+    const evil = await api(srv, `${srv.url}/api/settings`, {
       headers: { Origin: 'https://evil.example' },
     });
     expect(evil.status).toBe(403);
 
     // GET /api/project
-    const projRes = await fetch(`${srv.url}/api/project`);
+    const projRes = await api(srv, `${srv.url}/api/project`);
     expect(projRes.status).toBe(200);
     const proj = (await projRes.json()) as {
       initialized: boolean;
@@ -110,17 +155,17 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(proj.stats.totalAiCreationTokens).toBe(1100);
 
     // GET /api/flows and /api/flows/login
-    const flowsRes = await fetch(`${srv.url}/api/flows`);
+    const flowsRes = await api(srv, `${srv.url}/api/flows`);
     const flowsData = (await flowsRes.json()) as { flows: Array<{ slug: string }> };
     expect(flowsData.flows.map((f) => f.slug)).toEqual(['login']);
 
-    const detailRes = await fetch(`${srv.url}/api/flows/login`);
+    const detailRes = await api(srv, `${srv.url}/api/flows/login`);
     const detail = (await detailRes.json()) as { specCode: string };
     expect(detail.specCode).toContain("test('login'");
 
     // PUT /api/settings stores key and never echoes raw secret
     const rawSecret = 'sk-server-test-secret-abcdef9999';
-    const putRes = await fetch(`${srv.url}/api/settings`, {
+    const putRes = await api(srv, `${srv.url}/api/settings`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -177,7 +222,7 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(await htmlRes.text()).toContain('healgate UI');
 
     // SSE stream
-    const sseRes = await fetch(`${srv.url}/api/run?stream=1`, {
+    const sseRes = await api(srv, `${srv.url}/api/run?stream=1`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
       body: JSON.stringify({ flow: 'login' }),
@@ -189,6 +234,33 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(sseBody).toContain('event: stdout');
     expect(sseBody).toContain('event: complete');
     expect(sseBody).toContain('"tokensUsed":0');
+  });
+
+  it('deletes untracked specs through DELETE /api/flows/:slug?deleteSpec=true (B3)', async () => {
+    const dir = makeTempProject();
+    fs.writeFileSync(
+      path.join(dir, 'tests', 'untracked.spec.ts'),
+      "import { test } from '@playwright/test';\ntest('untracked', async () => {});\n",
+      'utf8',
+    );
+    const srv = await startStudioServer({ projectDir: dir, port: 0 });
+    activeServers.push(srv);
+
+    const missing = await api(srv, `${srv.url}/api/flows/untracked`);
+    expect(missing.status).toBe(200);
+    const listed = (await missing.json()) as { flow: { slug: string; specFile: string } };
+    expect(listed.flow.slug).toBe('untracked');
+
+    const deleted = await api(srv, `${srv.url}/api/flows/untracked?deleteSpec=true`, {
+      method: 'DELETE',
+    });
+    expect(deleted.status).toBe(200);
+    expect(fs.existsSync(path.join(dir, 'tests', 'untracked.spec.ts'))).toBe(false);
+
+    const again = await api(srv, `${srv.url}/api/flows/untracked?deleteSpec=true`, {
+      method: 'DELETE',
+    });
+    expect(again.status).toBe(404);
   });
 
   it('streams POST /api/flows/create SSE progress and returns compiled flow result', async () => {
@@ -220,7 +292,7 @@ describe('local Studio HTTP/SSE API server', () => {
     });
     activeServers.push(srv);
 
-    const res = await fetch(`${srv.url}/api/flows/create?stream=1`, {
+    const res = await api(srv, `${srv.url}/api/flows/create?stream=1`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
       body: JSON.stringify({ prompt: 'Sign up new user' }),
@@ -242,7 +314,7 @@ describe('local Studio HTTP/SSE API server', () => {
       { kind: 'clickRole', role: 'button', name: 'Sign in' },
       { kind: 'assertVisibleText', text: 'Welcome' },
     ];
-    const putRes = await fetch(`${srv.url}/api/flows/login`, {
+    const putRes = await api(srv, `${srv.url}/api/flows/login`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode: 'steps', steps }),
@@ -269,7 +341,7 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(meta.updatedAt).not.toBe('2026-12-28T00:00:00.000Z');
 
     // Invalid steps (non-relative path or whitespace-only name) are rejected without writing
-    const badRes = await fetch(`${srv.url}/api/flows/login`, {
+    const badRes = await api(srv, `${srv.url}/api/flows/login`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -279,7 +351,7 @@ describe('local Studio HTTP/SSE API server', () => {
     });
     expect(badRes.status).toBe(400);
 
-    const blankRes = await fetch(`${srv.url}/api/flows/login`, {
+    const blankRes = await api(srv, `${srv.url}/api/flows/login`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -318,7 +390,7 @@ describe('local Studio HTTP/SSE API server', () => {
       '});',
       '',
     ].join('\n');
-    const putRes = await fetch(`${srv.url}/api/flows/login`, {
+    const putRes = await api(srv, `${srv.url}/api/flows/login`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode: 'code', code: validCode }),
@@ -339,7 +411,7 @@ describe('local Studio HTTP/SSE API server', () => {
 
     const beforeUnsafe = fs.readFileSync(path.join(dir, 'tests', 'login.spec.ts'), 'utf8');
 
-    const unsafeChildProcess = await fetch(`${srv.url}/api/flows/login`, {
+    const unsafeChildProcess = await api(srv, `${srv.url}/api/flows/login`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -349,7 +421,7 @@ describe('local Studio HTTP/SSE API server', () => {
     });
     expect(unsafeChildProcess.status).toBe(400);
 
-    const unsafeEval = await fetch(`${srv.url}/api/flows/login`, {
+    const unsafeEval = await api(srv, `${srv.url}/api/flows/login`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -359,7 +431,7 @@ describe('local Studio HTTP/SSE API server', () => {
     });
     expect(unsafeEval.status).toBe(400);
 
-    const emptyCodeRes = await fetch(`${srv.url}/api/flows/login`, {
+    const emptyCodeRes = await api(srv, `${srv.url}/api/flows/login`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode: 'code', code: '   ' }),
@@ -376,7 +448,7 @@ describe('local Studio HTTP/SSE API server', () => {
     const srv = await startStudioServer({ projectDir: dir, port: 0 });
     activeServers.push(srv);
 
-    const listRes = await fetch(`${srv.url}/api/projects`);
+    const listRes = await api(srv, `${srv.url}/api/projects`);
     expect(listRes.status).toBe(200);
     const list = (await listRes.json()) as {
       activeProjectId: string | null;
@@ -387,7 +459,7 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(list.projects[0]?.exists).toBe(true);
     expect(list.activeProjectId).toBe(list.projects[0]?.id);
 
-    const projRes = await fetch(`${srv.url}/api/project`);
+    const projRes = await api(srv, `${srv.url}/api/project`);
     const proj = (await projRes.json()) as { activeProject: RegisteredProjectSummary | null };
     expect(proj.activeProject?.id).toBe(list.projects[0]?.id);
     expect(proj.activeProject?.kind).toBe('repo');
@@ -399,7 +471,7 @@ describe('local Studio HTTP/SSE API server', () => {
     activeServers.push(srv);
 
     // Create a URL workspace project
-    const urlRes = await fetch(`${srv.url}/api/projects`, {
+    const urlRes = await api(srv, `${srv.url}/api/projects`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'url', url: 'https://promehedi.com', skipInstall: true }),
@@ -414,7 +486,7 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(fs.existsSync(urlData.project.projectDir)).toBe(true);
 
     // Active project switched — GET /api/project reflects the URL workspace without restart
-    const projRes = await fetch(`${srv.url}/api/project`);
+    const projRes = await api(srv, `${srv.url}/api/project`);
     const proj = (await projRes.json()) as {
       activeProject: RegisteredProjectSummary | null;
       detected: { framework: string; name: string } | null;
@@ -424,24 +496,24 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(proj.detected?.name).toBe(urlData.project.id);
 
     // Switch back to the repo project
-    const repoEntryRes = await fetch(`${srv.url}/api/projects`);
+    const repoEntryRes = await api(srv, `${srv.url}/api/projects`);
     const repoList = (await repoEntryRes.json()) as { projects: RegisteredProjectSummary[] };
     const repoProject = repoList.projects.find((p) => p.kind === 'repo');
     expect(repoProject).toBeDefined();
 
-    const switchRes = await fetch(`${srv.url}/api/projects/active`, {
+    const switchRes = await api(srv, `${srv.url}/api/projects/active`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: repoProject?.id }),
     });
     expect(switchRes.status).toBe(200);
 
-    const flowsRes = await fetch(`${srv.url}/api/flows`);
+    const flowsRes = await api(srv, `${srv.url}/api/flows`);
     const flowsData = (await flowsRes.json()) as { flows: Array<{ slug: string }> };
     expect(flowsData.flows.map((f) => f.slug)).toEqual(['login']);
 
     // Unknown project id → 404
-    const unknownRes = await fetch(`${srv.url}/api/projects/active`, {
+    const unknownRes = await api(srv, `${srv.url}/api/projects/active`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: 'does-not-exist' }),
@@ -449,7 +521,7 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(unknownRes.status).toBe(404);
 
     // Invalid URL rejected with 400
-    const badUrlRes = await fetch(`${srv.url}/api/projects`, {
+    const badUrlRes = await api(srv, `${srv.url}/api/projects`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'url', url: 'file:///etc/passwd' }),
@@ -462,13 +534,13 @@ describe('local Studio HTTP/SSE API server', () => {
     const srv = await startStudioServer({ projectDir: dir, port: 0 });
     activeServers.push(srv);
 
-    const list = (await (await fetch(`${srv.url}/api/projects`)).json()) as {
+    const list = (await (await api(srv, `${srv.url}/api/projects`)).json()) as {
       projects: RegisteredProjectSummary[];
     };
     const id = list.projects[0]?.id;
     expect(id).toBeDefined();
 
-    const patchRes = await fetch(`${srv.url}/api/projects/${encodeURIComponent(id ?? '')}`, {
+    const patchRes = await api(srv, `${srv.url}/api/projects/${encodeURIComponent(id ?? '')}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: 'Renamed App', baseURL: 'https://staging.myapp.com/' }),
@@ -488,18 +560,18 @@ describe('local Studio HTTP/SSE API server', () => {
     activeServers.push(srv);
 
     // Cannot delete the only remaining project
-    const list = (await (await fetch(`${srv.url}/api/projects`)).json()) as {
+    const list = (await (await api(srv, `${srv.url}/api/projects`)).json()) as {
       activeProjectId: string | null;
       projects: RegisteredProjectSummary[];
     };
     const onlyId = list.projects[0]?.id ?? '';
-    const lastRes = await fetch(`${srv.url}/api/projects/${encodeURIComponent(onlyId)}`, {
+    const lastRes = await api(srv, `${srv.url}/api/projects/${encodeURIComponent(onlyId)}`, {
       method: 'DELETE',
     });
     expect(lastRes.status).toBe(409);
 
     // Add a URL workspace, delete it with files, and confirm auto-switch back to repo
-    const urlRes = await fetch(`${srv.url}/api/projects`, {
+    const urlRes = await api(srv, `${srv.url}/api/projects`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'url', url: 'https://temp.example.com', skipInstall: true }),
@@ -507,7 +579,8 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(urlRes.status).toBe(201);
     const urlData = (await urlRes.json()) as { project: RegisteredProjectSummary };
 
-    const deleteRes = await fetch(
+    const deleteRes = await api(
+      srv,
       `${srv.url}/api/projects/${encodeURIComponent(urlData.project.id)}?deleteFiles=true`,
       { method: 'DELETE' },
     );
@@ -537,7 +610,7 @@ describe('local Studio HTTP/SSE API server', () => {
     activeServers.push(srv);
 
     // "login" already exists in makeTempProject() as tests/login.spec.ts ("Login")
-    const dupCreateRes = await fetch(`${srv.url}/api/flows/create?stream=1`, {
+    const dupCreateRes = await api(srv, `${srv.url}/api/flows/create?stream=1`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
       body: JSON.stringify({ name: 'LOGIN', prompt: 'Log in to app' }),
@@ -553,7 +626,7 @@ describe('local Studio HTTP/SSE API server', () => {
       "import { test } from '@playwright/test';\ntest('checkout', async () => {});\n",
       'utf8',
     );
-    const dupRenameRes = await fetch(`${srv.url}/api/flows/checkout`, {
+    const dupRenameRes = await api(srv, `${srv.url}/api/flows/checkout`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -617,7 +690,7 @@ describe('local Studio HTTP/SSE API server', () => {
     activeServers.push(srv);
 
     // 1. Initial status: unconfigured
-    const initial = (await (await fetch(`${srv.url}/api/auth`)).json()) as {
+    const initial = (await (await api(srv, `${srv.url}/api/auth`)).json()) as {
       session: { configured: boolean };
       capture: { active: boolean };
     };
@@ -625,7 +698,7 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(initial.capture.active).toBe(false);
 
     // 2. Start capture
-    const startRes = await fetch(`${srv.url}/api/auth/capture/start`, {
+    const startRes = await api(srv, `${srv.url}/api/auth/capture/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ startPath: '/login' }),
@@ -640,7 +713,7 @@ describe('local Studio HTTP/SSE API server', () => {
     // 3. Mutex: duplicate start, run, flow create, and project switch all return 409
     expect(
       (
-        await fetch(`${srv.url}/api/auth/capture/start`, {
+        await api(srv, `${srv.url}/api/auth/capture/start`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: '{}',
@@ -649,7 +722,7 @@ describe('local Studio HTTP/SSE API server', () => {
     ).toBe(409);
     expect(
       (
-        await fetch(`${srv.url}/api/run`, {
+        await api(srv, `${srv.url}/api/run`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: '{}',
@@ -658,7 +731,7 @@ describe('local Studio HTTP/SSE API server', () => {
     ).toBe(409);
     expect(
       (
-        await fetch(`${srv.url}/api/flows/create`, {
+        await api(srv, `${srv.url}/api/flows/create`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ prompt: 'test' }),
@@ -667,7 +740,7 @@ describe('local Studio HTTP/SSE API server', () => {
     ).toBe(409);
     expect(
       (
-        await fetch(`${srv.url}/api/projects/active`, {
+        await api(srv, `${srv.url}/api/projects/active`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: 'anything' }),
@@ -676,7 +749,7 @@ describe('local Studio HTTP/SSE API server', () => {
     ).toBe(409);
 
     // 4. Save capture -> returns public metadata only (zero secrets!)
-    const saveRes = await fetch(`${srv.url}/api/auth/capture/save`, { method: 'POST' });
+    const saveRes = await api(srv, `${srv.url}/api/auth/capture/save`, { method: 'POST' });
     expect(saveRes.status).toBe(200);
     const saveText = await saveRes.text();
     expect(saveText).not.toContain(secretVal);
@@ -690,21 +763,21 @@ describe('local Studio HTTP/SSE API server', () => {
     expect(saved.capture.active).toBe(false);
 
     // 5. GET /api/project exposes auth metadata with zero secrets
-    const projText = await (await fetch(`${srv.url}/api/project`)).text();
+    const projText = await (await api(srv, `${srv.url}/api/project`)).text();
     expect(projText).not.toContain(secretVal);
     const proj = JSON.parse(projText) as { auth: { configured: boolean; cookieCount: number } };
     expect(proj.auth.configured).toBe(true);
     expect(proj.auth.cookieCount).toBe(1);
 
     // 6. DELETE /api/auth clears saved session
-    const delRes = await fetch(`${srv.url}/api/auth`, { method: 'DELETE' });
+    const delRes = await api(srv, `${srv.url}/api/auth`, { method: 'DELETE' });
     expect(delRes.status).toBe(200);
     const delData = (await delRes.json()) as { cleared: boolean; session: { configured: boolean } };
     expect(delData.cleared).toBe(true);
     expect(delData.session.configured).toBe(false);
 
     // 7. Open capture is automatically cancelled when the Studio server closes
-    const startAgain = await fetch(`${srv.url}/api/auth/capture/start`, {
+    const startAgain = await api(srv, `${srv.url}/api/auth/capture/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
@@ -766,17 +839,17 @@ describe('local Studio HTTP/SSE API server', () => {
     });
     activeServers.push(srv);
 
-    await fetch(`${srv.url}/api/run`, {
+    await api(srv, `${srv.url}/api/run`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
     });
-    await fetch(`${srv.url}/api/run`, {
+    await api(srv, `${srv.url}/api/run`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ useAuth: false }),
     });
-    await fetch(`${srv.url}/api/flows/create`, {
+    await api(srv, `${srv.url}/api/flows/create`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt: 'test public page', useAuth: false }),
@@ -784,5 +857,198 @@ describe('local Studio HTTP/SSE API server', () => {
 
     expect(seenRunUseAuth).toEqual([true, false]);
     expect(seenCreateUseAuth).toEqual([false]);
+  });
+});
+
+describe('S1 studio server hardening', () => {
+  it('rejects Host headers that are not this server localhost binding (DNS rebinding)', async () => {
+    const dir = makeTempProject();
+    const srv = await startStudioServer({ projectDir: dir, port: 0 });
+    activeServers.push(srv);
+
+    const rebound = await rawRequest(srv, {
+      path: '/api/health',
+      headers: { Host: 'attacker.example' },
+    });
+    expect(rebound.status).toBe(403);
+
+    const siblingPort = await rawRequest(srv, {
+      path: '/api/health',
+      headers: { Host: `localhost:${srv.port + 1}` },
+    });
+    expect(siblingPort.status).toBe(403);
+
+    const byName = await rawRequest(srv, {
+      path: '/api/health',
+      headers: { Host: `localhost:${srv.port}` },
+    });
+    expect(byName.status).toBe(200);
+
+    const byIp = await rawRequest(srv, {
+      path: '/api/health',
+      headers: { Host: `127.0.0.1:${srv.port}` },
+    });
+    expect(byIp.status).toBe(200);
+  });
+
+  it('blocks cross-port localhost origins on mutating API calls even with a valid token', async () => {
+    const dir = makeTempProject();
+    const srv = await startStudioServer({ projectDir: dir, port: 0 });
+    activeServers.push(srv);
+
+    const probe = await fetch(`${srv.url}/api/auth/capture/cancel`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:3000',
+        'X-Healgate-Session': srv.sessionToken,
+      },
+      body: '{}',
+    });
+    expect(probe.status).toBe(403);
+
+    const samePort = await api(srv, `${srv.url}/api/auth/capture/cancel`, {
+      method: 'POST',
+      headers: { Origin: `http://localhost:${srv.port}` },
+      body: '{}',
+    });
+    expect(samePort.status).toBe(200);
+    expect(samePort.headers.get('access-control-allow-origin')).toBe(
+      `http://localhost:${srv.port}`,
+    );
+    expect(samePort.headers.get('access-control-allow-headers')).toContain('X-Healgate-Session');
+    expect(samePort.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+
+    const badScope = await api(srv, `${srv.url}/api/settings`, {
+      method: 'PUT',
+      body: JSON.stringify({ scope: 'bogus', apiKeys: { openai: 'sk-test' } }),
+    });
+    expect(badScope.status).toBe(400);
+  });
+
+  it('requires the per-launch session token on mutating API calls', async () => {
+    const dir = makeTempProject();
+    const srv = await startStudioServer({ projectDir: dir, port: 0 });
+    activeServers.push(srv);
+
+    const missing = await fetch(`${srv.url}/api/auth/capture/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    expect(missing.status).toBe(403);
+
+    const wrong = await fetch(`${srv.url}/api/auth/capture/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Healgate-Session': 'not-the-token' },
+      body: '{}',
+    });
+    expect(wrong.status).toBe(403);
+
+    const valid = await api(srv, `${srv.url}/api/auth/capture/cancel`, {
+      method: 'POST',
+      body: '{}',
+    });
+    expect(valid.status).toBe(200);
+    const health = await fetch(`${srv.url}/api/health`);
+    expect(health.status).toBe(200);
+  });
+
+  it('sends nosniff, frame-deny, and referrer-policy headers on every response', async () => {
+    const dir = makeTempProject();
+    const srv = await startStudioServer({ projectDir: dir, port: 0 });
+    activeServers.push(srv);
+
+    for (const reqPath of ['/api/health', '/']) {
+      const res = await fetch(`${srv.url}${reqPath}`);
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(res.headers.get('x-frame-options')).toBe('DENY');
+      expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    }
+  });
+
+  it('injects the per-launch session token into served HTML', async () => {
+    const dir = makeTempProject();
+    const webDir = fs.mkdtempSync(path.join(os.tmpdir(), 'healgate-webdist-'));
+    tempDirs.push(webDir);
+    fs.writeFileSync(
+      path.join(webDir, 'index.html'),
+      '<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>healgate UI</title></head><body></body></html>',
+      'utf8',
+    );
+    const srv = await startStudioServer({ projectDir: dir, port: 0, webDistDir: webDir });
+    activeServers.push(srv);
+
+    const res = await fetch(`${srv.url}/`);
+    const html = await res.text();
+    const scriptTag = `<script>window.__HEALGATE_SESSION_TOKEN__="${srv.sessionToken}";</script>`;
+    expect(html).toContain(scriptTag);
+    expect(html.indexOf(scriptTag)).toBeLessThan(html.indexOf('<title>'));
+  });
+
+  it('allows the vite dev origin only when HEALGATE_STUDIO_DEV_ORIGIN is set', async () => {
+    const dir = makeTempProject();
+    const srv = await startStudioServer({ projectDir: dir, port: 0 });
+    activeServers.push(srv);
+
+    const previousDevOrigin = process.env.HEALGATE_STUDIO_DEV_ORIGIN;
+    const devRequest = () =>
+      rawRequest(srv, {
+        path: '/api/auth/capture/cancel',
+        method: 'POST',
+        headers: {
+          Host: 'localhost:5173',
+          Origin: 'http://localhost:5173',
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      });
+
+    try {
+      expect((await devRequest()).status).toBe(403);
+      expect(
+        (
+          await rawRequest(srv, {
+            path: '/api/health',
+            headers: { Host: 'localhost:5173' },
+          })
+        ).status,
+      ).toBe(403);
+    } finally {
+      if (previousDevOrigin === undefined) delete process.env.HEALGATE_STUDIO_DEV_ORIGIN;
+      else process.env.HEALGATE_STUDIO_DEV_ORIGIN = previousDevOrigin;
+    }
+
+    process.env.HEALGATE_STUDIO_DEV_ORIGIN = 'http://localhost:5173';
+    try {
+      expect(
+        (
+          await rawRequest(srv, {
+            path: '/api/health',
+            headers: { Host: 'localhost:5173' },
+          })
+        ).status,
+      ).toBe(200);
+
+      expect((await devRequest()).status).toBe(200);
+
+      expect(
+        (
+          await rawRequest(srv, {
+            path: '/api/auth/capture/cancel',
+            method: 'POST',
+            headers: {
+              Host: 'localhost:5173',
+              Origin: 'http://localhost:3000',
+              'Content-Type': 'application/json',
+            },
+            body: '{}',
+          })
+        ).status,
+      ).toBe(403);
+    } finally {
+      if (previousDevOrigin === undefined) delete process.env.HEALGATE_STUDIO_DEV_ORIGIN;
+      else process.env.HEALGATE_STUDIO_DEV_ORIGIN = previousDevOrigin;
+    }
   });
 });

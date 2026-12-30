@@ -129,6 +129,93 @@ describe('zero-token runner & run history', () => {
     ]);
   });
 
+  it('does not attach stale triage when .gatekeeper/latest.json was not refreshed during the run', async () => {
+    const dir = makeTempProject();
+    const latestFile = path.join(dir, '.gatekeeper', 'latest.json');
+    fs.mkdirSync(path.join(dir, '.gatekeeper'), { recursive: true });
+    fs.writeFileSync(
+      latestFile,
+      `${JSON.stringify({
+        schemaVersion: 1,
+        runId: 'run-2026-12-28-00-00-00-000-stale',
+        timestamp: '2026-12-28T00:00:00.000Z',
+        file: 'runs/run-2026-12-28-00-00-00-000-stale.jsonl',
+        bundleCount: 1,
+      })}\n`,
+      'utf8',
+    );
+
+    let triageCalled = false;
+    const record = await runTests({
+      projectDir: dir,
+      spawnExecutor: async () => {
+        // Playwright exits non-zero before the reporter writes anything
+        // (compile error / config error / webServer timeout).
+        return { exitCode: 1 };
+      },
+      triageExecutor: async () => {
+        triageCalled = true;
+        return {
+          available: true,
+          counts: { ...emptyVerdictCounts(), APP_ERROR: 1 },
+          clusters: [],
+          verdicts: [],
+        };
+      },
+    });
+
+    expect(record.status).toBe('failed');
+    expect(triageCalled).toBe(false);
+    expect(record.triage).toBeNull();
+    const pointer = JSON.parse(fs.readFileSync(latestFile, 'utf8')) as { runId: string };
+    expect(pointer.runId).toContain('stale');
+  });
+
+  it('runs triage when .gatekeeper/latest.json is refreshed during the run', async () => {
+    const dir = makeTempProject();
+    const latestFile = path.join(dir, '.gatekeeper', 'latest.json');
+    fs.mkdirSync(path.join(dir, '.gatekeeper'), { recursive: true });
+    fs.writeFileSync(
+      latestFile,
+      `${JSON.stringify({
+        schemaVersion: 1,
+        runId: 'run-2026-12-28-00-00-00-000-stale',
+        timestamp: '2026-12-28T00:00:00.000Z',
+        file: 'runs/run-2026-12-28-00-00-00-000-stale.jsonl',
+        bundleCount: 1,
+      })}\n`,
+      'utf8',
+    );
+
+    const record = await runTests({
+      projectDir: dir,
+      spawnExecutor: async ({ onStdout }) => {
+        onStdout('  1 failed (1.0s)\n');
+        fs.writeFileSync(
+          latestFile,
+          `${JSON.stringify({
+            schemaVersion: 1,
+            runId: 'run-2026-12-29-00-00-00-000-fresh',
+            timestamp: '2026-12-29T00:00:00.000Z',
+            file: 'runs/run-2026-12-29-00-00-00-000-fresh.jsonl',
+            bundleCount: 2,
+          })}\n`,
+          'utf8',
+        );
+        return { exitCode: 1 };
+      },
+      triageExecutor: async () => ({
+        available: true,
+        counts: { ...emptyVerdictCounts(), UI_DRIFT: 2 },
+        clusters: [],
+        verdicts: [],
+      }),
+    });
+
+    expect(record.triage?.available).toBe(true);
+    expect(record.triage?.counts.UI_DRIFT).toBe(2);
+  });
+
   it('parses Playwright counts with ANSI escape sequences and prunes run retention', () => {
     const parsed = parsePlaywrightCounts(
       '\u001b[31m  1 failed\u001b[39m\n\u001b[33m  1 flaky\u001b[39m\n\u001b[32m  3 passed\u001b[39m (4.1s)\n  2 skipped\n',

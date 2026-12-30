@@ -43,6 +43,7 @@ export interface SpawnExecutionInput {
   args: string[];
   cwd: string;
   env?: NodeJS.ProcessEnv;
+  abortSignal?: AbortSignal;
   onStdout: (chunk: string) => void;
   onStderr: (chunk: string) => void;
 }
@@ -62,6 +63,7 @@ export interface RunTestsOptions {
   baseRef?: string;
   useAuth?: boolean;
   authProfile?: string;
+  abortSignal?: AbortSignal;
   triageOnFailure?: boolean;
   onEvent?: (event: RunnerEvent) => void;
   spawnExecutor?: SpawnExecutor;
@@ -268,10 +270,15 @@ const defaultSpawnExecutor: SpawnExecutor = async ({
   args,
   cwd,
   env,
+  abortSignal,
   onStdout,
   onStderr,
 }) => {
   return new Promise((resolve, reject) => {
+    if (abortSignal?.aborted) {
+      reject(new Error('Test run was cancelled.'));
+      return;
+    }
     const mergedEnv: NodeJS.ProcessEnv = { ...process.env, ...(env ?? {}), FORCE_COLOR: '0' };
     for (const [key, value] of Object.entries(mergedEnv)) {
       if (value === undefined) {
@@ -284,6 +291,19 @@ const defaultSpawnExecutor: SpawnExecutor = async ({
       env: mergedEnv,
     });
 
+    const onAbort = () => {
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        // already exited
+      }
+    };
+    abortSignal?.addEventListener('abort', onAbort, { once: true });
+
+    const cleanupAbort = () => {
+      abortSignal?.removeEventListener('abort', onAbort);
+    };
+
     child.stdout?.on('data', (buf: Buffer) => {
       onStdout(buf.toString('utf8'));
     });
@@ -291,9 +311,15 @@ const defaultSpawnExecutor: SpawnExecutor = async ({
       onStderr(buf.toString('utf8'));
     });
     child.on('error', (err) => {
+      cleanupAbort();
       reject(err);
     });
     child.on('close', (code) => {
+      cleanupAbort();
+      if (abortSignal?.aborted) {
+        reject(new Error('Test run was cancelled.'));
+        return;
+      }
       resolve({ exitCode: code ?? 1 });
     });
   });
@@ -351,6 +377,16 @@ export async function runTests(options: RunTestsOptions): Promise<RunRecord> {
   let exitCode = 1;
   let spawnError: string | null = null;
 
+  const latestPointerPath = path.join(projectDir, '.gatekeeper', 'latest.json');
+  const readPointerSnapshot = (): string | null => {
+    try {
+      return fs.readFileSync(latestPointerPath, 'utf8');
+    } catch {
+      return null;
+    }
+  };
+  const latestPointerBefore = readPointerSnapshot();
+
   const execSpawn = options.spawnExecutor ?? defaultSpawnExecutor;
   // Forward the project's configured target URL so editing baseURL in Studio
   // Settings takes effect immediately without rewriting playwright.config files.
@@ -373,6 +409,7 @@ export async function runTests(options: RunTestsOptions): Promise<RunRecord> {
       args: cmd.args,
       cwd: projectDir,
       env: childEnv,
+      abortSignal: options.abortSignal,
       onStdout: (chunk) => {
         combinedOutput += chunk;
         emit({ type: 'stdout', timestamp: new Date().toISOString(), chunk });
@@ -390,7 +427,14 @@ export async function runTests(options: RunTestsOptions): Promise<RunRecord> {
   }
 
   let triage: HealgateTriageSummary | null = null;
-  const shouldTriage = options.triageOnFailure !== false && exitCode !== 0 && spawnError === null;
+  const latestPointerAfter = readPointerSnapshot();
+  const pointerStale = latestPointerAfter !== null && latestPointerAfter === latestPointerBefore;
+  const shouldTriage =
+    options.triageOnFailure !== false &&
+    exitCode !== 0 &&
+    spawnError === null &&
+    !options.abortSignal?.aborted &&
+    !pointerStale;
   if (shouldTriage) {
     emit({ type: 'triage-start', timestamp: new Date().toISOString() });
     const execTriage = options.triageExecutor ?? defaultTriageExecutor;

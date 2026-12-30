@@ -127,6 +127,7 @@ export interface FlowItem {
   prompt: string;
   specFile: string;
   steps?: RecordedStep[];
+  useAuth?: boolean;
   createdAt: string;
   updatedAt: string;
   createdBy: 'ai' | 'manual';

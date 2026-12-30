@@ -113,6 +113,16 @@ Clicking **Run ($0)** (or running `npx healgate run`) executes plain Playwright 
 
 ---
 
+## Sign in once — test authenticated routes (zero credentials to AI)
+
+Need to test dashboards, settings, or checkout flows behind login, OAuth, 2FA, or passkeys?
+
+- **In Studio:** Open **Settings → Auth Session** (or click **Session** in the sidebar), click **Capture login**, sign in once inside the headed Chromium window, and click **Save session**.
+- **From CLI:** Run `npx healgate auth login --path /login`, sign in inside Chromium, and press Enter.
+- **Zero credentials to LLMs:** Your Playwright `storageState` is saved locally at `.healgate/auth/default.json` (`0600`, auto-gitignored) with third-party OAuth/SSO cookies filtered out. Flow Builder and `$0` Playwright runs reuse it automatically — and toggling **Use saved session** off (or passing `--no-auth`) compiles standard `test.use({ storageState: { cookies: [], origins: [] } })` for logged-out flows.
+
+---
+
 ## CLI reference
 
 Everything in Studio also works straight from the terminal:
@@ -121,8 +131,10 @@ Everything in Studio also works straight from the terminal:
 npx healgate studio --url https://your-site.com   # Launch Studio for any live website
 npx healgate init                                 # Auto-configure Playwright + @healgate/reporter in a repo
 npx healgate studio                               # Launch Studio for the current repo (127.0.0.1:4100)
+npx healgate auth login --path /login             # Sign in once in Chromium -> .healgate/auth/default.json
+npx healgate auth status                          # Inspect saved session metadata (zero secrets shown)
 npx healgate create "Verify checkout flow"        # One-time BYOK AI exploration -> tests/*.spec.ts
-npx healgate run                                  # Run all specs at $0 tokens + automatic triage
+npx healgate run                                  # Run all specs at $0 tokens + automatic triage (--no-auth supported)
 npx healgate rewrite checkout "Also check total"  # Explicit BYOK rewrite with diff preview + rollback
 npx healgate demo                                 # 35ms offline triage demo (no API key, no browser)
 npx healgate triage --explain                     # Deterministic CI/local failure triage (zero LLM)
@@ -182,7 +194,7 @@ steps:
     run: exit 1 # preserve real CI failure status
 ```
 
-Running Playwright across shards? See [packages/action/README.md](./packages/action/README.md) for **`ProMehedi/healgate/aggregate@v0`** (merges shard bundles into **one** upserted PR comment) and fork-PR security notes.
+Running Playwright across shards? See [packages/action/README.md](./packages/action/README.md) for **`ProMehedi/healgate/aggregate@v0`** (merges shard bundles into **one** upserted PR comment) and fork-PR security notes. Never run the Action under `pull_request_target` with untrusted PR checkouts, since `gatekeeper.config.{ts,mjs,js}` executes repo code just like `playwright.config.ts`.
 
 ---
 

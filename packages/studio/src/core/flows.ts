@@ -20,6 +20,7 @@ export interface FlowRecord {
   prompt: string;
   specFile: string;
   steps?: RecordedStep[];
+  useAuth?: boolean;
   createdAt: string;
   updatedAt: string;
   createdBy: 'ai' | 'manual';
@@ -118,9 +119,10 @@ export function loadFlow(projectDir: string, slug: string): FlowRecord | null {
 export function deleteFlow(
   projectDir: string,
   slug: string,
-  options?: { deleteSpec?: boolean },
+  options?: { deleteSpec?: boolean; testDir?: string },
 ): boolean {
   const existing = loadFlow(projectDir, slug);
+  let specFile: string | null = existing?.specFile ?? null;
   const metaPath = getFlowPath(projectDir, slug);
   let removed = false;
 
@@ -129,12 +131,20 @@ export function deleteFlow(
     removed = true;
   }
 
-  if (options?.deleteSpec && existing) {
-    const resolvedRoot = path.resolve(projectDir);
-    const resolvedSpec = path.resolve(projectDir, existing.specFile);
-    if (resolvedSpec.startsWith(`${resolvedRoot}${path.sep}`) && fs.existsSync(resolvedSpec)) {
-      fs.unlinkSync(resolvedSpec);
-      removed = true;
+  if (options?.deleteSpec) {
+    if (!specFile) {
+      const discovered = listFlows(projectDir, options.testDir ?? 'tests').find(
+        (f) => f.slug === slug,
+      );
+      specFile = discovered?.specFile ?? null;
+    }
+    if (specFile) {
+      const resolvedRoot = path.resolve(projectDir);
+      const resolvedSpec = path.resolve(projectDir, specFile);
+      if (resolvedSpec.startsWith(`${resolvedRoot}${path.sep}`) && fs.existsSync(resolvedSpec)) {
+        fs.unlinkSync(resolvedSpec);
+        removed = true;
+      }
     }
   }
 

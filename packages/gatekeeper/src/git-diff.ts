@@ -15,6 +15,20 @@ export type DiffCorrelationOutcome = (typeof DIFF_CORRELATION_OUTCOMES)[number];
 export type DiffSourceKind =
   'injected' | 'base-ref' | 'ci-merge-base' | 'working-tree' | 'head-parent' | 'none';
 
+const GIT_REF_SAFE_RE = /^[A-Za-z0-9._/@^{}~:-]+$/;
+const GIT_REF_MAX_LENGTH = 256;
+
+export function isSafeGitRefName(ref: string): boolean {
+  if (ref.length === 0 || ref.length > GIT_REF_MAX_LENGTH) return false;
+  if (ref.startsWith('-')) return false;
+  if (!GIT_REF_SAFE_RE.test(ref)) return false;
+  if (ref.includes('..')) return false;
+  if (ref.startsWith('/') || ref.endsWith('/') || ref.endsWith('.')) return false;
+  if (ref.includes('//')) return false;
+  if (ref.endsWith('.lock') || ref.includes('.lock/')) return false;
+  return true;
+}
+
 export interface DiffHunkLine {
   kind: 'context' | 'add' | 'remove';
   text: string;
@@ -493,6 +507,16 @@ async function resolveGitDiffSource(options: CorrelateGitDiffOptions): Promise<{
   const git = options.gitRunner ?? defaultGitRunner;
   const env = options.env ?? process.env;
 
+  if (options.baseRef && !isSafeGitRefName(options.baseRef)) {
+    return {
+      rawDiff: null,
+      diffSource: 'none',
+      confidence: 'low',
+      isShallowClone: false,
+      reason: `Refusing unsafe --base-ref "${options.baseRef}" (must be a plain git ref, not a flag).`,
+    };
+  }
+
   const shallowCheck = await git(['rev-parse', '--is-shallow-repository'], {
     cwd,
     timeoutMs: GIT_TIMEOUT_MS,
@@ -501,10 +525,13 @@ async function resolveGitDiffSource(options: CorrelateGitDiffOptions): Promise<{
 
   // 1. Explicit --base-ref
   if (options.baseRef) {
-    const tripleDot = await git(['diff', '--unified=3', `${options.baseRef}...HEAD`], {
-      cwd,
-      timeoutMs: GIT_TIMEOUT_MS,
-    });
+    const tripleDot = await git(
+      ['diff', '--unified=3', '--end-of-options', `${options.baseRef}...HEAD`],
+      {
+        cwd,
+        timeoutMs: GIT_TIMEOUT_MS,
+      },
+    );
     if (tripleDot.exitCode === 0 && tripleDot.stdout.trim().length > 0) {
       return {
         rawDiff: tripleDot.stdout,
@@ -514,7 +541,7 @@ async function resolveGitDiffSource(options: CorrelateGitDiffOptions): Promise<{
         reason: `Diff against ${options.baseRef}...HEAD`,
       };
     }
-    const direct = await git(['diff', '--unified=3', options.baseRef], {
+    const direct = await git(['diff', '--unified=3', '--end-of-options', options.baseRef], {
       cwd,
       timeoutMs: GIT_TIMEOUT_MS,
     });
@@ -540,7 +567,7 @@ async function resolveGitDiffSource(options: CorrelateGitDiffOptions): Promise<{
 
   // 2. CI PR base merge-base
   const ciBase = env.GITHUB_BASE_REF || env.CI_MERGE_REQUEST_TARGET_BRANCH_NAME;
-  if (ciBase) {
+  if (ciBase && isSafeGitRefName(ciBase)) {
     for (const ref of [`origin/${ciBase}`, ciBase]) {
       const mb = await git(['merge-base', 'HEAD', ref], { cwd, timeoutMs: GIT_TIMEOUT_MS });
       if (mb.exitCode === 0 && mb.stdout.trim().length > 0) {
